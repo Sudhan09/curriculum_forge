@@ -1,0 +1,307 @@
+curriculum_forge: what we have agreed so far
+Notes only, as of 2026-11-16. The architecture is designed later; nothing is built until the owner types "execute".
+
+====================================================================
+PART A. AGREED IN DISCUSSION (owner and Claude, 2026-11-16)
+====================================================================
+
+A1. What we build
+- One engine that makes curricula and study packages for any subject, any learner and any kind of adaptability.
+- Nothing is rebuilt per course. The 16 courses in the goals prove it works.
+- This is the same goal study_master had. We keep study_master's goal and borrow the working repo engine's
+  proven way of making packages.
+
+A2. Fresh start
+- A fresh repo and a fresh architecture. No code is copied from study_master or the repo engine.
+- We reuse only knowledge: the goals, the 30 accepted packages, the course plans, the approved templates, and
+  the lessons from both projects.
+
+A3. Languages
+- Pick the most efficient and fastest language for each part. Several languages are welcome where each fits.
+- No language is banned. Efficiency and speed are all that matter.
+- Proposed, not yet confirmed: Rust for the toolbox (checks, sizing, assembly, as one instant program);
+  TypeScript for the website; written instructions for the skill and the agents; Python only inside lessons
+  that teach Python.
+
+A4. Five agents
+- The core is the four agents of study_master's oldest design, plus one:
+  1. Scout: researches the subject and maps its skills, level by level.
+  2. Designer: turns the skills into a plan of packages that fits the learner's hours.
+  3. Package Maker: writes each package and runs its code.
+  4. Coach: knows the learner. Before delivery it tailors each package to the learner's weak spots and pace from
+     earlier packages. After delivery it tutors the learner, runs spaced review, and re-plans when they fall
+     behind. (Owner agreed 2026-11-16.)
+  5. Independent Reviewer: validates the package's quality on its own, separate from the others. The Reviewer
+     judges quality; the Coach judges fit for the learner, so no work is done twice.
+- Plain code does everything computable (counting, sizing, checks, assembly, layout). AI does only judgement
+  and writing. (Principle from study_master's oldest design.)
+
+A5. One skill joins them
+- A skill named curriculum_forge connects the five agents and runs them sequentially, one by one.
+- Scout and Designer design the curriculum first.
+- Then a command such as "generate package X" starts the Package Maker.
+
+A6. The automatic loop, with no manual step between agents
+1. Package Maker generates the requested package.
+2. Coach receives it automatically and reviews or improves it.
+3. Independent Reviewer receives the Coach's package and validates its quality independently.
+4. If issues are found, the package goes through correction and review until every required check passes.
+5. Once it passes every check, control returns to Package Maker for the next package.
+
+A7. Never deliver with issues (the bar)
+- A package is never delivered with an issue, and the engine never hands problems back to the owner.
+- It never quits and asks the owner to fix things. That is how study_master failed: it delivered packages
+  with issues, or it stopped and asked.
+- The bar is the repo engine's record: 30 of 30 packages (W01-W27, PF-1 to PF-3) delivered clean, over 1,500
+  found issues fixed before delivery, 2 issues waived, and 1 question to the owner in 30 packages.
+- The engine keeps fixing by itself until the package is clean. A stuck section is rewritten from scratch.
+- What made the repo engine reliable, to copy:
+  - the fixer sees the whole package and can run code, so its fixes really work;
+  - each issue names its exact place and its fix, so nothing is vague;
+  - the rules never contradict each other (study_master's judges fought its own templates).
+
+A8. Far less resource use
+- Same reliability as the repo engine, but significantly less resource use: at least ten times less.
+- A package must be makeable on a $20 Claude plan, or any similar AI subscription.
+- Waste to remove from the repo engine's way of working:
+  - rereading one huge memory at every step (about 70% of its cost);
+  - the AI doing jobs plain code can do (assembling, counting, checking, formatting);
+  - rebuilding helper tools and course knowledge every week instead of making them once and reusing them.
+- Each agent starts fresh with only what its step needs.
+
+A9. Word limits (owner's reading)
+- A teaching concept has at most 100 words. Every sentence has at most 20 words.
+- Code, output, tables, diagrams, headings, bullet items and short instructions never count.
+
+A10. Scout and Designer research extensively (owner, 2026-11-16: "a really extensive research")
+- As rigorous as study_master's oldest design asked (retired design H4.2, H4.3, LLD 6; rules 19a, 19b, 24a-24g, 28).
+- Scout:
+  - Levels up to 5: basics, working knowledge, solid independent practice, advanced specialist, expert/research.
+    Level 1 is broad; the learner picks a branch, and the next level researches only that branch. With no
+    background, foundation levels go in front. If the honest path needs more than 5 levels, it says so and
+    suggests a nearer goal.
+  - Sources first, by subject: careers (O*NET, ESCO); exams (the exam body's own syllabus and format); academic
+    fields (subject classifications such as MSC2020 or ACM CCS, survey papers, qualifying-exam syllabi);
+    otherwise official standards, professional bodies and practitioner guides; for priority, real job listings,
+    practitioner forums and recent papers. Never scrape a site whose terms forbid it.
+  - Every skill has at least 2 sources on different sites, each quoting one whole sentence found word for word on
+    the stored page. Course catalogs never count. A made-up source is never allowed.
+  - Must-have sections: level 1 takes the main section titles of 2 or 3 official syllabi or exam outlines on
+    different sites; a section named on two or more sites must be covered by a skill.
+  - Each skill records its name, a one-line real-world use, how it is practised, its dated sources, its
+    prerequisites, its level, its subject type and its place in the grouping. No vague stand-ins like "TBD".
+  - No duplicate skills across levels. Fast-changing facts (versions, prices, model names) are marked with the
+    search date.
+  - Grouping: topic, then pattern, then smaller pattern, from evidence (syllabus sections, a field's
+    classification, textbook chapters, problem-set tags); or "no grouping" with the reason. Never forced.
+  - Hours: the Scout only recommends, quoted from sources. The learner sees each level's hours and skills, then
+    decides the final hours.
+  - Sources are stored with URL, date and hash, and research reruns only when old or asked.
+- Designer:
+  - AI decides what and in what order: chapters, units, real projects, hard prerequisites and each item's
+    workload, built on the grouping (patterns in learning order, one home per item, easiest first).
+  - Code decides when: it sorts by prerequisite and packs whole items into the learner's real calendar.
+  - Reality check in code: fits; fits with a narrower goal (whole topics move out, lowest evidence first); or
+    doesn't fit (more time, a later date or a narrower goal). Depth is never cut and nothing is split.
+  - An honest summary: what the learner will be able to do, what is out of reach in this time, the next step.
+  - Grouping checks in code: one home per item, at least 2 items per smaller pattern, unique names, prerequisites
+    first, no duplicates, consistent ids and levels.
+  - Labs sized to the learner's hardware, or a free cloud notebook when a GPU is truly needed, said plainly.
+- Nothing is guessed: every number comes from the learner, a measurement, or a cited source, with the working shown.
+- Time: research runs once per course and may take more than an hour; rigor matters more than speed here. The
+  goals' time limits cover packages only.
+
+A11. Who it is for (owner, 2026-11-16)
+- Other learners as well as the owner. The owner plans a global launch.
+- Each learner runs it on their own AI subscription (from A8's $20 plan rule).
+- Packages are in English only.
+- Confirmed (owner, 2026-11-16): easy setup on Windows, Mac and Linux; works with Claude, ChatGPT and other AI
+  plans; each learner's courses and progress stay private on their own computer.
+
+A12. Visualizations are a core teaching principle (owner, 2026-11-16)
+- Every concept in every curriculum has appropriate visualizations, for both the Theory explanation and the
+  Practical exercises. They are never an optional feature.
+- Every visualization must genuinely improve understanding, build intuition, and make hard concepts easier.
+- AI Engineering keeps the owner's researched picture spec in full: study_master docs/sd/pictures.md (latest on
+  branch m34-parked). Main points:
+  - 26 reusable picture types (P01 Names and objects ... P25 Entity and community graph, P26 Flow map), each
+    with what it shows, what it makes clear, still or steps, what data feeds it, engagement, and references.
+  - Every one of 243 topics is mapped to a main picture and at most one helper.
+  - Truth: a moving or stepped picture replays a recorded run of real code; a checker tests every shown value
+    against that run; a cited source alone supports only a still; nothing is invented.
+  - Theory carries the picture that explains the mechanism; Practical carries the picture fed by the learner's
+    own run; the flow map (P26) is on every Practical part.
+  - How a picture is chosen: 8 research-backed rules (clarity first, reuse unless it hides the idea, stills for
+    comparisons and steps for state changes, learner-paced, ask the learner to predict, change or build, no
+    decoration, check awkward cases, test transfer not enjoyment).
+  - Engagement levels: view, step, predict, change input, build.
+  - Fit: readable at 1440, 1280, 720 and 390 pixels, day and night themes.
+- Other subjects need their own picture types. AI Engineering's are never assumed to fit them.
+- In V2, research the most effective visualization types for each other curriculum, from its concepts,
+  learning objectives and practical needs.
+- The Designer does this research for every course (owner, 2026-11-16, see A15). It follows the principles of the
+  owner's AI Engineering spec (pictures.md) and LeetCode map (~/leetcode_claude/docs/picture.md), adapted to
+  each subject, never blindly reusing their visualization types. LeetCode's principles: each pattern has one
+  usual visualization, and a sub-pattern or single problem that works differently names its own; one main
+  visualization and at most one beside it; main structure first, then helpers, then running values; every
+  visualization plays a real recorded run, checked, never drawn by guess.
+
+A13. Every package is connected, end to end (owner, 2026-11-16)
+- Every package connects directly to the packages around it, and the curriculum is connected end to end, for
+  every kind of subject, following the repo engine's principles:
+  1. Each package starts from the previous package's real work. It says what is reused, what changes, how to
+     connect it, and how to check the connection. (Repo: the blocking "continuity:weekly" review line.)
+  2. Nothing is used before it is taught. A topic index records where each term is first taught; a missing
+     basic moves to an earlier package, and nothing is cut. (Repo: G7 and the curriculum changes register.)
+  3. Things built once are reused later as named contracts, e.g. the learner's own client library imported in
+     later weeks. (Repo: cross-week contracts.)
+  4. A few long threads run through the whole course, each step in order. (Repo: the four cross-week threads and
+     the arc's through-line, logparse in W01 to the dossier in W51.)
+  5. A capstone draws on every package since the previous capstone.
+- This holds for every curriculum and every package length, from 1 day to 1 month: a daily package builds on
+  yesterday's, a monthly one on last month's (owner, 2026-11-16).
+- Connections stay inside one course. Links between different courses are left out on purpose (owner, 2026-11-16).
+- For subjects without code, the growing work takes the subject's own form (to confirm with the owner): e.g. a
+  repertoire piece, a phrasebook and conversations, a proof notebook, an essay portfolio, a research log.
+
+A14. Money, openness and dates (owner, 2026-11-16)
+- No launch date for now. Quality first; the five-week test decides readiness.
+- curriculum_forge is free and open source.
+- Everything stays private until the full engine is proven end to end, which means V2 finished. Then it goes
+  public.
+- Whether the owner's AI Engineering course goes public is decided at launch.
+
+A15. Scout and Designer, in order, before any package is made (owner, 2026-11-16)
+- Scout first: thoroughly researches and identifies all the skills a subject needs. Comprehensive, never rushed;
+  it may spend one or several hours gathering, analysing, validating and organising them, so nothing important
+  is missed.
+- Then the Designer has two jobs:
+  1. Turn the skills into study packages: a structured, progressive curriculum, divided into packages.
+  2. Research and design visualizations: the most accurate and educationally effective visualization for each
+     package, for both Theory concepts and Practical exercises (principles in A12).
+- Goal: every package has a well-designed learning structure and a researched visualization plan before the
+  Package Maker starts writing it.
+- Round 1 note: the AI Engineering proof weeks already have both (the owner's curriculum and pictures.md).
+- Name: "Designer" everywhere. Its visualization plan is per topic: one main visualization and at most one helper;
+  a concept or exercise that works differently names its own (owner, 2026-11-16).
+
+====================================================================
+PART B. THE OWNER'S 32 GOALS (from ~/goals.txt, every principle kept)
+====================================================================
+A struck goal in ~/goals.txt passed its test on the old engine; its principle still holds here.
+Readings in brackets come from the owner's clarifications in study_master's v20 goals.
+
+Line limit
+1. Every study day in a package has 500 lines.
+   [Each document of a package gets the days' lines, e.g. Theory 2,500 and Practical 2,500 for a week. The
+   Answers hold every answer in full, sized by their questions, never padded.]
+2. A special weekend day has 350 lines, 30% fewer.
+3. Weekly and monthly packages count weekdays only, so a week has 5 x 500 = 2,500 lines.
+4. Daily and few-day packages count weekend days when weekend study is on.
+
+Time limit (left for later, see Part D)
+5. A monthly package, the largest, is made in at most 20 minutes, start to delivery.
+6. A weekly package is made in about 5 to 10 minutes.
+7. A daily package is made in a few minutes.
+8. Every time limit covers writing, checks and repairs, timed on the live model.
+
+Adaptability
+9. One engine covers all 16 courses, from Piano and Spanish to the four PhDs, with its six package types:
+   Performance, Guided, Mastery & Recall, Build & Ship, Research and Project Studio. Nothing is rebuilt per course.
+10. Packages run 1 day, 3 days, 1 week, 2 weeks or 1 month, sized by study days: 500 lines a day, 350 on a
+    special weekend day.
+11. The learner picks the hours, parts, style, pace, machine and weekend settings.
+12. Every course meets the line, word and time limits; a PhD month of 10,000 to 11,000 lines is made in at most
+    20 minutes.
+
+Word limits
+13. Every sentence has at most 20 words; short sentences are fine.
+14. A Theory concept's whole explanation, its question included, has at most 100 words.
+15. A Practical paragraph has at most 100 words.
+16. Code, output, tables, diagrams, headings, bullet items and short instructions never count toward a word limit.
+
+Tone
+17. Every package is written in the tone of the five skills: teach, unslop, how, why and bro.
+18. It reads plain and direct, like a patient senior colleague explaining out loud.
+19. Each section puts the main point first, defines terms plainly, shows real mechanics instead of metaphors, and
+    has no filler.
+20. A concept is a few flowing paragraphs with up to three ideas, each followed by its code.
+    [For a course without code, each idea's example in its own form (a phrase, notation, a worked step) takes
+    the code's place.]
+
+Template(for ai engineering)
+21. The ai_engineering curriculum's weekly package follows Template 1, Build & Ship.
+22. Its Theory follows the approved Theory template.
+23. Round 1 of its Practical follows the approved Practical template.
+24. The other Practical rounds and the Answers stay as in Template 1.
+
+V1
+25. The whole engine is built: all 39 checks, the adaptability features, study hours, tutor mode and the map view.
+26. All 16 courses are mapped and planned as tests that nobody studies.
+27. The website is built by Fable, with pictures, flow maps and a playground, after the owner approves a prototype.
+28. All 57 AI Engineering weeks are made from the owner's curriculum, and each passes every check on the website.
+
+V2
+29. Packages for the other 15 courses are made by the V1 engine without rebuilding its core.
+
+Clean delivery
+30. A package is delivered clean no matter what: it is never delivered with an issue.
+
+Checks
+31. Every model check is turned into code, and each code check judges better than the model did.
+    [Where the model wins or ties, the item stays with the model and still counts as done.]
+
+Checks beat the model
+32. Every code check beats the model in both quality and speed: A/B tested on the same texts, it is right more
+    often than the model, and it is faster.
+    [Tested on at least 10 hand-marked real texts against GPT-6.1 Sol at xhigh. A rule that doesn't beat the
+    model on both stays with the model.]
+
+The 16 courses (goal 9): Piano, Spanish, Number theory, Chemistry, Genetics, Microeconomics, World history,
+AWS solutions architect exam, Music theory, Web development, Financial analysis (job), PhD maths (algebraic
+geometry), PhD physics (quantum field theory), PhD computer science (computational complexity), PhD biology
+(population genetics), and the owner's AI Engineering course.
+
+====================================================================
+PART C. STILL OPEN (discussed, not agreed)
+====================================================================
+C1. Settled: the Coach does both (see A4).
+C2. Settled (owner, 2026-11-16): lines come from more concepts, code and practice, never longer prose. The Designer
+    gives each package enough topics for its lines; if one still runs short, it adds practice on that package's
+    own topics. Never padding, and never pulling topics from later packages.
+C3. Settled (owner, 2026-11-16): the loop stays one package ahead of a real learner, so the next package is always
+    ready and the Coach tailors it with the latest results. Batches only for test courses nobody studies.
+C4. Settled (owner, 2026-11-16): when the plan's limit hits mid-package, the loop pauses, keeps finished work, and
+    resumes after the reset.
+C5. The language split in A3.
+C6. Goals that name study_master's own parts need a reading for the new engine.
+    - Goal 25, settled (owner, 2026-11-16): "all 39 checks" means this engine's own full set of checks for maps,
+      plans and packages. Keep the old checks that still matter (real quoted sources, no invented skills, no
+      missed syllabus sections, right order); drop checks of study_master's run history and of parts that no
+      longer exist; add the package checks the old set lacked (word limits, connection, and so on).
+    - Goal 27, settled (owner, 2026-11-16): stays exactly as written. Fable builds the website after the owner
+      approves a prototype, following the owner's leetcode-claude site's look, layout and design system.
+    - The model names in the old pass tests: still open.
+
+====================================================================
+PART D. STANDING OWNER RULES
+====================================================================
+- Order of work: 1) deliver one week with zero problems, then make every week deliver clean; 2) finish the
+  goals, leaving the time limits (goals 5 to 8 and goal 12's time part) for later; 3) speed, which takes those
+  time limits.
+- Nothing is built until the owner types "execute". Discuss and plan first.
+- A comment tied to a function or class is at most two lines. It says what the thing is or why it exists.
+
+====================================================================
+PART E. TESTS TO RUN AFTER STAGE 5 (owner, 2026-11-16)
+====================================================================
+Rule: stages 1 to 5 only plan. Every test waits until stage 5 (planning) is approved. Then the tests run one by
+one, and the owner is asked for any changes before the stage 6 build loop starts.
+
+T1. Word limits: GPT-6.1 Luna writes 10 sample concepts under the rules (20 words a sentence, 100 a concept);
+    count how many pass on the first try. (90% of study_master's old sections break the 20-word rule.)
+T2. Usage: make one measured part of a test week on a $20 plan; read the usage meter, and project a full week
+    against the half-window target.
+T3. Two tools: one tiny skill runs the same way on Claude Code and on Codex (ChatGPT plan).
+Also to test (smaller weight): the Scout's rigorous research on a $20 plan; easy setup for a non-coder on Windows;
+the legal side of storing quoted pages and of the AI plans' terms for automated use.
