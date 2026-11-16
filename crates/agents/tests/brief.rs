@@ -56,6 +56,7 @@ fn request(job: AgentJob, line_targets: &[(&str, u32)]) -> AgentRequest {
             .map(|(kind, lines)| ((*kind).to_string(), *lines))
             .collect(),
         deadline_unix: None,
+        continue_helper: None,
     }
 }
 

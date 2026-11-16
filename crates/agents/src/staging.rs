@@ -88,6 +88,26 @@ Code, output, tables, diagrams, headings, bullet items and short instructions do
     Ok(text)
 }
 
+/// The ticket a job with this id has, whether or not its staging folder exists yet.
+pub(crate) fn ticket(
+    desk: &Path,
+    request: &AgentRequest,
+    job_id: &str,
+    now_unix: u64,
+) -> JobTicket {
+    let folder = desk.join(job_id);
+    JobTicket {
+        job_id: job_id.to_string(),
+        package: request.package.clone(),
+        role: request.job.role(),
+        brief_path: folder.join("brief.md"),
+        reply_schema_path: Some(folder.join("reply.schema.json")),
+        continue_helper: request.continue_helper.clone(),
+        staging_folder: folder,
+        posted_unix: now_unix,
+    }
+}
+
 /// Makes the job's staging folder, writes its brief and manifest, and returns the ticket to post.
 pub(crate) fn prepare(
     desk: &Path,
@@ -129,16 +149,7 @@ pub(crate) fn prepare(
         &schema_path,
         crate::reply::schema_json(request.job).as_bytes(),
     )?;
-    Ok(JobTicket {
-        job_id: job_id.to_string(),
-        package: request.package.clone(),
-        role: request.job.role(),
-        staging_folder: folder,
-        brief_path,
-        reply_schema_path: Some(schema_path),
-        continue_helper: None,
-        posted_unix: now_unix,
-    })
+    Ok(ticket(desk, request, job_id, now_unix))
 }
 
 /// Deletes a staging folder, read-only inputs included.

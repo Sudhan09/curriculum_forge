@@ -193,8 +193,12 @@ impl FileDesk {
         if folder.join(CLOSED).exists() {
             return Ok(Submitted::Stale);
         }
-        if folder.join(REPLY).exists() {
-            return Ok(Submitted::Accepted);
+        if let Some(accepted) = read_json::<Accepted>(&folder.join(REPLY)) {
+            return Ok(if accepted.reply == *reply {
+                Submitted::Accepted
+            } else {
+                Submitted::Stale
+            });
         }
         let ticket: JobTicket =
             read_json(&folder.join(JOB)).ok_or_else(|| io_error(&folder, "job.json unreadable"))?;
@@ -203,7 +207,7 @@ impl FileDesk {
         if let Some((_, error)) = refusals.refused.iter().find(|(h, _)| *h == reply_hash) {
             return Ok(Submitted::Refused(error.clone()));
         }
-        match collect_output(&ticket, reply) {
+        match inputs_unchanged(&folder, &ticket).and_then(|()| collect_output(&ticket, reply)) {
             Ok(output) => {
                 let mut hashes = BTreeMap::new();
                 for (path, bytes) in &output {
@@ -236,6 +240,41 @@ impl FileDesk {
             }
         }
     }
+}
+
+/// Every read-only input copy as the manifest posted with the job lists it, and nothing added.
+fn inputs_unchanged(folder: &Path, ticket: &JobTicket) -> Result<(), String> {
+    let manifest: crate::InputManifest =
+        read_json(&folder.join("manifest.json")).ok_or("the job's manifest is unreadable")?;
+    let inputs = ticket.staging_folder.join("inputs");
+    let mut found = Vec::new();
+    let mut stack = vec![inputs.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if let Ok(relative) = path.strip_prefix(&inputs) {
+                found.push(relative.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    for entry in &manifest.files {
+        let now = fs::read(inputs.join(&entry.path)).map(|b| hash(&b));
+        if now.ok().as_deref() != Some(entry.hash.as_str()) {
+            return Err(format!(
+                "the input copy inputs/{} changed; inputs are read-only, so put it back as it was",
+                entry.path
+            ));
+        }
+    }
+    if let Some(extra) = found
+        .iter()
+        .find(|f| !manifest.files.iter().any(|e| e.path == **f))
+    {
+        return Err(format!("inputs/{extra} was added; write only under out/"));
+    }
+    Ok(())
 }
 
 /// The reply's shape: its role's reply type, whose files list names only files the helper wrote under out/.
@@ -307,6 +346,13 @@ impl JobDesk for FileDesk {
             },
             None => JobState::Waiting,
         })
+    }
+
+    fn exists(&self, ticket: &JobTicket) -> Result<bool, AgentError> {
+        Ok(self
+            .folder(&ticket.package, &ticket.job_id)
+            .join(JOB)
+            .is_file())
     }
 
     fn close(&self, ticket: &JobTicket, why: &str) -> Result<JobState, AgentError> {

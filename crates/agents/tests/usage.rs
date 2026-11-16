@@ -1,0 +1,62 @@
+//! A job's usage from saved Codex session logs: the helper's turns and its parent window's, counted apart.
+#![allow(clippy::expect_used, reason = "tests may unwrap")]
+
+use std::path::PathBuf;
+
+use agents::usage::{JobUsage, Reading, Tokens, read_codex};
+
+fn logs() -> Vec<PathBuf> {
+    vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/codex")]
+}
+
+fn tokens(model: &str, input: u64, cached_input: u64, output: u64) -> Reading {
+    Reading::Known(Tokens {
+        model: model.to_string(),
+        input,
+        cached_input,
+        output,
+    })
+}
+
+#[test]
+fn a_codex_helper_and_its_window_are_counted_apart() {
+    assert_eq!(
+        read_codex(&logs(), "P01-v1-0004-write-theory-a1", 0),
+        JobUsage {
+            helper: tokens("gpt-6-luna", 3_000, 8_000, 1_000),
+            window: tokens("gpt-6-luna", 700, 2_900, 110),
+        },
+        "copied parent history, other turns and a longer job id are left out"
+    );
+}
+
+#[test]
+fn a_helper_whose_log_hasnt_ended_is_pending() {
+    let usage = read_codex(&logs(), "P01-v1-0005-review-a1", 0);
+    assert_eq!(usage.helper, Reading::Pending);
+    assert_eq!(usage.window, Reading::Unknown);
+}
+
+#[test]
+fn an_interrupted_helper_still_counts() {
+    assert_eq!(
+        read_codex(&logs(), "P01-v1-0006-close-a1", 0).helper,
+        tokens("gpt-6.1-sol", 1_500, 500, 60)
+    );
+}
+
+#[test]
+fn usage_is_unknown_when_no_log_matches() {
+    assert_eq!(
+        read_codex(&logs(), "P01-v1-0099-review-a1", 0),
+        JobUsage {
+            helper: Reading::Unknown,
+            window: Reading::Unknown,
+        }
+    );
+    assert_eq!(
+        read_codex(&logs(), "P01-v1-0004-write-theory-a1", u64::MAX).helper,
+        Reading::Unknown,
+        "logs older than the job are never read"
+    );
+}

@@ -5,6 +5,7 @@ mod desk;
 mod leak;
 pub mod reply;
 mod staging;
+pub mod usage;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -99,6 +100,8 @@ pub struct AgentRequest {
     pub inputs: BTreeMap<String, Vec<u8>>,
     pub line_targets: BTreeMap<String, u32>,
     pub deadline_unix: Option<u64>,
+    /// The earlier job whose helper should go on with this one, such as the review a closure continues.
+    pub continue_helper: Option<String>,
 }
 
 /// The ticket a window takes: the job's id, role, staging folder, brief and reply schema.
@@ -138,6 +141,10 @@ pub trait JobDesk {
     fn poll(&self, ticket: &JobTicket) -> Result<JobState, AgentError>;
     /// Closes a job as stale, unless a reply was accepted first, which then wins.
     fn close(&self, ticket: &JobTicket, why: &str) -> Result<JobState, AgentError>;
+    /// Whether a job with this ticket's id was posted before, by an engine that may have stopped since.
+    fn exists(&self, _ticket: &JobTicket) -> Result<bool, AgentError> {
+        Ok(false)
+    }
 }
 
 /// Time for agents, filled by the engine's clock: agents defines no clock of its own.
@@ -254,6 +261,44 @@ impl<D: JobDesk> Agents<D> {
         let mut attempt = 1;
         let mut fresh_after_refusals = false;
         loop {
+            let probe = staging::ticket(
+                &self.settings.desk_dir,
+                request,
+                &job_id(request, attempt),
+                (timing.now_unix)(),
+            );
+            if self.desk.exists(&probe)? {
+                let state = match self.desk.poll(&probe)? {
+                    JobState::Waiting | JobState::Taken { .. } => {
+                        self.desk.close(&probe, "forge restarted")?
+                    }
+                    state => state,
+                };
+                if let JobState::Replied { reply, files } = state {
+                    tracing::info!(
+                        event = "job_answered",
+                        package = %request.package,
+                        step = request.step,
+                        session = %probe.job_id,
+                        files = files.len(),
+                        restarted = true,
+                    );
+                    return Ok(SessionOutcome {
+                        job_id: probe.job_id,
+                        reply,
+                        files,
+                    });
+                }
+                tracing::warn!(
+                    event = "job_reissued",
+                    package = %request.package,
+                    step = request.step,
+                    session = %probe.job_id,
+                    why = "forge restarted",
+                );
+                attempt += 1;
+                continue;
+            }
             let ticket = staging::prepare(
                 &self.settings.desk_dir,
                 request,

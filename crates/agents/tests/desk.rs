@@ -32,6 +32,7 @@ fn request(job: AgentJob) -> AgentRequest {
         inputs: BTreeMap::from([("code/double.py".to_string(), b"print(2 * 3)\n".to_vec())]),
         line_targets: BTreeMap::new(),
         deadline_unix: None,
+        continue_helper: None,
     }
 }
 

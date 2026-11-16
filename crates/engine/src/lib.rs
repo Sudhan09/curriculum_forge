@@ -398,6 +398,7 @@ fn agent_job<D: JobDesk, L: Lab>(
         inputs,
         line_targets: line_targets(ctx.course, job),
         deadline_unix: None,
+        continue_helper: None,
     };
     let now = || ctx.clock.now_unix();
     let sleep = |d: Duration| ctx.clock.sleep(d);
