@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: forge-tools import --weekly DIR --study-master DIR --out COURSE [--proof] | forge-tools import-prior --weekly DIR --packages DIR --out COURSE | forge-tools calibrate prepare --private DIR --course DIR | forge-tools calibrate score --private DIR --course DIR --modes FILE --date YYYY-MM-DD";
+const USAGE: &str = "usage: forge-tools import --weekly DIR --study-master DIR --out COURSE [--proof] | forge-tools import-prior --weekly DIR --packages DIR --out COURSE | forge-tools calibrate prepare --private DIR --course DIR | forge-tools calibrate score --private DIR --course DIR --modes FILE --date YYYY-MM-DD | forge-tools proof-report [--course DIR] WEEK...";
 
 /// Runs calibrate prepare or score with its flags, and says what it did.
 fn calibrate(args: &[String]) -> Option<Result<String, Box<dyn std::error::Error>>> {
@@ -40,8 +40,58 @@ fn calibrate(args: &[String]) -> Option<Result<String, Box<dyn std::error::Error
     })
 }
 
+/// Prints each named week's proof report, and fails unless every week passes.
+fn proof_report(args: &[String]) -> ExitCode {
+    let mut named = None;
+    let mut weeks = Vec::new();
+    let mut rest = args.iter().skip(1);
+    while let Some(word) = rest.next() {
+        if word == "--course" {
+            named = rest.next().map(PathBuf::from);
+        } else {
+            weeks.push(word.as_str());
+        }
+    }
+    let Some(dir) = forge_tools::proof::course_dir(named.as_deref()).filter(|_| !weeks.is_empty())
+    else {
+        let _written = writeln!(std::io::stderr(), "{USAGE}");
+        return ExitCode::from(2);
+    };
+    let course = match course::Course::open(&dir) {
+        Ok(course) => course,
+        Err(e) => {
+            let _written = writeln!(std::io::stderr(), "forge-tools: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut said = String::new();
+    let mut passed = true;
+    for week in weeks {
+        match course::PackageId::parse(&course, week) {
+            Ok(id) => {
+                let report = forge_tools::proof::report(&course, &id);
+                passed &= report.failures().is_empty();
+                said.push_str(&report.to_string());
+            }
+            Err(e) => {
+                let _written = writeln!(std::io::stderr(), "forge-tools: {e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let _written = write!(std::io::stdout(), "{said}");
+    if passed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("proof-report") {
+        return proof_report(&args);
+    }
     if args.first().map(String::as_str) == Some("calibrate") {
         return match calibrate(&args) {
             Some(Ok(said)) => {

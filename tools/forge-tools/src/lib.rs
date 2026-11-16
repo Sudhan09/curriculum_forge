@@ -3,3 +3,4 @@
 pub mod calibrate;
 pub mod import;
 pub mod prior;
+pub mod proof;
