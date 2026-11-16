@@ -834,7 +834,7 @@ Status: Now
 | Check | `cargo test -p forge-tools --locked` passes |
 | Bar comes from | Low-level design 9, the course row (import) |
 | Depends on | M3.3 |
-| Status | Now |
+| Status | Done |
 
 #### M3.5. Import the proof weeks' prior work
 
@@ -848,7 +848,7 @@ Status: Now
 | Check | `cargo test -p forge-tools -p course --locked` passes |
 | Bar comes from | Brief N6, N11; design, Data |
 | Depends on | M3.4 |
-| Status | Waiting |
+| Status | Now |
 
 ### M4. Real agents
 
@@ -1953,6 +1953,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:51 | M3.1 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:55 | M3.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:56 | M3.3 | Done in 1 attempt(s) | commit |
+| 2026-11-16 19:01 | M3.4 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

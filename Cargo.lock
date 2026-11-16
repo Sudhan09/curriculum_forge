@@ -137,6 +137,12 @@ dependencies = [
 [[package]]
 name = "forge-tools"
 version = "0.1.0"
+dependencies = [
+ "course",
+ "files",
+ "serde_json",
+ "testkit",
+]
 
 [[package]]
 name = "hybrid-array"

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "images": {
+    "python": "docker.io/library/python:3.14-slim@sha256:ac25e5afbfdb4a94ff99cc24b0345719210133144481480bcba6085efa36a341"
+  },
+  "services": {
+    "postgres": {
+      "image": "docker.io/library/postgres:16.14@sha256:95206741a5b214807675e14165369d05b93a9cf692223b616d07cca227e74b0b",
+      "network": "internal"
+    },
+    "llama": {
+      "image": "ghcr.io/ggml-org/llama.cpp:server-b11946@sha256:d880b2a0e478795ce99d0a275732f5a50e579cb234ae7d2d3815afc909fd02f2",
+      "network": "internal"
+    }
+  },
+  "devices": [
+    "cpu"
+  ],
+  "run_seconds": 120,
+  "test_seconds": 600,
+  "memory_mb": 2048,
+  "network": "none"
+}

@@ -7,3 +7,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+course = { path = "../../crates/course" }
+files = { path = "../../crates/files" }
+serde_json.workspace = true
+
+[dev-dependencies]
+testkit = { path = "../../crates/testkit" }
