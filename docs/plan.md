@@ -1018,7 +1018,7 @@ Goal in the owner's words: "Lesson code runs in a locked-down lab, and every run
 What exists at the end: lab limits, recording ids and reuse, the full recorder, and recording a whole package. Lab services come in M10, after W03.
 How the owner tries it: run ./check.sh containers.
 Main check: `./check.sh containers`, passes when every lab test passes on Podman. Bar from low-level design 9, the runs row.
-Status: Now
+Status: Pushed
 
 #### M5.1. Lock down lesson code
 
@@ -1084,7 +1084,7 @@ Goal in the owner's words: "Every exact check runs, and judges only after beatin
 What exists at the end: the check framework with modes, 13 of the 14 code checks (the capstone check comes in M10), the accepted-weeks test, the calibration tool and calibrated records.
 How the owner tries it: run the checks tests with the private folder, then read crates/checks/modes.json.
 Main check: `cargo test -p checks -p forge-tools -p repo-tests --locked`, passes when every check test, the accepted-weeks test and the record rule pass. Bar from goals 31 and 32 and the pitch's accepted-weeks rule.
-Status: Waiting
+Status: Now
 
 #### M6.1. Give checks their modes and records
 
@@ -2075,6 +2075,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 21:27 | M5.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:36 | M5.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:52 | M5.4 | Done in 1 attempt(s) | commit |
+| 2026-11-16 21:53 | M5 | Main check passed | push |
 
 ## Approval
 
