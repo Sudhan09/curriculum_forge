@@ -187,11 +187,13 @@ fn a_regression_in_a_diff_becomes_a_new_condition() {
 #[test]
 fn a_page_finding_blocks_delivery_until_fixed() {
     let f = fixture();
-    f.desk.then(
-        "write-practical",
-        json!({"files": ["drafts/practical.md"]}),
-        BTreeMap::from([("drafts/practical.md".to_string(), b"  \n".to_vec())]),
-    );
+    for _ in 0..3 {
+        f.desk.then(
+            "write-practical",
+            json!({"files": ["drafts/practical.md"]}),
+            BTreeMap::from([("drafts/practical.md".to_string(), b"  \n".to_vec())]),
+        );
+    }
     let (_, mut answers) = testkit::canned("write-answers");
     answers.insert(
         "drafts/practical.md".to_string(),

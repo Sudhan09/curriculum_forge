@@ -33,6 +33,7 @@ fn request(job: AgentJob) -> AgentRequest {
         line_targets: BTreeMap::new(),
         deadline_unix: None,
         continue_helper: None,
+        resume: 0,
     }
 }
 

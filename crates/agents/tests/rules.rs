@@ -36,6 +36,7 @@ fn request() -> AgentRequest {
         line_targets: BTreeMap::new(),
         deadline_unix: None,
         continue_helper: None,
+        resume: 0,
     }
 }
 
@@ -345,6 +346,26 @@ fn continue_helper_names_the_earlier_job_on_the_ticket() {
         ticket.continue_helper.as_deref(),
         Some("P01-v1-0003-review-a1")
     );
+}
+
+#[test]
+fn a_resume_has_its_own_job_id_and_asks_for_the_failures_fixed() {
+    let s = setup();
+    let first = posted(&s, &request());
+    let mut resume = request();
+    resume.resume = 1;
+    resume.continue_helper = Some(first.job_id.clone());
+    resume
+        .inputs
+        .insert("failures.json".to_string(), b"[]".to_vec());
+    let ticket = posted(&s, &resume);
+    assert_eq!(first.job_id, "P01-v1-0004-write-theory-a1");
+    assert_eq!(ticket.job_id, "P01-v1-0004-write-theory-r1-a1");
+    assert_eq!(ticket.continue_helper, Some(first.job_id));
+    let brief = fs::read_to_string(&ticket.brief_path).expect("the brief");
+    assert!(brief.contains("## Fix your earlier hand-in"), "{brief}");
+    let fresh = fs::read_to_string(&first.brief_path).expect("the first brief");
+    assert!(!fresh.contains("## Fix your earlier hand-in"));
 }
 
 #[test]

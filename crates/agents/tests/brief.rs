@@ -57,6 +57,7 @@ fn request(job: AgentJob, line_targets: &[(&str, u32)]) -> AgentRequest {
             .collect(),
         deadline_unix: None,
         continue_helper: None,
+        resume: 0,
     }
 }
 

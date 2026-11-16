@@ -32,6 +32,7 @@ fn request(inputs: &[(&str, &str)]) -> AgentRequest {
         line_targets: BTreeMap::new(),
         deadline_unix: None,
         continue_helper: None,
+        resume: 0,
     }
 }
 

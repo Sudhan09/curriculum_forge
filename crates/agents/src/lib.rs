@@ -17,7 +17,7 @@ use serde_json::Value;
 
 pub use desk::{FileDesk, Submitted, Taken, TakenJob, session_manifests, taken_jobs};
 pub use leak::{KnownSource, LeakGuard};
-pub use staging::{InputManifest, LeakScan};
+pub use staging::{FAILURES, InputManifest, LeakScan};
 
 /// One kind of agent job, which names the helper's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +102,8 @@ pub struct AgentRequest {
     pub deadline_unix: Option<u64>,
     /// The earlier job whose helper should go on with this one, such as the review a closure continues.
     pub continue_helper: Option<String>,
+    /// Which resume of a writer's session this job is, with its checks' failures; 0 for a fresh job.
+    pub resume: u32,
 }
 
 /// The ticket a window takes: the job's id, role, staging folder, brief and reply schema.
@@ -236,10 +238,14 @@ pub struct Agents<D: JobDesk> {
     guard: LeakGuard,
 }
 
-/// A job id that names the package, version, step, role and attempt, unique in the course.
+/// A job id that names the package, version, step, role, resume and attempt, unique in the course.
 pub fn job_id(request: &AgentRequest, attempt: u32) -> String {
+    let resume = match request.resume {
+        0 => String::new(),
+        n => format!("-r{n}"),
+    };
     format!(
-        "{}-v{}-{:04}-{}-a{attempt}",
+        "{}-v{}-{:04}-{}{resume}-a{attempt}",
         request.package,
         request.version,
         request.step,

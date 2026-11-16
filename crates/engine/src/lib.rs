@@ -123,13 +123,13 @@ fn committed(package: &Package, prefix: &str) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
-/// The code and drafts every check and the Reviewer judge.
-/// The replay report for the committed code and drafts: given tests, sample outputs, and link answers kept from before.
+/// The replay report for this code and these drafts: given tests, sample outputs, and link answers kept from before.
 fn replay_report<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     package: &Package,
+    judged: BTreeMap<String, Vec<u8>>,
 ) -> Result<Vec<u8>, EngineError> {
-    let mut snapshot = judged(package);
+    let mut snapshot = judged;
     snapshot.extend(committed(package, "runs/"));
     snapshot.extend(committed(package, package::REPORT));
     let runs = ctx.runs.get()?;
@@ -139,6 +139,7 @@ fn replay_report<D: JobDesk, L: Lab>(
         .to_json())
 }
 
+/// The code and drafts every check and the Reviewer judge.
 fn judged(package: &Package) -> BTreeMap<String, Vec<u8>> {
     let mut files = committed(package, "drafts/");
     files.extend(committed(package, "code/"));
@@ -179,28 +180,15 @@ fn page_report(course: &Course, inputs: &CheckInputs) -> CheckReport {
     }
 }
 
+/// The field of a run that the lab couldn't record, naming why; such a run failed.
+const BAD_RECORDING: &str = "bad_recording";
+
 /// What the runs check holds the package's code to.
 const RUNS_POLICY: &str = "runs: every recorded run of the package's code exits with code 0";
 
 /// The recorded runs judged as one more check, so code that fails after a repair is a condition, never delivered.
 fn runs_report(runs: &BTreeMap<String, Vec<u8>>, inputs: &CheckInputs) -> CheckReport {
-    let findings: Vec<CheckFinding> = runs
-        .iter()
-        .filter_map(|(path, bytes)| {
-            let code = serde_json::from_slice::<Value>(bytes)
-                .ok()
-                .and_then(|run| run["exit_code"].as_i64());
-            (code != Some(0)).then(|| CheckFinding {
-                document: "code".to_string(),
-                section: path.clone(),
-                what: format!(
-                    "{path} exited with code {}",
-                    code.map_or_else(|| "none".to_string(), |c| c.to_string())
-                ),
-                fix: "fix the code so every recorded run exits cleanly".to_string(),
-            })
-        })
-        .collect();
+    let findings = run_findings(runs);
     CheckReport {
         schema: 1,
         check: "runs".to_string(),
@@ -211,6 +199,28 @@ fn runs_report(runs: &BTreeMap<String, Vec<u8>>, inputs: &CheckInputs) -> CheckR
         passed: findings.is_empty(),
         findings,
     }
+}
+
+/// One finding for each recorded run that didn't exit with code 0.
+fn run_findings(runs: &BTreeMap<String, Vec<u8>>) -> Vec<CheckFinding> {
+    runs.iter()
+        .filter_map(|(path, bytes)| {
+            let run = serde_json::from_slice::<Value>(bytes).unwrap_or_default();
+            let code = run["exit_code"].as_i64();
+            (code != Some(0)).then(|| CheckFinding {
+                document: "code".to_string(),
+                section: path.clone(),
+                what: match run[BAD_RECORDING].as_str() {
+                    Some(why) => format!("{path}: {why}"),
+                    None => format!(
+                        "{path} exited with code {}",
+                        code.map_or_else(|| "none".to_string(), |c| c.to_string())
+                    ),
+                },
+                fix: "fix the code so every recorded run exits cleanly".to_string(),
+            })
+        })
+        .collect()
 }
 
 /// Every check's current version, the page's and the runs' included; stored reports count only while they match.
@@ -246,6 +256,24 @@ fn check_reports(
     files: BTreeMap<String, Vec<u8>>,
     report: &[u8],
 ) -> Result<BTreeMap<String, Vec<u8>>, EngineError> {
+    Ok(all_reports(course, package, files, report)?
+        .into_iter()
+        .map(|r| {
+            (
+                r.check.clone(),
+                serde_json::to_vec_pretty(&r).unwrap_or_default(),
+            )
+        })
+        .collect())
+}
+
+/// Every check's report on these files, the page's and the runs' included.
+fn all_reports(
+    course: &Course,
+    package: &Package,
+    files: BTreeMap<String, Vec<u8>>,
+    report: &[u8],
+) -> Result<Vec<CheckReport>, EngineError> {
     let runs = committed(package, "runs/");
     let inputs = CheckInputs::for_package(course, package.id(), files)
         .with_report(report.to_vec())
@@ -256,15 +284,47 @@ fn check_reports(
     let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
     reports.push(page_report(course, &inputs));
     reports.push(runs_report(&runs, &inputs));
+    Ok(reports)
+}
+
+/// How many times a writer is resumed with its checks' failures before what still fails waits for Examine.
+const MAX_RESUMES: u32 = 2;
+
+/// The failed judging checks' findings on one document, judged with its new draft among the committed files.
+fn hand_in_failures<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    package: &Package,
+    kind: &str,
+    draft: &[u8],
+) -> Result<Vec<Value>, EngineError> {
+    let mut files = judged(package);
+    files.insert(format!("drafts/{kind}.md"), draft.to_vec());
+    let report = replay_report(ctx, package, files.clone())?;
+    let reports = all_reports(ctx.course, package, files, &report)?;
     Ok(reports
-        .into_iter()
-        .map(|r| {
-            (
-                r.check.clone(),
-                serde_json::to_vec_pretty(&r).unwrap_or_default(),
-            )
+        .iter()
+        .filter(|r| r.mode == Mode::Judging && !r.passed)
+        .flat_map(|r| {
+            r.findings.iter().filter(|f| f.document == kind).map(|f| {
+                json!({
+                    "check": r.check,
+                    "document": f.document,
+                    "section": f.section,
+                    "what": f.what,
+                    "fix": f.fix,
+                })
+            })
         })
         .collect())
+}
+
+/// The failed runs a code writer sent back must fix, as JSON for it to read.
+fn run_failures(package: &Package) -> Vec<u8> {
+    let failures: Vec<Value> = run_findings(&committed(package, "runs/"))
+        .into_iter()
+        .map(|f| json!({"check": "runs", "section": f.section, "what": f.what, "fix": f.fix}))
+        .collect();
+    serde_json::to_vec_pretty(&failures).unwrap_or_default()
 }
 
 /// Whether a report is the one checks writes when its check panicked.
@@ -405,19 +465,29 @@ fn admission_facts<D: JobDesk, L: Lab>(
     }
 }
 
-/// Runs one agent job for the package and waits for its reply.
+/// Runs one fresh agent job for the package and waits for its reply.
 fn agent_job<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     package: &Package,
     job: AgentJob,
-    mut inputs: BTreeMap<String, Vec<u8>>,
+    inputs: BTreeMap<String, Vec<u8>>,
 ) -> Result<agents::SessionOutcome, EngineError> {
+    run_job(ctx, &job_request(ctx, package, job, inputs))
+}
+
+/// The request for one fresh agent job of the package's next step.
+fn job_request<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    package: &Package,
+    job: AgentJob,
+    mut inputs: BTreeMap<String, Vec<u8>>,
+) -> AgentRequest {
     if let AgentJob::WriteDocument(kind) = job {
         let template = ctx.course.template(kind).unwrap_or_default();
         inputs.insert("template.md".to_string(), template.as_bytes().to_vec());
         inputs.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
     }
-    let request = AgentRequest {
+    AgentRequest {
         package: package.id().to_string(),
         version: package.state().version + 1,
         step: package.work_step() + 1,
@@ -426,13 +496,21 @@ fn agent_job<D: JobDesk, L: Lab>(
         line_targets: line_targets(ctx.course, job),
         deadline_unix: None,
         continue_helper: None,
-    };
+        resume: 0,
+    }
+}
+
+/// Posts one agent job and waits for its reply.
+fn run_job<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    request: &AgentRequest,
+) -> Result<agents::SessionOutcome, EngineError> {
     let now = || ctx.clock.now_unix();
     let sleep = |d: Duration| ctx.clock.sleep(d);
     ctx.agents
         .get()?
         .run(
-            &request,
+            request,
             &Timing {
                 now_unix: &now,
                 sleep: &sleep,
@@ -459,7 +537,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
         record_job_usage(ctx.course, &mut package).map_err(EngineError::Package)?;
         let action = package.next_action();
         let started = Instant::now();
-        let (outcome, finished_job) = match action {
+        let (outcome, finished) = match action {
             Action::Done(version) => return Ok(Outcome::Delivered(version)),
             Action::Wait => return Ok(Outcome::Ready),
             Action::Paused => return Ok(Outcome::Paused),
@@ -489,8 +567,8 @@ pub fn run_package<D: JobDesk, L: Lab>(
                 target = package::USAGE_TARGET_TOKENS,
             );
         }
-        if let Some(done) = finished_job {
-            ctx.agents.get()?.finish(&done);
+        for done in &finished {
+            ctx.agents.get()?.finish(done);
         }
     }
 }
@@ -681,14 +759,14 @@ fn pause_for(error: &EngineError) -> (PauseKind, String) {
     (kind, error.to_string())
 }
 
-/// Does one step and returns its outcome, with the agent job to tidy once the outcome is committed.
+/// Does one step and returns its outcome, with the agent jobs to tidy once the outcome is committed.
 fn step<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     package: &Package,
     action: Action,
-) -> Result<(StepOutcome, Option<agents::SessionOutcome>), EngineError> {
+) -> Result<(StepOutcome, Vec<agents::SessionOutcome>), EngineError> {
     let id = package.id();
-    let mut finished_job = None;
+    let mut finished = Vec::new();
     let outcome = match action {
         Action::Done(_) | Action::Wait | Action::Paused => {
             return Err(EngineError::Bug(format!(
@@ -720,44 +798,74 @@ fn step<D: JobDesk, L: Lab>(
             StepOutcome::Planned { brief }
         }
         Action::WriteCode => {
-            let done = agent_job(
-                ctx,
-                package,
-                AgentJob::WriteCode,
-                committed(package, "brief.json"),
-            )?;
+            let mut inputs = committed(package, "brief.json");
+            let sent_back = committed(package, "code/");
+            if !sent_back.is_empty() {
+                inputs.extend(sent_back);
+                inputs.extend(committed(package, "runs/"));
+                inputs.insert(agents::FAILURES.to_string(), run_failures(package));
+            }
+            let done = agent_job(ctx, package, AgentJob::WriteCode, inputs)?;
             let files = done.files.clone();
-            finished_job = Some(done);
+            finished.push(done);
             StepOutcome::Session(SessionOutcome { files })
         }
         Action::Record => {
             let runs = ctx.runs.get()?;
             let mut snapshot = committed(package, "code/");
             snapshot.extend(committed(package, "runs/"));
-            StepOutcome::Recorded(Recordings {
-                runs: runs
-                    .record_runs(ctx.course, &snapshot)
-                    .map_err(EngineError::Run)?,
-            })
+            let runs = match runs.record_runs(ctx.course, &snapshot) {
+                Err(RunError::BadRecording(why)) => BTreeMap::from([(
+                    "bad-recording".to_string(),
+                    serde_json::to_vec_pretty(&json!({ BAD_RECORDING: why })).unwrap_or_default(),
+                )]),
+                recorded => recorded.map_err(EngineError::Run)?,
+            };
+            StepOutcome::Recorded(Recordings { runs })
         }
         Action::WriteDocument(kind) => {
             let mut inputs = committed(package, "brief.json");
             inputs.extend(committed(package, "code/"));
             inputs.extend(committed(package, "runs/"));
             inputs.extend(committed(package, "drafts/"));
-            let done = agent_job(ctx, package, AgentJob::WriteDocument(kind), inputs)?;
-            let files = done.files.clone();
-            finished_job = Some(done);
-            StepOutcome::Session(SessionOutcome { files })
+            let path = format!("drafts/{kind}.md");
+            let mut request = job_request(ctx, package, AgentJob::WriteDocument(kind), inputs);
+            let mut done = run_job(ctx, &request)?;
+            let mut draft = done.files.get(&path).cloned();
+            while request.resume < MAX_RESUMES {
+                let Some(text) = draft.clone() else { break };
+                let failures = hand_in_failures(ctx, package, kind, &text)?;
+                if failures.is_empty() {
+                    break;
+                }
+                request.inputs.insert(path.clone(), text);
+                request.inputs.insert(
+                    agents::FAILURES.to_string(),
+                    serde_json::to_vec_pretty(&failures).unwrap_or_default(),
+                );
+                request.resume += 1;
+                request.continue_helper = Some(done.job_id.clone());
+                finished.push(done);
+                done = run_job(ctx, &request)?;
+                if let Some(text) = done.files.get(&path) {
+                    draft = Some(text.clone());
+                }
+            }
+            finished.push(done);
+            StepOutcome::Session(SessionOutcome {
+                files: draft
+                    .map(|text| BTreeMap::from([(path, text)]))
+                    .unwrap_or_default(),
+            })
         }
         Action::Examine => {
-            let report = replay_report(ctx, package)?;
+            let report = replay_report(ctx, package, judged(package))?;
             let mut files = judged(package);
             let reports = check_reports(ctx.course, package, files.clone(), &report)?;
             files.insert(package::REPORT.to_string(), report.clone());
             let review = agent_job(ctx, package, AgentJob::Review, files)?;
             let findings = texts(&review.reply, "findings");
-            finished_job = Some(review);
+            finished.push(review);
             StepOutcome::Examined(Examination {
                 reports,
                 findings,
@@ -789,11 +897,11 @@ fn step<D: JobDesk, L: Lab>(
                 })
                 .unwrap_or_default();
             let files = done.files.clone();
-            finished_job = Some(done);
+            finished.push(done);
             StepOutcome::Repaired(Repair { files, marks })
         }
         Action::Close => {
-            let report = replay_report(ctx, package)?;
+            let report = replay_report(ctx, package, judged(package))?;
             let reports = check_reports(ctx.course, package, judged(package), &report)?;
             let diff = package.closure_diff();
             let reviewers = |c: &Condition| {
@@ -828,7 +936,7 @@ fn step<D: JobDesk, L: Lab>(
                     })
                     .unwrap_or_default();
                 let findings = texts(&review.reply, "findings");
-                finished_job = Some(review);
+                finished.push(review);
                 StepOutcome::Closed(Closure {
                     reports,
                     verdicts,
@@ -864,7 +972,7 @@ fn step<D: JobDesk, L: Lab>(
                         .collect()
                 })
                 .unwrap_or_default();
-            finished_job = Some(done);
+            finished.push(done);
             StepOutcome::SecondReviewed(opinions)
         }
         Action::Accept => StepOutcome::Accepted,
@@ -903,7 +1011,7 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Deliver => StepOutcome::Delivered,
     };
-    Ok((outcome, finished_job))
+    Ok((outcome, finished))
 }
 
 #[cfg(test)]

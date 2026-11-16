@@ -51,6 +51,9 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), AgentError> {
     fs::write(path, bytes).map_err(|e| io_error(path, e))
 }
 
+/// The input that lists what an earlier hand-in failed, given when work comes back to its writer.
+pub const FAILURES: &str = "failures.json";
+
 /// How every job hands in: files under out/, and a reply that fits the schema beside the brief.
 const HAND_IN: &str = "## How to hand in
 
@@ -77,6 +80,12 @@ pub(crate) fn brief(request: &AgentRequest, job_id: &str) -> Result<String, Agen
     }
     for path in request.inputs.keys() {
         text.push_str(&format!("- inputs/{path}\n"));
+    }
+    if request.inputs.contains_key(FAILURES) {
+        text.push_str(&format!(
+            "\n## Fix your earlier hand-in\n\nYour earlier work came back. It is in inputs/ at its package paths, and \
+inputs/{FAILURES} lists what failed. Fix every failure, keep the rest as it is, and hand in all of it again.\n"
+        ));
     }
     if !request.line_targets.is_empty() {
         text.push_str("\n## Limits\n\n");
