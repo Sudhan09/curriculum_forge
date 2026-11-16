@@ -778,7 +778,7 @@ Goal in the owner's words: "The AI Engineering course loads from the repo engine
 What exists at the end: every course file parsed and checked, prior work, and the import tool.
 How the owner tries it: import the repo's data into a temporary folder and load it.
 Main check: `cargo test -p course -p forge-tools --locked`, passes when every course and import test passes. Bar from low-level design 9, the course row.
-Status: Now
+Status: Pushed
 
 #### M3.1. Load compiled week plans
 
@@ -856,7 +856,7 @@ Goal in the owner's words: "Agent jobs reach a Codex window and come back, and u
 What exists at the end: staging, manifests, the leak scan, every job's brief and reply schema, the job desk in full, Codex usage from its logs, and the forge skill's job loop.
 How the owner tries it: a real Codex window takes the fixture's jobs in M4.5.
 Main check: `cargo test -p agents --locked`, passes when every agents test passes. Bar from low-level design 9, the agents row.
-Status: Waiting
+Status: Now
 
 #### M4.1. Stage inputs and scan them for accepted text
 
@@ -1956,6 +1956,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:56 | M3.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:01 | M3.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:04 | M3.5 | Done in 1 attempt(s) | commit |
+| 2026-11-16 19:05 | M3 | Main check passed | push |
 
 ## Approval
 
