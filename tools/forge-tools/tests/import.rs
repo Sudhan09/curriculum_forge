@@ -269,3 +269,45 @@ fn import_error_kept(weekly: &Path, study_master: &Path, course: &Path) {
     assert!(course.join("design").is_dir(), "the old folder is back");
     Course::open(course).expect("the course still loads");
 }
+
+#[test]
+fn a_short_early_picture_row_stops_the_import_with_its_line() {
+    let error = import_error(|weekly| {
+        let path = weekly.join("templates/study_master/pictures.md");
+        let text = fs::read_to_string(&path).expect("read the table");
+        let row = text
+            .lines()
+            .find(|l| l.starts_with("| W01.1 |"))
+            .expect("a W01 topic row")
+            .to_string();
+        fs::write(
+            &path,
+            text.replace(&row, "| W01.1 | Everything Is an Object |"),
+        )
+        .expect("cut the row");
+    });
+    assert!(
+        error.contains("line") && error.contains("topic row"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_link_in_the_courses_prior_work_stops_a_reimport() {
+    let weekly = weekly();
+    let study_master = weekly.path().join("templates/study_master");
+    let course_dir = testkit::TempDir::new("course").expect("a course folder");
+    import(weekly.path(), &study_master, course_dir.path(), false).expect("the first import");
+    let prior = course_dir.path().join("design/prior");
+    fs::create_dir_all(prior.join("W05")).expect("a W05 folder");
+    fs::write(prior.join("W05/theory.md"), "# W05\n").expect("W05's theory");
+    std::os::unix::fs::symlink(prior.join("W05"), prior.join("W01")).expect("link W01 to W05");
+    edit(
+        &weekly.path().join("prompts/writer_rules.md"),
+        "",
+        "Changed.\n",
+    );
+    let error = import(weekly.path(), &study_master, course_dir.path(), false)
+        .expect_err("a link in prior work");
+    assert!(error.to_string().contains("link"), "{error}");
+}

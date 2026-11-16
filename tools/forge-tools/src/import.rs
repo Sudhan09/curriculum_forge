@@ -212,13 +212,17 @@ fn early_topics(pictures: &str, wanted: &[String]) -> Result<Vec<Value>, ImportE
             .split('|')
             .map(str::trim)
             .collect();
-        let [week, topic, picture, ..] = cells.as_slice() else {
-            continue;
-        };
+        let week = cells.first().copied().unwrap_or_default();
         let package = week.split('.').next().unwrap_or_default();
         if !wanted.iter().any(|w| w == package) || !week.contains('.') {
             continue;
         }
+        let [_, topic, picture, ..] = cells.as_slice() else {
+            return Err(ImportError(format!(
+                "{STUDY_MASTER}/pictures.md line {}: a topic row needs its week, topic and pictures",
+                number + 1
+            )));
+        };
         let mut theory: Vec<String> = Vec::new();
         for name in picture.split('+').map(str::trim) {
             let code = names.get(name).ok_or_else(|| {
@@ -339,12 +343,17 @@ fn starter_settings(proof: bool) -> String {
     }))
 }
 
+/// Copies the course's prior work into the new design folder; a link anywhere in it stops the import.
 fn copy_tree(from: &Path, to: &Path) -> Result<(), ImportError> {
     fs::create_dir_all(to).map_err(|e| fail(to, e))?;
     for entry in fs::read_dir(from).map_err(|e| fail(from, e))? {
         let entry = entry.map_err(|e| fail(from, e))?;
         let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
+        let kind = entry.file_type().map_err(|e| fail(&entry.path(), e))?;
+        if kind.is_symlink() {
+            return Err(fail(&entry.path(), "prior work may hold no link"));
+        }
+        if kind.is_dir() {
             copy_tree(&entry.path(), &target)?;
         } else {
             fs::copy(entry.path(), &target).map_err(|e| fail(&target, e))?;

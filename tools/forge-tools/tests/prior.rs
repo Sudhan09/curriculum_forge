@@ -147,3 +147,33 @@ fn an_unchanged_prior_import_writes_nothing() {
     );
     assert!(!dir.path().join(".prior-new").exists());
 }
+
+#[test]
+fn a_second_folder_for_one_week_is_refused() {
+    let error = prior_error(|packages| {
+        testkit::copy_tree(&packages.join("w01"), &packages.join("W01")).expect("copy w01 to W01");
+    });
+    assert!(error.contains("second folder"), "{error}");
+}
+
+#[test]
+fn a_linked_prior_file_is_replaced_even_when_its_bytes_match() {
+    let dir = imported();
+    let prior = dir.path().join("design/prior/W01");
+    let theory = prior.join("theory.md");
+    let copy = dir.path().join("theory-copy.md");
+    std::fs::copy(&theory, &copy).expect("copy the theory");
+    std::fs::remove_file(&theory).expect("drop the theory");
+    std::os::unix::fs::symlink(&copy, &theory).expect("link it");
+    let weekly = testkit::fixtures_dir().join("repo-weekly");
+    import_prior(
+        &testkit::fixtures_dir().join("repo-packages"),
+        &weekly.join("references"),
+        dir.path(),
+    )
+    .expect("the prior import");
+    let kind = std::fs::symlink_metadata(&theory)
+        .expect("the theory")
+        .file_type();
+    assert!(kind.is_file(), "a plain file again");
+}

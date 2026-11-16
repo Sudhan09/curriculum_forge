@@ -230,21 +230,29 @@ fn documents(folder: &Path, name: &str) -> Result<BTreeMap<String, String>, Impo
     Ok(found)
 }
 
-/// Every file under a folder, by its path inside it.
-fn tree(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+/// Every plain file under a folder, by its path inside it; None when a link or an unreadable entry is found.
+fn tree(folder: &Path) -> Option<BTreeMap<String, Vec<u8>>> {
     let mut out = BTreeMap::new();
     let mut stack = vec![folder.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+        for entry in fs::read_dir(&dir).ok()? {
+            let entry = entry.ok()?;
+            let (path, kind) = (entry.path(), entry.file_type().ok()?);
+            if kind.is_dir() {
                 stack.push(path);
-            } else if let (Ok(relative), Ok(bytes)) = (path.strip_prefix(folder), fs::read(&path)) {
-                out.insert(relative.to_string_lossy().to_string(), bytes);
+            } else if kind.is_file() {
+                let relative = path
+                    .strip_prefix(folder)
+                    .ok()?
+                    .to_string_lossy()
+                    .to_string();
+                out.insert(relative, fs::read(&path).ok()?);
+            } else {
+                return None;
             }
         }
     }
-    out
+    Some(out)
 }
 
 /// Imports every accepted week's prior work into the course's design/prior, replacing what was there.
@@ -261,12 +269,19 @@ pub fn import_prior(
     let staging = course_dir.join(".prior-new");
     let _cleared = fs::remove_dir_all(&staging);
     let mut weeks = 0;
+    let mut seen = std::collections::BTreeSet::new();
     let mut folders: Vec<_> = fs::read_dir(packages)
         .map_err(|e| fail(packages, e))?
         .flatten()
         .filter(|e| e.path().is_dir())
         .collect();
     folders.sort_by_key(fs::DirEntry::file_name);
+    for folder in &folders {
+        let id = week_id(&folder.file_name().to_string_lossy());
+        if ids.contains(&id) && !seen.insert(id.clone()) {
+            return Err(fail(&folder.path(), format!("is a second folder for {id}")));
+        }
+    }
     for folder in folders {
         let name = folder.file_name().to_string_lossy().to_string();
         let id = week_id(&name);
@@ -297,7 +312,8 @@ pub fn import_prior(
     let index = serde_json::to_string_pretty(&json!({"schema": 1, "terms": term_index(&course)}))
         .unwrap_or_default();
     write(&staging.join("topics.json"), index.as_bytes())?;
-    if tree(&staging) == tree(&live) {
+    let unchanged = tree(&staging).is_some_and(|staged| tree(&live) == Some(staged));
+    if unchanged {
         fs::remove_dir_all(&staging).map_err(|e| fail(&staging, e))?;
         return Ok(weeks);
     }
