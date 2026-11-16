@@ -56,6 +56,7 @@ impl Lab for FakeLab {
             stdout,
             stderr: String::new(),
             timed_out: false,
+            cut: false,
         })
     }
 

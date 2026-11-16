@@ -55,6 +55,8 @@ pub struct RunSpec {
     pub workdir: String,
     pub memory_mb: u32,
     pub seconds: u32,
+    /// The most its writable folders may hold before the lab stops the run; the lab checks every 20 ms.
+    pub folder_bytes: u64,
 }
 
 /// What one lab run gave back.
@@ -64,7 +66,14 @@ pub struct RunResult {
     pub stdout: String,
     pub stderr: String,
     pub timed_out: bool,
+    /// The run passed its run folder's size or printed past its output limit, so it was stopped or its output cut.
+    pub cut: bool,
 }
+
+/// The most a lesson run may write to its run folder before the lab stops it.
+pub const RUN_FOLDER_BYTES: u64 = 256 * 1024 * 1024;
+/// The most of each printed stream the lab keeps.
+pub const OUTPUT_BYTES: usize = 1024 * 1024;
 
 /// The port that ContainerLab and testkit's FakeLab fill: run one command in a lab container.
 pub trait Lab {
@@ -190,7 +199,7 @@ impl Lab for ContainerLab {
         let stderr = drain(child.stderr.take());
         let limit = Duration::from_secs(u64::from(spec.seconds));
         let started = Instant::now();
-        let mut timed_out = false;
+        let (mut timed_out, mut full) = (false, false);
         let status = loop {
             if let Some(status) = child
                 .try_wait()
@@ -198,19 +207,30 @@ impl Lab for ContainerLab {
             {
                 break Some(status);
             }
-            if started.elapsed() > limit {
-                timed_out = true;
+            timed_out = started.elapsed() > limit;
+            full = spec
+                .mounts
+                .iter()
+                .filter(|m| !m.read_only)
+                .map(|m| folder_bytes(&m.host))
+                .sum::<u64>()
+                > spec.folder_bytes;
+            if timed_out || full {
+                let _killed = Command::new(&self.tool).args(["kill", &name]).output();
                 let _stopped = Command::new(&self.tool).args(["rm", "-f", &name]).output();
-                let _killed = child.kill();
+                let _ended = child.kill();
                 break child.wait().ok();
             }
             thread::sleep(Duration::from_millis(20));
         };
+        let (stdout, stdout_cut) = stdout.join().unwrap_or_default();
+        let (stderr, stderr_cut) = stderr.join().unwrap_or_default();
         Ok(RunResult {
             exit_code: status.and_then(|s| s.code()).unwrap_or(-1),
-            stdout: stdout.join().unwrap_or_default(),
-            stderr: stderr.join().unwrap_or_default(),
+            stdout,
+            stderr,
             timed_out,
+            cut: full || stdout_cut || stderr_cut,
         })
     }
 
@@ -226,15 +246,39 @@ impl Lab for ContainerLab {
     }
 }
 
-/// Reads a child's output on its own thread, so a full pipe never stalls the run.
-fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
+/// Reads a child's output on its own thread, so a full pipe never stalls the run; it keeps OUTPUT_BYTES at most.
+fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<(String, bool)> {
     thread::spawn(move || {
-        let mut text = Vec::new();
+        let (mut text, mut cut) = (Vec::new(), false);
+        let mut chunk = [0u8; 64 * 1024];
         if let Some(mut pipe) = pipe {
-            let _read = pipe.read_to_end(&mut text);
+            while let Ok(n) = pipe.read(&mut chunk) {
+                let Some(read) = chunk.get(..n).filter(|r| !r.is_empty()) else {
+                    break;
+                };
+                let room = OUTPUT_BYTES.saturating_sub(text.len());
+                cut |= read.len() > room;
+                text.extend_from_slice(read.get(..room.min(read.len())).unwrap_or_default());
+            }
         }
-        String::from_utf8_lossy(&text).into_owned()
+        (String::from_utf8_lossy(&text).into_owned(), cut)
     })
+}
+
+/// The bytes the plain files under a folder hold, without following links.
+fn folder_bytes(folder: &Path) -> u64 {
+    let mut total = 0;
+    let mut stack = vec![folder.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            match entry.metadata() {
+                Ok(m) if m.is_dir() => stack.push(entry.path()),
+                Ok(m) => total += m.len(),
+                Err(_) => {}
+            }
+        }
+    }
+    total
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -364,6 +408,7 @@ impl<L: Lab> Runs<L> {
             workdir: "/code".to_string(),
             memory_mb: course.lab().memory_mb,
             seconds: course.lab().run_seconds,
+            folder_bytes: RUN_FOLDER_BYTES,
         };
         let result = self.lab.run(&spec)?;
         let steps_bytes = fs::read(scratch.0.join("out/steps.jsonl")).unwrap_or_default();
@@ -394,7 +439,7 @@ impl<L: Lab> Runs<L> {
             } else {
                 result.exit_code
             },
-            truncated: false,
+            truncated: result.cut,
         };
         Ok(Recordings {
             runs: BTreeMap::from([(recording_id, run.to_json().into_bytes())]),

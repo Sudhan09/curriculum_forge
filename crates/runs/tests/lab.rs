@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use course::Course;
 use recording::{Event, RecordedRun};
-use runs::{ContainerLab, Lab, Runs};
+use runs::{ContainerLab, Lab, Mount, RunResult, RunSpec, Runs};
 
 fn code() -> BTreeMap<String, Vec<u8>> {
     BTreeMap::from([(
@@ -57,17 +57,116 @@ fn a_python_script_is_recorded_in_the_lab() {
 
 #[test]
 #[ignore = "container test: runs in check.sh's containers group"]
-fn a_lesson_run_cannot_reach_the_internet() {
+fn lesson_code_cannot_reach_the_internet() {
     let (_dir, course) = course();
     let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
-    let probe = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 53), timeout=3)\n    print('online')\nexcept OSError:\n    print('offline')\n";
+    let probe = "import socket\nfor name, reach in [('ip', lambda: socket.create_connection(('1.1.1.1', 53), timeout=3)), ('dns', lambda: socket.getaddrinfo('example.com', 80))]:\n    try:\n        reach()\n        print(name, 'online')\n    except OSError:\n        print(name, 'offline')\n";
     let code = BTreeMap::from([("code/probe.py".to_string(), probe.as_bytes().to_vec())]);
     let run = only_run(
         &Runs::new(lab)
             .record_package(&course, &code)
             .expect("the probe runs"),
     );
-    assert_eq!(run.output, "offline\n");
+    assert_eq!(run.output, "ip offline\ndns offline\n");
+}
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn cannot_write_outside_its_run_folder() {
+    let (_dir, course) = course();
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
+    let probe = "for path in ['/code/x', '/forge/x', '/x', '/etc/x', '/home/x', '/usr/x', '/out/x']:\n    try:\n        open(path, 'w').write('x')\n        print('wrote', path)\n    except OSError:\n        pass\n";
+    let code = BTreeMap::from([("code/probe.py".to_string(), probe.as_bytes().to_vec())]);
+    let run = only_run(
+        &Runs::new(lab)
+            .record_package(&course, &code)
+            .expect("the probe runs"),
+    );
+    assert_eq!(
+        run.output, "wrote /out/x\n",
+        "only the run folder takes writes"
+    );
+}
+
+/// One run of a Python snippet in the fixture's pinned image, with a writable run folder at /out.
+fn run_snippet(snippet: &str, memory_mb: u32, seconds: u32, folder_mb: u64) -> (RunResult, u64) {
+    let (_dir, course) = course();
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
+    let out = testkit::TempDir::new("run-folder").expect("a run folder");
+    let spec = RunSpec {
+        image: course.lab().images["python"].clone(),
+        command: vec!["python".to_string(), "-c".to_string(), snippet.to_string()],
+        mounts: vec![Mount {
+            host: out.path().to_path_buf(),
+            container: "/out".to_string(),
+            read_only: false,
+        }],
+        workdir: "/out".to_string(),
+        memory_mb,
+        seconds,
+        folder_bytes: folder_mb * 1024 * 1024,
+    };
+    let result = lab.run(&spec).expect("the lab answers");
+    let used = std::fs::read_dir(out.path())
+        .expect("the run folder")
+        .filter_map(|e| e.ok()?.metadata().ok())
+        .map(|m| m.len())
+        .sum();
+    (result, used)
+}
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn a_run_stops_at_its_time_and_memory_limits() {
+    let started = std::time::Instant::now();
+    let (slow, _) = run_snippet("while True:\n    pass\n", 256, 3, 16);
+    assert!(slow.timed_out);
+    assert!(started.elapsed().as_secs() < 30, "stopped near its limit");
+    let (big, _) = run_snippet(
+        "b = bytearray(600 * 1024 * 1024)\nfor i in range(0, len(b), 4096):\n    b[i] = 1\nprint('allocated')\n",
+        256,
+        60,
+        16,
+    );
+    assert_ne!(big.exit_code, 0);
+    assert!(!big.stdout.contains("allocated"));
+}
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn a_run_that_floods_its_run_folder_is_stopped() {
+    let (flood, used) = run_snippet(
+        "import time\nwith open('/out/big', 'wb') as f:\n    for _ in range(100):\n        f.write(b'x' * 1024 * 1024)\n        f.flush()\n        time.sleep(0.02)\nprint('wrote it all')\n",
+        512,
+        60,
+        16,
+    );
+    assert!(
+        flood.cut,
+        "the result says the run was cut: {flood:?} {used}"
+    );
+    assert!(!flood.stdout.contains("wrote it all"), "{flood:?} {used}");
+    assert!(
+        used < 80 * 1024 * 1024,
+        "stopped well before 100 MB: {used}"
+    );
+}
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn printed_output_past_its_limit_is_cut() {
+    let (loud, _) = run_snippet(
+        "import sys\nfor _ in range(20):\n    sys.stdout.write('y' * 1024 * 1024)\n",
+        256,
+        60,
+        16,
+    );
+    assert!(loud.cut);
+    assert!(
+        loud.stdout.len() <= runs::OUTPUT_BYTES,
+        "{}",
+        loud.stdout.len()
+    );
 }
 
 #[test]
@@ -126,6 +225,7 @@ fn fake_lab_answers_without_a_container() {
         workdir: "/".to_string(),
         memory_mb: 1,
         seconds: 1,
+        folder_bytes: runs::RUN_FOLDER_BYTES,
     };
     assert_eq!(
         testkit::FakeLab::default()
@@ -150,6 +250,7 @@ fn docker_runs_as_the_owner_of_the_writable_folder() {
         workdir: "/".to_string(),
         memory_mb: 1,
         seconds: 1,
+        folder_bytes: runs::RUN_FOLDER_BYTES,
     };
     let args = ContainerLab::for_tool("docker").arguments(&spec, "n");
     assert!(
