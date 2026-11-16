@@ -74,7 +74,10 @@ function typeOf(schema: Schema, where: string): string {
   if (schema.enum !== undefined) {
     return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
   }
-  const names = Array.isArray(schema.type) ? schema.type : [schema.type ?? ""];
+  if (schema.type === undefined) {
+    return "unknown";
+  }
+  const names = Array.isArray(schema.type) ? schema.type : [schema.type];
   return names.map((name) => single(name, schema, where)).join(" | ");
 }
 

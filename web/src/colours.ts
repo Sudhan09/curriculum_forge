@@ -45,3 +45,12 @@ export const fonts = {
 export function valueColour(palette: Palette, changed: boolean): string {
   return changed ? palette.accent : palette.muted;
 }
+
+/** The palette the page shows now: night when the page or the system asks for dark. */
+export function themePalette(): Palette {
+  const asked = globalThis.document?.documentElement?.dataset?.theme;
+  if (asked === "dark" || asked === "light") {
+    return asked === "dark" ? night : day;
+  }
+  return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? night : day;
+}

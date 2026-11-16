@@ -1,11 +1,11 @@
+import type { Draw } from "./draw";
 import type { RecordedRun } from "./recording";
 import { Stepper } from "./stepper";
+import { flowMap } from "./types/flow-map";
 
-export { day, fonts, night, valueColour } from "./colours";
+export { day, fonts, night, themePalette, valueColour } from "./colours";
+export type { Draw } from "./draw";
 export { Stepper } from "./stepper";
-
-/** One visualization type: draws a recorded run into a container and redraws as its stepper moves. */
-export type Draw = (container: HTMLElement, run: RecordedRun, stepper: Stepper) => void;
 
 /** One manifest entry: the visualization type to draw and the recording that feeds it. */
 export interface ManifestEntry {
@@ -13,7 +13,7 @@ export interface ManifestEntry {
   recording: string;
 }
 
-const types = new Map<string, Draw>();
+const types = new Map<string, Draw>([["P26", flowMap]]);
 
 /** Draws a manifest entry from its recording and returns the stepper the page's controls drive. */
 export function draw(

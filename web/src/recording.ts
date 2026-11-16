@@ -25,6 +25,8 @@ export interface Step {
   file?: string | null;
   function: string;
   line: number;
+  /** The value a return step hands back; absent when it was None. */
+  returned?: unknown;
   /** The async task's name, on task steps. */
   task?: string | null;
   /** Seconds since the run started, on task steps. */

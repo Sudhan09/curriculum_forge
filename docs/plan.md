@@ -1366,7 +1366,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | pictures.md, P26 row |
 | Depends on | M8.1 |
-| Status | Now |
+| Status | Done |
 
 #### M8.3. Draw P03, time lanes
 
@@ -1380,7 +1380,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | pictures.md, P03 row |
 | Depends on | M8.2 |
-| Status | Waiting |
+| Status | Now |
 
 #### M8.4. Draw P04, resource boxes
 
@@ -2132,6 +2132,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:21 | M7.5 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:21 | M7 | Main check passed | push |
 | 2026-11-17 01:28 | M8.1 | Done in 1 attempt(s) | commit |
+| 2026-11-17 01:32 | M8.2 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

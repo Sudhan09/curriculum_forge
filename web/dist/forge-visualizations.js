@@ -26,6 +26,7 @@ var forgeVisualizations = (() => {
     draw: () => draw,
     fonts: () => fonts,
     night: () => night,
+    themePalette: () => themePalette,
     valueColour: () => valueColour
   });
 
@@ -139,9 +140,149 @@ var forgeVisualizations = (() => {
   function valueColour(palette, changed) {
     return changed ? palette.accent : palette.muted;
   }
+  function themePalette() {
+    const asked = globalThis.document?.documentElement?.dataset?.theme;
+    if (asked === "dark" || asked === "light") {
+      return asked === "dark" ? night : day;
+    }
+    return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? night : day;
+  }
+
+  // src/draw.ts
+  function escapeMarkup(text2) {
+    return text2.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  }
+  function shown(value, most = 36) {
+    const text2 = value === void 0 ? "None" : JSON.stringify(value) ?? String(value);
+    return text2.length > most ? `${text2.slice(0, most - 1)}\u2026` : text2;
+  }
+
+  // src/types/flow-map.ts
+  var START = "START";
+  var END = "END";
+  function argumentsOf(values) {
+    return Object.entries(values ?? {}).map(([name, value]) => `${name}=${shown(value, 18)}`).join(", ");
+  }
+  function flowModel(run) {
+    const files = [];
+    const cards = /* @__PURE__ */ new Map();
+    const values = /* @__PURE__ */ new Map();
+    const errors = /* @__PURE__ */ new Set();
+    const raising = /* @__PURE__ */ new Set();
+    const stack = [];
+    const frames = [];
+    for (const step of run.steps) {
+      let signal;
+      const file = step.file ?? "?";
+      const id = `${file}:${step.function}`;
+      const own = step.function !== "<module>" && !step.event.startsWith("task_");
+      if (own && step.event === "call") {
+        if (!files.includes(file)) {
+          files.push(file);
+        }
+        if (!cards.has(id)) {
+          const column = files.indexOf(file) + 1;
+          const row = [...cards.values()].filter((c) => c.column === column).length;
+          cards.set(id, { id, file, name: step.function, column, row });
+        }
+        signal = { from: stack.at(-1) ?? START, to: id, kind: "call" };
+        stack.push(id);
+        values.set(id, `\u2192 ${argumentsOf(step.values)}`);
+      } else if (own && step.event === "exception") {
+        raising.add(id);
+        errors.add(id);
+        values.set(id, `\u2715 ${step.exception ?? "an exception"}`);
+      } else if (own && step.event === "line") {
+        raising.delete(id);
+      } else if (own && step.event === "return" && stack.at(-1) === id) {
+        stack.pop();
+        const to = stack.at(-1) ?? END;
+        if (raising.delete(id)) {
+          signal = { from: id, to, kind: "error" };
+        } else {
+          signal = { from: id, to, kind: "answer" };
+          values.set(id, `\u21A9 ${shown(step.returned)}`);
+        }
+      }
+      frames.push({ signal, values: new Map(values), errors: new Set(errors) });
+    }
+    return { columns: [START, ...files, END], cards: [...cards.values()], frames };
+  }
+  var COLUMN = 210;
+  var GAP = 40;
+  var CARD = 64;
+  var HEADER = 44;
+  var PAD = 16;
+  function boxOf(map, id) {
+    if (id === START) {
+      return { x: PAD, y: HEADER };
+    }
+    if (id === END) {
+      return { x: PAD + (map.columns.length - 1) * (COLUMN + GAP), y: HEADER };
+    }
+    const card = map.cards.find((c) => c.id === id);
+    return { x: PAD + (card?.column ?? 0) * (COLUMN + GAP), y: HEADER + (card?.row ?? 0) * (CARD + PAD) };
+  }
+  function text(x, y, fill, font, size, body) {
+    return `<text x="${x}" y="${y}" fill="${fill}" font-family="${escapeMarkup(font)}" font-size="${size}">${escapeMarkup(body)}</text>`;
+  }
+  function box(id, title, under, underFill, at, edge, p) {
+    return [
+      `<g class="card" data-card="${escapeMarkup(id)}">`,
+      `<rect x="${at.x}" y="${at.y}" width="${COLUMN}" height="${CARD}" rx="8" fill="${p.surface}" stroke="${edge}" stroke-width="2"/>`,
+      text(at.x + 10, at.y + 22, p.ink, fonts.text, 15, title),
+      text(at.x + 10, at.y + 50, underFill, fonts.mono, 12, under),
+      "</g>"
+    ].join("");
+  }
+  function flowMarkup(map, at, p) {
+    const frame = map.frames[at];
+    const before = at > 0 ? map.frames[at - 1] : void 0;
+    const width = PAD * 2 + map.columns.length * COLUMN + (map.columns.length - 1) * GAP;
+    const rows = Math.max(1, ...map.cards.map((c) => c.row + 1));
+    const height = HEADER + rows * (CARD + PAD) + PAD;
+    const signal = frame?.signal;
+    const parts = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Flow map">`,
+      `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
+    ];
+    map.columns.forEach((name, n) => {
+      parts.push(text(PAD + n * (COLUMN + GAP), 26, p.muted, fonts.mono, 13, name));
+    });
+    const ends = signal?.kind === "call" ? signal.from : signal?.to;
+    parts.push(box(START, START, "you call", p.muted, boxOf(map, START), ends === START ? p.accent : p.muted, p));
+    parts.push(box(END, END, "what came back", p.muted, boxOf(map, END), ends === END ? p.accent : p.muted, p));
+    for (const card of map.cards) {
+      const value = frame?.values.get(card.id) ?? "";
+      const changed = value !== (before?.values.get(card.id) ?? "");
+      const active = signal !== void 0 && (signal.from === card.id || signal.to === card.id);
+      const edge = frame?.errors.has(card.id) ? p.stop : active ? p.accent : p.muted;
+      parts.push(box(card.id, card.name, value, valueColour(p, changed), boxOf(map, card.id), edge, p));
+    }
+    if (signal !== void 0) {
+      const from = boxOf(map, signal.from);
+      const to = boxOf(map, signal.to);
+      const colour = signal.kind === "error" ? p.stop : signal.kind === "answer" ? p.lamp : p.accent;
+      const fromX = from.x + (to.x >= from.x ? COLUMN : 0);
+      const toX = to.x + (to.x >= from.x ? 0 : COLUMN);
+      parts.push(
+        `<line class="signal ${signal.kind}" x1="${fromX}" y1="${from.y + CARD / 2}" x2="${toX}" y2="${to.y + CARD / 2}" stroke="${colour}" stroke-width="3"/>`
+      );
+    }
+    parts.push("</svg>");
+    return parts.join("");
+  }
+  var flowMap = (container, run, stepper) => {
+    const map = flowModel(run);
+    const show = () => {
+      container.innerHTML = flowMarkup(map, stepper.at, themePalette());
+    };
+    stepper.onChange(show);
+    show();
+  };
 
   // src/index.ts
-  var types = /* @__PURE__ */ new Map();
+  var types = /* @__PURE__ */ new Map([["P26", flowMap]]);
   function draw(entry, container, recordings) {
     const run = recordings.get(entry.recording);
     if (run === void 0) {

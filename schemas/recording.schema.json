@@ -97,6 +97,9 @@
           "format": "uint32",
           "minimum": 0
         },
+        "returned": {
+          "description": "The value a return step hands back; absent when it was None."
+        },
         "task": {
           "description": "The async task's name, on task steps.",
           "type": [

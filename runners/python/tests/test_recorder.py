@@ -29,6 +29,17 @@ def test_records_call_line_and_return(tmp_path: Path) -> None:
     assert ("return", "double") in kinds
 
 
+def test_a_return_step_carries_the_returned_value(tmp_path: Path) -> None:
+    code, events = record(
+        tmp_path, "def double(x):\n    return x * 2\n\ndef nothing():\n    pass\n\ndouble(3)\nnothing()\n"
+    )
+    assert code == 0
+    returns = {e["function"]: e for e in events if e["event"] == "return"}
+    assert returns["double"]["returned"] == 6
+    assert returns["nothing"]["returned"] is None
+    assert all("returned" not in e for e in events if e["event"] != "return")
+
+
 def test_records_an_exception_and_a_failing_exit(tmp_path: Path) -> None:
     code, events = record(tmp_path, "def boom():\n    raise ValueError('no')\n\nboom()\n")
     assert code == 1

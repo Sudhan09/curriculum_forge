@@ -129,6 +129,8 @@ class Recorder:
         step: dict[str, Any] = {"event": event, "file": file, "line": frame.f_lineno, "function": frame.f_code.co_name}
         if event == "exception":
             step["exception"] = arg[0].__name__
+        if event == "return":
+            step["returned"] = safe(arg)
         values = local_values(frame)
         if values:
             step["values"] = values
