@@ -644,7 +644,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: tailor and deliver row |
 | Depends on | M2.6 |
-| Status | Now |
+| Status | Done |
 
 #### M2.8. Tailor at most three times before the deadline
 
@@ -658,7 +658,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: tailor and deliver row |
 | Depends on | M2.7 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.9. Pause, resume and request
 
@@ -1932,6 +1932,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:55 | M2.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:58 | M2.5 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:01 | M2.6 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:04 | M2.7 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

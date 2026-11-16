@@ -173,6 +173,11 @@ impl Package {
         let dir = Package::folder(course, id);
         store::make_folder(&dir)?;
         let found = store::recover(&dir, store::read_state(&dir)?)?;
+        store::recover_publication(&dir)?;
+        let found = match found {
+            Some(_) => store::read_state(&dir)?,
+            None => None,
+        };
         let state = match found {
             Some(state) => state,
             None => {
@@ -241,6 +246,17 @@ impl Package {
         next: State,
     ) -> Result<(), PackageError> {
         self.commit_until(writes, next, CommitStage::Done)
+    }
+
+    /// Runs delivery's renames only up to a stage; tests use it to stand in for a crash mid-publication.
+    pub fn publish_until(&mut self, stop_after: CommitStage) -> Result<(), PackageError> {
+        store::publish_until(&self.dir, stop_after)?;
+        if stop_after == CommitStage::Done
+            && let Some(state) = store::read_state(&self.dir)?
+        {
+            self.state = state;
+        }
+        Ok(())
     }
 
     /// Runs the commit protocol only up to a stage; tests use it to stand in for a crash.

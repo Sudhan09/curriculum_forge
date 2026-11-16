@@ -9,7 +9,11 @@ use crate::conditions::ConditionStatus;
 use crate::orders::{CODE, MAX_ORDERS, Order, cap, dropped};
 use crate::repair::{Closure, Repair, SecondOpinion};
 use crate::stale::CheckVersion;
+use crate::store::{self, CommitStage};
 use crate::{Package, PackageError, Phase, SCHEMA, VerifiedPage};
+
+/// Spare space pre-written at commit and released only after delivery's state is durable.
+pub const RESERVE_BYTES: u64 = 1024 * 1024;
 
 /// The three documents of a package, written in this order.
 pub const DOCUMENTS: [&str; 3] = ["theory", "practical", "answers"];
@@ -411,36 +415,96 @@ impl Package {
                     tailor_minutes,
                 },
             ) => {
-                let record = CommitRecord {
-                    schema: SCHEMA,
-                    at_unix,
-                    deadline_unix: at_unix.saturating_add(tailor_minutes * 60),
-                };
-                writes.insert("commit.json".to_string(), json(&record));
+                let record = self
+                    .read("commit.json")
+                    .and_then(|b| serde_json::from_slice::<CommitRecord>(&b).ok())
+                    .unwrap_or(CommitRecord {
+                        schema: SCHEMA,
+                        at_unix,
+                        deadline_unix: at_unix.saturating_add(tailor_minutes * 60),
+                    });
+                let commit = json(&record);
                 next.phase = Phase::Committed;
+                let mut published = next.clone();
+                published.index.insert(
+                    "commit.json".to_string(),
+                    files::FileHash::of(&commit).to_string(),
+                );
+                writes.insert("commit.json".to_string(), commit);
+                writes.extend(self.prewrite_delivery(&action, published)?);
             }
             (Action::Deliver, StepOutcome::Delivered) => {
-                let version = self.state.version + 1;
-                for kind in DOCUMENTS {
-                    let text = self
-                        .read(&draft(kind))
-                        .ok_or_else(|| rejected(&action, "a certified document is gone"))?;
-                    writes.insert(format!("delivered/v{version}/{kind}.md"), text);
+                for path in self.state.index.keys() {
+                    if path.starts_with("delivered/") && self.read(path).is_none() {
+                        return Err(rejected(
+                            &action,
+                            &format!("{path} no longer matches its hash"),
+                        ));
+                    }
                 }
-                let page = self
-                    .read("page/page.html")
-                    .ok_or_else(|| rejected(&action, "the certified page is gone"))?;
-                writes.insert(format!("delivered/v{version}/page.html"), page);
-                writes.insert(
-                    "delivered/current".to_string(),
-                    format!("v{version}\n").into_bytes(),
-                );
-                next.version = version;
-                next.phase = Phase::Delivered;
+                return self.publish_until(CommitStage::Done);
             }
             (_, outcome) => return Err(rejected(&action, &format!("{outcome:?}"))),
         }
         self.commit(&writes, next)
+    }
+
+    /// The certified version as delivered/vN.pending, its publication journal, its next state.json and the reserve.
+    fn prewrite_delivery(
+        &self,
+        action: &Action,
+        mut published: crate::State,
+    ) -> Result<BTreeMap<String, Vec<u8>>, PackageError> {
+        let version = self.state.version + 1;
+        let pending = format!("delivered/v{version}.pending");
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for kind in DOCUMENTS {
+            let text = self
+                .read(&draft(kind))
+                .ok_or_else(|| rejected(action, "a certified document is gone"))?;
+            files.insert(format!("{kind}.md"), text);
+        }
+        let page = self
+            .read("page/page.html")
+            .ok_or_else(|| rejected(action, "the certified page is gone"))?;
+        files.insert("page.html".to_string(), page);
+        let mark = format!("v{version}\n").into_bytes();
+        let mut writes = BTreeMap::new();
+        for (name, bytes) in files {
+            published.index.insert(
+                format!("delivered/v{version}/{name}"),
+                files::FileHash::of(&bytes).to_string(),
+            );
+            writes.insert(format!("{pending}/{name}"), bytes);
+        }
+        published.index.insert(
+            "delivered/current".to_string(),
+            files::FileHash::of(&mark).to_string(),
+        );
+        writes.insert("delivered/current.pending".to_string(), mark);
+        published.version = version;
+        published.phase = Phase::Delivered;
+        published.step = self.state.step + 2;
+        let publication = store::Publication {
+            schema: SCHEMA,
+            moves: vec![
+                (pending, format!("delivered/v{version}")),
+                (
+                    "delivered/current.pending".to_string(),
+                    "delivered/current".to_string(),
+                ),
+            ],
+        };
+        writes.insert(store::PUBLICATION.to_string(), json(&publication));
+        writes.insert(
+            store::NEXT_STATE.to_string(),
+            store::state_bytes(&published),
+        );
+        writes.insert(
+            store::RESERVE.to_string(),
+            vec![0; usize::try_from(RESERVE_BYTES).unwrap_or(0)],
+        );
+        Ok(writes)
     }
 
     /// The running order with one more session used by this writing action.

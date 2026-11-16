@@ -268,3 +268,91 @@ fn remove_orphan_temps(root: &Path, folder: &Path, live: &[String]) -> Result<()
     }
     Ok(())
 }
+
+/// Pre-written at commit: the renames that deliver a version, and the state they end in.
+pub(crate) const PUBLICATION: &str = "publication.json";
+/// The publication journal, renamed to this once delivery starts, so a restart finishes it.
+const PUBLISHING: &str = "publication.started.json";
+/// Pre-written at commit: the state.json that delivery renames into place.
+pub(crate) const NEXT_STATE: &str = "publication-state.json";
+/// Pre-written at commit: spare space that only delivery's clean-up releases.
+pub(crate) const RESERVE: &str = "reserve.bin";
+
+/// publication.json: each rename that delivers the version, in order.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Publication {
+    pub(crate) schema: u32,
+    pub(crate) moves: Vec<(String, String)>,
+}
+
+pub(crate) fn state_bytes(state: &State) -> Vec<u8> {
+    serde_json::to_vec_pretty(state).unwrap_or_default()
+}
+
+/// Delivers by renames only, so a full disk can't stop it; anything short of Done stands in for a crash.
+pub(crate) fn publish_until(dir: &Path, stop_after: CommitStage) -> Result<(), PackageError> {
+    let started = dir.join(PUBLISHING);
+    if dir.join(PUBLICATION).exists() {
+        fs::rename(dir.join(PUBLICATION), &started).map_err(|e| std_io(&started, e))?;
+        sync_folder(dir)?;
+    }
+    let bytes = fs::read(&started).map_err(|e| std_io(&started, e))?;
+    let publication: Publication =
+        serde_json::from_slice(&bytes).map_err(|e| PackageError::data(&started, e.to_string()))?;
+    for (from, to) in &publication.moves {
+        let (source, target) = (dir.join(from), dir.join(to));
+        if source.exists() {
+            fs::rename(&source, &target).map_err(|e| std_io(&target, e))?;
+            if let Some(folder) = target.parent() {
+                sync_folder(folder)?;
+            }
+            if stop_after == CommitStage::FirstFileRenamed {
+                return Ok(());
+            }
+        } else if !target.exists() {
+            return Err(PackageError::data(
+                &target,
+                "a delivery file is neither pending nor in place".to_string(),
+            ));
+        }
+    }
+    if stop_after == CommitStage::FilesRenamed {
+        return Ok(());
+    }
+    let next = dir.join(NEXT_STATE);
+    if next.exists() {
+        fs::rename(&next, dir.join(STATE_FILE)).map_err(|e| std_io(&next, e))?;
+        sync_folder(dir)?;
+    }
+    if stop_after == CommitStage::StateWritten {
+        return Ok(());
+    }
+    release(dir, &started)
+}
+
+/// After the new state.json is durable: the reserve, the journal and every older pending version go.
+fn release(dir: &Path, started: &Path) -> Result<(), PackageError> {
+    for path in [dir.join(RESERVE), started.to_path_buf()] {
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(std_io(&path, e)),
+            _ => {}
+        }
+    }
+    let delivered = dir.join("delivered");
+    for entry in fs::read_dir(&delivered).map_err(|e| std_io(&delivered, e))? {
+        let path = entry.map_err(|e| std_io(&delivered, e))?.path();
+        if path.to_string_lossy().ends_with(".pending") {
+            fs::remove_dir_all(&path).map_err(|e| std_io(&path, e))?;
+        }
+    }
+    Ok(())
+}
+
+/// On open: a delivery that started finishes from its pre-written journal.
+pub(crate) fn recover_publication(dir: &Path) -> Result<(), PackageError> {
+    if dir.join(PUBLISHING).exists() {
+        publish_until(dir, CommitStage::Done)?;
+    }
+    Ok(())
+}
