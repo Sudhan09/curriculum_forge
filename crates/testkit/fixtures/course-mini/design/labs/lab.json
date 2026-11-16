@@ -3,6 +3,10 @@
   "images": {
     "python": "docker.io/library/python:3.14-slim@sha256:ac25e5afbfdb4a94ff99cc24b0345719210133144481480bcba6085efa36a341"
   },
+  "services": {},
+  "devices": [
+    "cpu"
+  ],
   "run_seconds": 120,
   "test_seconds": 600,
   "memory_mb": 512,

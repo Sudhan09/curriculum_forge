@@ -806,7 +806,7 @@ Status: Now
 | Check | `cargo test -p course --locked` passes |
 | Bar comes from | Low-level design 5, LabSetup rule |
 | Depends on | M3.1 |
-| Status | Now |
+| Status | Done |
 
 #### M3.3. Give each package its prior work
 
@@ -820,7 +820,7 @@ Status: Now
 | Check | `cargo test -p course --locked` passes |
 | Bar comes from | Brief N6, N11 |
 | Depends on | M3.2 |
-| Status | Waiting |
+| Status | Now |
 
 #### M3.4. Import the course from the repo engine's data
 
@@ -1950,6 +1950,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:47 | M2.16 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:47 | M2 | Main check passed | push |
 | 2026-11-16 18:51 | M3.1 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:55 | M3.2 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

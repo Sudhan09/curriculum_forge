@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "rules": [
+    {
+      "id": "em_dash",
+      "kind": "regex",
+      "patterns": [
+        "—"
+      ],
+      "message": "No em dashes. End the sentence, or use a comma."
+    },
+    {
+      "id": "ai_vocabulary",
+      "kind": "words",
+      "patterns": [
+        "additionally",
+        "crucial(?:ly)?",
+        "delv(?:e|es|ed|ing)"
+      ],
+      "message": "Use a plain word instead."
+    }
+  ]
+}

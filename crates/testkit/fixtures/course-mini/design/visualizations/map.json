@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "topics": [
+    {
+      "package": "P01",
+      "topic": "P01.1 Doubling a number",
+      "theory": [
+        "P01",
+        "P03"
+      ],
+      "practical": [
+        "P01"
+      ]
+    }
+  ]
+}

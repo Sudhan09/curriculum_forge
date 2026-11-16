@@ -84,14 +84,10 @@ fn an_unknown_field_is_refused() {
 fn an_image_without_a_digest_is_refused() {
     let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
     let file = dir.path().join("design/labs/lab.json");
-    let text = fs::read_to_string(&file).expect("read the lab");
-    let unpinned = text
-        .split("@sha256:")
-        .next()
-        .expect("the image name")
-        .to_string()
-        + "\" }, \"run_seconds\": 120, \"test_seconds\": 600, \"memory_mb\": 512, \"network\": \"none\" }";
-    fs::write(&file, unpinned).expect("unpin the image");
+    let mut lab: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&file).expect("read the lab")).expect("JSON");
+    lab["images"]["python"] = "docker.io/library/python:3.14-slim".into();
+    fs::write(&file, lab.to_string()).expect("unpin the image");
     data_error_names(Course::open(dir.path()), "lab.json", "not pinned");
 }
 

@@ -16,6 +16,12 @@ pub const SCHEMA: u32 = 1;
 /// The document kinds of a package, each with its own template.
 pub const DOCUMENT_KINDS: [&str; 3] = ["theory", "practical", "answers"];
 
+/// The approved templates: Theory, the Practical's Round 1, Build & Ship for its other rounds, and the Answers.
+pub const TEMPLATES: [&str; 4] = ["theory", "practical", "build-ship", "answers"];
+
+/// The flow map, which sits on every Practical part and is never listed in the map.
+pub const FLOW_MAP: &str = "P26";
+
 /// Why a course could not be loaded or a value could not be found in it.
 #[derive(Debug)]
 pub enum CourseError {
@@ -47,15 +53,76 @@ pub struct LineTargets {
     pub answers: u32,
 }
 
-/// course.json: the course's name, whether it is a proof course, and the learner's settings.
+/// The learner's computer, which the Coach tailors to and the lab must fit.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Computer {
+    pub os: String,
+    pub cpu_cores: u32,
+    pub memory_gb: u32,
+    pub gpu: Option<String>,
+}
+
+/// The learner's profile: their computer and the hours a week they study.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    pub computer: Computer,
+    pub hours_per_week: u32,
+}
+
+/// course.json: the course's name, whether it is a proof course, the learner's profile and settings.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CourseSettings {
     pub schema: u32,
     pub name: String,
     pub proof: bool,
+    pub profile: Profile,
     pub study_days: Vec<String>,
     pub line_targets: LineTargets,
+}
+
+/// One tone lint rule: words, phrases or a pattern no writer may use, and what to do instead.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ToneRule {
+    pub id: String,
+    pub kind: String,
+    pub patterns: Vec<String>,
+    pub message: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToneLint {
+    schema: u32,
+    rules: Vec<ToneRule>,
+}
+
+/// One topic's pictures: the Theory's main type and at most one helper, and the Practical's learner-fed types.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TopicPictures {
+    pub package: String,
+    pub topic: String,
+    pub theory: Vec<String>,
+    pub practical: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VisualizationMap {
+    schema: u32,
+    topics: Vec<TopicPictures>,
+}
+
+/// A lab service lessons may call, such as Postgres: its pinned image and a network that never reaches the internet.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct LabService {
+    pub image: String,
+    pub network: String,
 }
 
 /// One package in the curriculum, in teaching order.
@@ -223,6 +290,8 @@ impl WeekPlan {
 pub struct LabSetup {
     pub schema: u32,
     pub images: BTreeMap<String, String>,
+    pub services: BTreeMap<String, LabService>,
+    pub devices: Vec<String>,
     pub run_seconds: u32,
     pub test_seconds: u32,
     pub memory_mb: u32,
@@ -266,6 +335,8 @@ pub struct Course {
     plans: BTreeMap<String, WeekPlan>,
     templates: BTreeMap<String, String>,
     tone: String,
+    tone_lint: Vec<ToneRule>,
+    pictures: Vec<TopicPictures>,
     lab: LabSetup,
 }
 
@@ -302,6 +373,84 @@ fn is_pinned(image: &str) -> bool {
 }
 
 const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const SYSTEMS: [&str; 3] = ["linux", "macos", "windows"];
+const TONE_KINDS: [&str; 3] = ["words", "phrases", "regex"];
+const SERVICE_NETWORKS: [&str; 2] = ["none", "internal"];
+
+/// Whether a name is one of the visualization types, P01 to P26.
+fn is_picture_type(name: &str) -> bool {
+    name.strip_prefix('P')
+        .filter(|n| n.len() == 2)
+        .and_then(|n| n.parse::<u32>().ok())
+        .is_some_and(|n| (1..=26).contains(&n))
+}
+
+/// Why the profile can't be used, if it can't.
+fn profile_problem(profile: &Profile) -> Option<String> {
+    let computer = &profile.computer;
+    if !SYSTEMS.contains(&computer.os.as_str()) {
+        return Some(format!("os {} is not linux, macos or windows", computer.os));
+    }
+    if computer.cpu_cores == 0 || computer.memory_gb == 0 {
+        return Some("the computer needs at least one core and 1 GB of memory".to_string());
+    }
+    if !(1..=168).contains(&profile.hours_per_week) {
+        return Some("hours_per_week must be 1 to 168".to_string());
+    }
+    None
+}
+
+/// Why the tone lint can't be used, if it can't.
+fn tone_problem(rules: &[ToneRule]) -> Option<String> {
+    let mut ids = std::collections::BTreeSet::new();
+    for rule in rules {
+        if !ids.insert(rule.id.as_str()) {
+            return Some(format!("rule {} is listed twice", rule.id));
+        }
+        if !TONE_KINDS.contains(&rule.kind.as_str()) {
+            return Some(format!(
+                "rule {} has kind {}, not words, phrases or regex",
+                rule.id, rule.kind
+            ));
+        }
+        if rule.patterns.is_empty() || rule.patterns.iter().any(|p| p.trim().is_empty()) {
+            return Some(format!("rule {} needs patterns, none empty", rule.id));
+        }
+        if rule.message.trim().is_empty() {
+            return Some(format!("rule {} has no message", rule.id));
+        }
+    }
+    None
+}
+
+/// Why a topic's pictures break the map's rules, if they do.
+fn pictures_problem(topic: &TopicPictures, plans: &BTreeMap<String, WeekPlan>) -> Option<String> {
+    let name = &topic.topic;
+    if !plans.contains_key(&topic.package) {
+        return Some(format!(
+            "{name}: package {} is not in the curriculum",
+            topic.package
+        ));
+    }
+    if topic.topic.trim().is_empty() {
+        return Some(format!("a topic of {} has no name", topic.package));
+    }
+    if !(1..=2).contains(&topic.theory.len()) {
+        return Some(format!(
+            "{name}: the Theory needs a main type and at most one helper"
+        ));
+    }
+    let all = topic.theory.iter().chain(&topic.practical);
+    if let Some(bad) = all.clone().find(|t| !is_picture_type(t)) {
+        return Some(format!("{name}: {bad} is not a type from P01 to P26"));
+    }
+    if topic.practical.iter().any(|t| t == FLOW_MAP) {
+        return Some(format!(
+            "{name}: {FLOW_MAP} sits on every Practical part, so it is never listed"
+        ));
+    }
+    None
+}
 
 impl Course {
     /// Loads and checks every part of a course folder; a bad file stops the load.
@@ -321,6 +470,9 @@ impl Course {
                 &settings_file,
                 format!("{day} is not a weekday (mon to sun)"),
             ));
+        }
+        if let Some(problem) = profile_problem(&settings.profile) {
+            return Err(data_error(&settings_file, problem));
         }
         let targets = &settings.line_targets;
         if targets.theory == 0 || targets.practical == 0 || targets.answers == 0 {
@@ -362,11 +514,17 @@ impl Course {
         }
 
         let mut templates = BTreeMap::new();
-        for kind in DOCUMENT_KINDS {
+        for kind in TEMPLATES {
             let file = dir.join(format!("design/templates/{kind}.md"));
             let text = store::read_text(&file)?;
             if text.trim().is_empty() {
                 return Err(data_error(&file, "the template is empty"));
+            }
+            if !text.trim_start().starts_with("# ") {
+                return Err(data_error(
+                    &file,
+                    "the template must start with its # title",
+                ));
             }
             templates.insert(kind.to_string(), text);
         }
@@ -376,6 +534,19 @@ impl Course {
         if tone.trim().is_empty() {
             return Err(data_error(&tone_file, "the tone rules are empty"));
         }
+        let lint_file = dir.join("design/tone/lint.json");
+        let lint: ToneLint = read_json(&lint_file)?;
+        check_schema(&lint_file, lint.schema)?;
+        if let Some(problem) = tone_problem(&lint.rules) {
+            return Err(data_error(&lint_file, problem));
+        }
+
+        let map_file = dir.join("design/visualizations/map.json");
+        let map: VisualizationMap = read_json(&map_file)?;
+        check_schema(&map_file, map.schema)?;
+        if let Some(problem) = map.topics.iter().find_map(|t| pictures_problem(t, &plans)) {
+            return Err(data_error(&map_file, problem));
+        }
 
         let lab_file = dir.join("design/labs/lab.json");
         let lab: LabSetup = read_json(&lab_file)?;
@@ -383,10 +554,28 @@ impl Course {
         if lab.images.is_empty() {
             return Err(data_error(&lab_file, "the lab names no image"));
         }
-        if let Some((name, image)) = lab.images.iter().find(|(_, image)| !is_pinned(image)) {
+        if let Some((name, image)) = lab
+            .images
+            .iter()
+            .chain(lab.services.iter().map(|(name, s)| (name, &s.image)))
+            .find(|(_, image)| !is_pinned(image))
+        {
             return Err(data_error(
                 &lab_file,
                 format!("image {name} ({image}) is not pinned by a sha256 digest"),
+            ));
+        }
+        if let Some((name, service)) = lab
+            .services
+            .iter()
+            .find(|(_, s)| !SERVICE_NETWORKS.contains(&s.network.as_str()))
+        {
+            return Err(data_error(
+                &lab_file,
+                format!(
+                    "service {name} has network {}; a service never reaches the internet (none or internal)",
+                    service.network
+                ),
             ));
         }
         if lab.network != "none" {
@@ -409,6 +598,8 @@ impl Course {
             plans,
             templates,
             tone,
+            tone_lint: lint.rules,
+            pictures: map.topics,
             lab,
         })
     }
@@ -433,7 +624,20 @@ impl Course {
         self.plans.get(id.as_str())
     }
 
-    /// The template for one document kind (theory, practical or answers).
+    /// The tone lint's rules, which the banned-content check applies.
+    pub fn tone_lint(&self) -> &[ToneRule] {
+        &self.tone_lint
+    }
+
+    /// A package's topics and their pictures; every Practical part also gets the flow map, P26.
+    pub fn pictures(&self, id: &PackageId) -> Vec<&TopicPictures> {
+        self.pictures
+            .iter()
+            .filter(|t| t.package == id.as_str())
+            .collect()
+    }
+
+    /// The template for one kind: theory, practical (Round 1), build-ship or answers.
     pub fn template(&self, kind: &str) -> Option<&str> {
         self.templates.get(kind).map(String::as_str)
     }
