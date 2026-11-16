@@ -44,6 +44,8 @@ pub struct Closure {
     pub reports: BTreeMap<String, Vec<u8>>,
     pub verdicts: Vec<ReviewVerdict>,
     pub findings: Vec<String>,
+    /// replay/report.json as the checks saw it; empty keeps the stored one.
+    pub report: Vec<u8>,
 }
 
 /// One code or draft file the repairs changed since the last closure.

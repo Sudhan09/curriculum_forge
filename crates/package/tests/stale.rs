@@ -228,3 +228,35 @@ fn an_unchanged_document_handed_in_again_clears_its_dependency_condition() {
     );
     assert_eq!(package.next_action(), Action::Accept);
 }
+
+#[test]
+fn a_check_step_keeps_the_replay_report_its_checks_judged() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    written(&mut package);
+    package
+        .apply(StepOutcome::Examined(package::Examination {
+            report: b"{\"samples\": 1}\n".to_vec(),
+            ..Default::default()
+        }))
+        .expect("examine");
+    assert_eq!(
+        package.read(package::REPORT).as_deref(),
+        Some(&b"{\"samples\": 1}\n"[..])
+    );
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    repair(&mut package, "drafts/theory.md", "# Theory\n\nFixed.\n");
+    package
+        .apply(StepOutcome::Closed(Closure {
+            report: b"{\"samples\": 2}\n".to_vec(),
+            ..Closure::default()
+        }))
+        .expect("close");
+    assert_eq!(
+        package.read(package::REPORT).as_deref(),
+        Some(&b"{\"samples\": 2}\n"[..]),
+        "each check step keeps the report it judged with"
+    );
+}

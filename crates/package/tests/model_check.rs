@@ -268,6 +268,7 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
                 StepOutcome::Examined(Examination {
                     reports: lines_report(package),
                     findings: Vec::new(),
+                    ..Default::default()
                 }),
             ),
             apply(
@@ -275,6 +276,7 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
                 StepOutcome::Examined(Examination {
                     reports: lines_report(package),
                     findings: vec![finding],
+                    ..Default::default()
                 }),
             ),
         ],

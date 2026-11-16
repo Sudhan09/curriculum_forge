@@ -6,7 +6,7 @@ mod lab;
 
 pub use clock::FakeClock;
 pub use desk::{FakeDesk, Reply, canned};
-pub use lab::FakeLab;
+pub use lab::{FakeLab, FakeLinks};
 
 use std::fs;
 use std::io;

@@ -11,9 +11,16 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use course::Course;
-use package::Recordings;
 use recording::{RecordedRun, RecordingInputs, ServiceInput, Step};
 use sha2::{Digest, Sha256};
+
+mod report;
+mod samples;
+
+pub use report::{
+    CurlLinks, LinkCheck, LinkResult, REPORT_SCHEMA, RecordReport, SampleRun, TestRun,
+};
+pub use samples::{Found, InputFile, Sample, SampleKind, find};
 
 /// The Python recorder, embedded so every run uses the exact version this forge was built with.
 const RECORDER: &str = include_str!("../../../runners/python/recorder.py");
@@ -318,12 +325,87 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), RunError> {
 /// Records lesson code in its lab and replays its outputs.
 pub struct Runs<L: Lab> {
     lab: L,
+    links: Box<dyn LinkCheck>,
 }
 
+/// One lab run's folders: the reference build at /code, forge's files at /forge, a writable /work and /out.
+struct Stage {
+    scratch: Scratch,
+}
+
+impl Stage {
+    /// Writes the code and forge's files into a fresh scratch folder.
+    fn new(code: &BTreeMap<String, Vec<u8>>, forge: &[(&str, &[u8])]) -> Result<Stage, RunError> {
+        let scratch = Scratch(std::env::temp_dir().join(format!(
+            "forge-record-{}-{}",
+            std::process::id(),
+            RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
+        )));
+        for (path, bytes) in code {
+            if let Some(relative) = path.strip_prefix("code/") {
+                write(&scratch.0.join("code").join(relative), bytes)?;
+            }
+        }
+        for (name, bytes) in forge {
+            write(&scratch.0.join("forge").join(name), bytes)?;
+        }
+        for folder in ["code", "forge", "work", "out"] {
+            fs::create_dir_all(scratch.0.join(folder))
+                .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+        }
+        Ok(Stage { scratch })
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.scratch.0.join(relative)
+    }
+
+    /// The spec for a command in this stage, from the given folder, within the given seconds.
+    fn spec(
+        &self,
+        course: &Course,
+        image: &str,
+        command: &[&str],
+        workdir: &str,
+        seconds: u32,
+    ) -> RunSpec {
+        let mount = |folder: &str, read_only: bool| Mount {
+            host: self.path(folder),
+            container: format!("/{folder}"),
+            read_only,
+        };
+        RunSpec {
+            image: image.to_string(),
+            command: command.iter().map(|s| (*s).to_string()).collect(),
+            mounts: vec![
+                mount("code", true),
+                mount("forge", true),
+                mount("work", false),
+                mount("out", false),
+            ],
+            workdir: workdir.to_string(),
+            memory_mb: course.lab().memory_mb,
+            seconds,
+            folder_bytes: RUN_FOLDER_BYTES,
+        }
+    }
+}
+
+/// The search path lesson code gets, so samples and tests import the reference build's own modules.
+const PYTHONPATH: &str = "PYTHONPATH=/code/src:/code";
+
+/// The Python samples runner, embedded like the recorder.
+const SAMPLES: &str = include_str!("../../../runners/python/samples.py");
+
 impl<L: Lab> Runs<L> {
-    /// Makes the runs part over one lab.
+    /// Makes the runs part over one lab, checking web links with curl.
     pub fn new(lab: L) -> Runs<L> {
-        Runs { lab }
+        Runs::with_links(lab, Box::new(CurlLinks))
+    }
+
+    /// Makes the runs part over one lab and one link checker.
+    pub fn with_links(lab: L, links: Box<dyn LinkCheck>) -> Runs<L> {
+        Runs { lab, links }
     }
 
     /// The lab this runs part uses.
@@ -348,31 +430,70 @@ impl<L: Lab> Runs<L> {
         code: &BTreeMap<String, Vec<u8>>,
         recorded: &BTreeMap<String, Vec<u8>>,
     ) -> Result<bool, RunError> {
-        let fresh = self.record_package(course, code)?;
-        Ok(fresh.runs.len() == recorded.len()
-            && fresh.runs.iter().all(|(id, bytes)| {
+        let fresh = self.record_runs(course, code)?;
+        Ok(fresh.len() == recorded.len()
+            && fresh.iter().all(|(id, bytes)| {
                 let old = recorded.get(id).and_then(|b| RecordedRun::parse(b).ok());
                 let new = RecordedRun::parse(bytes).ok();
                 old.zip(new).is_some_and(|(old, new)| old.replays_as(&new))
             }))
     }
 
-    /// Records the snapshot's entry script, reusing the snapshot's runs/ recording when its inputs are unchanged.
+    /// Records the snapshot's code, runs its given tests and every document sample, and checks each web link once.
     pub fn record_package(
         &self,
         course: &Course,
         snapshot: &BTreeMap<String, Vec<u8>>,
-    ) -> Result<Recordings, RunError> {
-        let image = course.lab().images.get("python").ok_or_else(|| {
-            RunError::LabUnavailable("the course's lab names no python image".to_string())
-        })?;
-        let code: BTreeMap<String, Vec<u8>> = snapshot
+    ) -> Result<RecordReport, RunError> {
+        let image = python_image(course)?;
+        let code = code_of(snapshot);
+        let earlier = snapshot
+            .get(package::REPORT)
+            .and_then(|b| RecordReport::parse(b))
+            .unwrap_or_default();
+        let mut report = RecordReport {
+            schema: REPORT_SCHEMA,
+            runs: self.record_runs(course, snapshot)?,
+            ..RecordReport::default()
+        };
+        for file in code.keys().filter(|path| is_given_test(path)) {
+            report
+                .tests
+                .push(self.given_test(course, image, &code, file)?);
+        }
+        for (document, text) in snapshot
             .iter()
-            .filter(|(path, _)| path.starts_with("code/"))
-            .map(|(path, bytes)| (path.clone(), bytes.clone()))
-            .collect();
+            .filter(|(path, _)| path.starts_with("drafts/") && path.ends_with(".md"))
+        {
+            let found = samples::find(&String::from_utf8_lossy(text));
+            report
+                .samples
+                .extend(self.run_samples(course, image, &code, document, &found)?);
+            for link in found.links {
+                let result = earlier
+                    .links
+                    .get(&link)
+                    .copied()
+                    .unwrap_or_else(|| self.links.check(&link));
+                report.links.insert(link, result);
+            }
+        }
+        Ok(report)
+    }
+
+    /// The code's recorded runs, reusing the snapshot's runs/ recording when its inputs are unchanged.
+    pub fn record_runs(
+        &self,
+        course: &Course,
+        snapshot: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<BTreeMap<String, Vec<u8>>, RunError> {
+        let image = python_image(course)?;
+        let code = code_of(snapshot);
         let entry = entry_script(&code).ok_or_else(|| {
-            RunError::LabUnavailable("the package has no Python script".to_string())
+            RunError::BadRecording(
+                "the code has no entry: no code/main.py and no script outside a package"
+                    .to_string(),
+            )
         })?;
         let inputs = RecordingInputs {
             code: code.iter().map(|(p, b)| (p.clone(), hash(b))).collect(),
@@ -402,9 +523,7 @@ impl<L: Lab> Runs<L> {
             .get(&format!("runs/{id}.json"))
             .filter(|b| RecordedRun::parse(b).is_ok_and(|run| run.recording_id == id))
         {
-            return Ok(Recordings {
-                runs: BTreeMap::from([(id, kept.clone())]),
-            });
+            return Ok(BTreeMap::from([(id, kept.clone())]));
         }
         let first = self.record_once(course, image, &code, entry, &id)?;
         let run = match first {
@@ -413,9 +532,7 @@ impl<L: Lab> Runs<L> {
                 .record_once(course, image, &code, entry, &id)?
                 .map_err(|bad| RunError::BadRecording(bad.0))?,
         };
-        Ok(Recordings {
-            runs: BTreeMap::from([(id, run.to_json().into_bytes())]),
-        })
+        Ok(BTreeMap::from([(id, run.to_json().into_bytes())]))
     }
 
     /// One lab run of the entry script under the recorder; the inner error says its steps came back unreadable.
@@ -427,58 +544,21 @@ impl<L: Lab> Runs<L> {
         entry: &str,
         id: &str,
     ) -> Result<Result<RecordedRun, recording::BadRecording>, RunError> {
-        let scratch = Scratch(std::env::temp_dir().join(format!(
-            "forge-record-{}-{}",
-            std::process::id(),
-            RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
-        )));
-        for (path, bytes) in code {
-            if let Some(relative) = path.strip_prefix("code/") {
-                write(&scratch.0.join("code").join(relative), bytes)?;
-            }
-        }
-        write(&scratch.0.join("forge/recorder.py"), RECORDER.as_bytes())?;
-        fs::create_dir_all(scratch.0.join("out"))
-            .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
-        let script = entry.trim_start_matches("code/");
-        let spec = RunSpec {
-            image: image.to_string(),
-            command: [
-                "python",
-                "/forge/recorder.py",
-                "--out",
-                "/out/steps.jsonl",
-                "--limit-bytes",
-                &RECORDING_BYTES.to_string(),
-                &format!("/code/{script}"),
-            ]
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect(),
-            mounts: vec![
-                Mount {
-                    host: scratch.0.join("code"),
-                    container: "/code".to_string(),
-                    read_only: true,
-                },
-                Mount {
-                    host: scratch.0.join("forge"),
-                    container: "/forge".to_string(),
-                    read_only: true,
-                },
-                Mount {
-                    host: scratch.0.join("out"),
-                    container: "/out".to_string(),
-                    read_only: false,
-                },
-            ],
-            workdir: "/code".to_string(),
-            memory_mb: course.lab().memory_mb,
-            seconds: course.lab().run_seconds,
-            folder_bytes: RUN_FOLDER_BYTES,
-        };
+        let stage = Stage::new(code, &[("recorder.py", RECORDER.as_bytes())])?;
+        let script = format!("/code/{}", entry.trim_start_matches("code/"));
+        let limit = RECORDING_BYTES.to_string();
+        let command = [
+            "python",
+            "/forge/recorder.py",
+            "--out",
+            "/out/steps.jsonl",
+            "--limit-bytes",
+            &limit,
+            &script,
+        ];
+        let spec = stage.spec(course, image, &command, "/code", course.lab().run_seconds);
         let result = self.lab.run(&spec)?;
-        let steps_bytes = fs::read(scratch.0.join("out/steps.jsonl")).unwrap_or_default();
+        let steps_bytes = fs::read(stage.path("out/steps.jsonl")).unwrap_or_default();
         let steps = match Step::parse_lines(&steps_bytes) {
             Ok(steps) => steps,
             Err(bad) => return Ok(Err(bad)),
@@ -497,9 +577,201 @@ impl<L: Lab> Runs<L> {
             } else {
                 result.exit_code
             },
-            truncated: result.cut || scratch.0.join("out/steps.jsonl.truncated").exists(),
+            truncated: result.cut || stage.path("out/steps.jsonl.truncated").exists(),
         }))
     }
+
+    /// One given test file run with the image's pytest on the reference build, within the lab's test seconds.
+    fn given_test(
+        &self,
+        course: &Course,
+        image: &str,
+        code: &BTreeMap<String, Vec<u8>>,
+        file: &str,
+    ) -> Result<TestRun, RunError> {
+        let stage = Stage::new(code, &[])?;
+        let path = format!("/{file}");
+        let command = [
+            "env",
+            PYTHONPATH,
+            "python",
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            &path,
+        ];
+        let spec = stage.spec(course, image, &command, "/code", course.lab().test_seconds);
+        let result = self.lab.run(&spec)?;
+        Ok(TestRun {
+            file: file.to_string(),
+            exit_code: result.exit_code,
+            output: result.stdout + &result.stderr,
+            timed_out: result.timed_out,
+        })
+    }
+
+    /// Runs one document's samples: sessions and scripts in one lab run, each command in its own.
+    fn run_samples(
+        &self,
+        course: &Course,
+        image: &str,
+        code: &BTreeMap<String, Vec<u8>>,
+        document: &str,
+        found: &samples::Found,
+    ) -> Result<Vec<SampleRun>, RunError> {
+        let mut runs: Vec<SampleRun> = found
+            .samples
+            .iter()
+            .map(|sample| SampleRun {
+                document: document.to_string(),
+                line: sample.line,
+                kind: match sample.kind {
+                    SampleKind::Session(_) => "session",
+                    SampleKind::Script => "script",
+                    SampleKind::Command { .. } => "command",
+                }
+                .to_string(),
+                code: sample.code.clone(),
+                shown: sample.shown.clone(),
+                output: None,
+                failed: true,
+            })
+            .collect();
+        let inputs: Vec<(String, Vec<u8>)> = found
+            .inputs
+            .iter()
+            .map(|f| (f.name.clone(), f.text.clone().into_bytes()))
+            .collect();
+        let mut sections: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (i, sample) in found.samples.iter().enumerate() {
+            if let SampleKind::Command { file, command } = &sample.kind {
+                let stage = Stage::new(code, &[])?;
+                for (name, bytes) in inputs
+                    .iter()
+                    .chain([&(file.clone(), sample.code.clone().into_bytes())])
+                {
+                    write(&stage.path("work").join(name), bytes)?;
+                }
+                let shell = format!("exec 2>&1\n{command}");
+                let spec = stage.spec(
+                    course,
+                    image,
+                    &["env", PYTHONPATH, "sh", "-c", &shell],
+                    "/work",
+                    course.lab().run_seconds,
+                );
+                let result = self.lab.run(&spec)?;
+                if !result.timed_out {
+                    runs[i].output = Some(result.stdout);
+                    runs[i].failed = result.exit_code != 0;
+                }
+            } else {
+                sections.entry(sample.section).or_default().push(i);
+            }
+        }
+        if sections.is_empty() {
+            return Ok(runs);
+        }
+        let plan: Vec<Vec<serde_json::Value>> = sections
+            .values()
+            .map(|pieces| {
+                pieces
+                    .iter()
+                    .map(|&i| match &found.samples[i].kind {
+                        SampleKind::Session(statements) => {
+                            serde_json::json!({"kind": "session", "statements": statements})
+                        }
+                        _ => serde_json::json!({"kind": "script", "code": found.samples[i].code}),
+                    })
+                    .collect()
+            })
+            .collect();
+        let plan = serde_json::to_vec(&plan).unwrap_or_default();
+        let stage = Stage::new(
+            code,
+            &[("samples.py", SAMPLES.as_bytes()), ("plan.json", &plan)],
+        )?;
+        for (name, bytes) in &inputs {
+            write(&stage.path("work").join(name), bytes)?;
+        }
+        let command = [
+            "python",
+            "/forge/samples.py",
+            "/forge/plan.json",
+            "/out/samples.jsonl",
+            "/code/src",
+            "/code",
+        ];
+        let spec = stage.spec(course, image, &command, "/work", course.lab().run_seconds);
+        self.lab.run(&spec)?;
+        let done = fs::read_to_string(stage.path("out/samples.jsonl")).unwrap_or_default();
+        let order: Vec<&Vec<usize>> = sections.values().collect();
+        for line in done.lines() {
+            let Ok(result) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            let at = |key: &str| result[key].as_u64().and_then(|n| usize::try_from(n).ok());
+            let Some(&i) = at("section")
+                .and_then(|s| order.get(s))
+                .zip(at("piece"))
+                .and_then(|(pieces, p)| pieces.get(p))
+            else {
+                continue;
+            };
+            if let SampleKind::Session(statements) = &found.samples[i].kind {
+                let outputs = result["outputs"].as_array().cloned().unwrap_or_default();
+                runs[i].output = Some(transcript(statements, &outputs));
+                runs[i].failed = false;
+            } else {
+                runs[i].output = result["output"].as_str().map(str::to_string);
+                runs[i].failed = result["failed"].as_bool().unwrap_or(true);
+            }
+        }
+        Ok(runs)
+    }
+}
+
+/// A session as the terminal shows it: each statement after its prompts, then what it printed.
+fn transcript(statements: &[String], outputs: &[serde_json::Value]) -> String {
+    let mut text = String::new();
+    for (statement, output) in statements.iter().zip(outputs) {
+        for (n, line) in statement.lines().enumerate() {
+            let prompt = if n == 0 { ">>>" } else { "..." };
+            text.push_str(format!("{prompt} {line}").trim_end());
+            text.push('\n');
+        }
+        text.push_str(output.as_str().unwrap_or_default());
+    }
+    text
+}
+
+/// The course's Python image.
+fn python_image(course: &Course) -> Result<&str, RunError> {
+    course
+        .lab()
+        .images
+        .get("python")
+        .map(String::as_str)
+        .ok_or_else(|| {
+            RunError::LabUnavailable("the course's lab names no python image".to_string())
+        })
+}
+
+/// The snapshot's code/ files.
+fn code_of(snapshot: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+    snapshot
+        .iter()
+        .filter(|(path, _)| path.starts_with("code/"))
+        .map(|(path, bytes)| (path.clone(), bytes.clone()))
+        .collect()
+}
+
+/// Whether a code file is one of the Practical's given tests.
+fn is_given_test(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    path.starts_with("code/tests/") && name.starts_with("test_") && name.ends_with(".py")
 }
 
 /// An image's digest, or the whole reference when it isn't pinned by one.
@@ -509,17 +781,21 @@ fn digest(image: &str) -> String {
         .map_or_else(|| image.to_string(), |(_, d)| d.to_string())
 }
 
-/// The script a package runs: code/main.py, else the first source file that is neither an __init__.py nor a test.
+/// The script a package runs: code/main.py, else a script outside any package folder; never a module alone.
 fn entry_script(code: &BTreeMap<String, Vec<u8>>) -> Option<&String> {
+    let in_package = |path: &str| {
+        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        code.contains_key(&format!("{folder}/__init__.py"))
+    };
     let main = code.keys().find(|path| *path == "code/main.py");
     main.or_else(|| {
         code.keys().find(|path| {
             let name = path.rsplit('/').next().unwrap_or_default();
-            path.starts_with("code/")
-                && path.ends_with(".py")
+            path.ends_with(".py")
                 && name != "__init__.py"
                 && !name.starts_with("test_")
                 && !path.contains("/tests/")
+                && !in_package(path)
         })
     })
 }

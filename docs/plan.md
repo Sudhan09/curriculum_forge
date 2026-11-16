@@ -1076,7 +1076,7 @@ Status: Now
 | Guard exception | skip-mark, because container tests carry #[ignore] |
 | Bar comes from | Brief N13; the repo's G5 rules |
 | Depends on | M5.3 |
-| Status | Now |
+| Status | Done |
 
 ### M6. Checks
 
@@ -1098,7 +1098,7 @@ Status: Waiting
 | Check | `cargo test -p checks -p repo-tests --locked` passes |
 | Bar comes from | Goals 31 and 32 |
 | Depends on | M5.4 |
-| Status | Waiting |
+| Status | Now |
 
 #### M6.2. Check word limits
 
@@ -2074,6 +2074,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 21:23 | M5.1 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:27 | M5.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:36 | M5.3 | Done in 1 attempt(s) | commit |
+| 2026-11-16 21:52 | M5.4 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

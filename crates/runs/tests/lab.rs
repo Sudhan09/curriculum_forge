@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use course::Course;
 use recording::{Event, RecordedRun};
-use runs::{ContainerLab, Lab, Mount, RunResult, RunSpec, Runs};
+use runs::{ContainerLab, Lab, Mount, RunError, RunResult, RunSpec, Runs};
 
 fn code() -> BTreeMap<String, Vec<u8>> {
     BTreeMap::from([(
@@ -25,7 +25,7 @@ fn course() -> (testkit::TempDir, Course) {
     (dir, course)
 }
 
-fn only_run(recordings: &package::Recordings) -> RecordedRun {
+fn only_run(recordings: &runs::RecordReport) -> RecordedRun {
     assert_eq!(recordings.runs.len(), 1);
     let bytes = recordings.runs.values().next().expect("one run");
     RecordedRun::parse(bytes).expect("a valid recorded run")
@@ -298,24 +298,20 @@ fn a_recorded_run_replays_on_this_computer() {
     );
 }
 
-/// The script the lab was asked to run for a package's code.
-fn entry_for(code: &[(&str, &str)]) -> String {
+/// The script the lab was asked to run for a package's code; None when the code has no entry.
+fn entry_for(code: &[(&str, &str)]) -> Option<String> {
     let (_dir, course) = course();
     let runs = Runs::new(testkit::FakeLab::default());
     let code: BTreeMap<String, Vec<u8>> = code
         .iter()
         .map(|(path, text)| ((*path).to_string(), text.as_bytes().to_vec()))
         .collect();
-    runs.record_package(&course, &code).expect("recorded");
-    let spec = runs
-        .lab()
-        .specs
-        .lock()
-        .expect("specs")
-        .first()
-        .cloned()
-        .expect("one spec");
-    spec.command.last().cloned().unwrap_or_default()
+    match runs.record_package(&course, &code) {
+        Err(RunError::BadRecording(_)) => return None,
+        other => drop(other.expect("recorded")),
+    }
+    let spec = runs.lab().specs.lock().expect("specs").first().cloned();
+    spec.and_then(|s| s.command.last().cloned())
 }
 
 #[test]
@@ -333,12 +329,17 @@ fn the_lab_runs_the_codes_main_py() {
         "code/main.py",
         "from tool import double\nprint(double(3))\n",
     ));
-    assert_eq!(entry_for(&with_main), "/code/main.py");
+    assert_eq!(entry_for(&with_main).as_deref(), Some("/code/main.py"));
     assert_eq!(
         entry_for(&package),
-        "/code/src/tool/core.py",
-        "never an __init__.py or a test"
+        None,
+        "never a module of a package alone"
     );
+    let script = [
+        ("code/tests/test_x.py", "pass\n"),
+        ("code/run.py", "print(1)\n"),
+    ];
+    assert_eq!(entry_for(&script).as_deref(), Some("/code/run.py"));
 }
 
 #[test]
@@ -384,4 +385,112 @@ fn a_recording_past_its_size_limit_is_marked_truncated() {
     );
     assert_eq!(run.exit_code, 0);
     assert!(run.truncated, "the steps stopped at the recording limit");
+}
+
+/// A reference build with a tool package, and a main.py that uses it.
+fn reference_build() -> BTreeMap<String, Vec<u8>> {
+    BTreeMap::from([
+        (
+            "code/src/tool/__init__.py".to_string(),
+            b"def double(x):\n    return x * 2\n".to_vec(),
+        ),
+        (
+            "code/main.py".to_string(),
+            b"from tool import double\nprint(double(3))\n".to_vec(),
+        ),
+    ])
+}
+
+const SAMPLES: &str = "# Theory\n\n### One\n\n\
+```python\nfrom tool import double\nprint(double(4))\n```\n\n```text\n8\n```\n\n\
+```python\n>>> total = double(2)\n>>> total + 1\n5\n```\n\n\
+`numbers.txt` holds:\n\n```text\n3\n```\n\n\
+Save this as `read.py`, then run `python read.py`:\n\n\
+```python\nprint(int(open('numbers.txt').read()) * 2)\n```\n\n```text\n6\n```\n\n\
+```python\nprint(1 / 0)\n```\n";
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn a_documents_samples_run_in_the_lab() {
+    let (_dir, course) = course();
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
+    let mut snapshot = reference_build();
+    snapshot.insert("drafts/theory.md".to_string(), SAMPLES.as_bytes().to_vec());
+    let report = Runs::new(lab)
+        .record_package(&course, &snapshot)
+        .expect("recorded");
+    let outputs: Vec<(Option<&str>, bool)> = report
+        .samples
+        .iter()
+        .map(|s| (s.output.as_deref(), s.failed))
+        .collect();
+    assert_eq!(outputs[0], (Some("8\n"), false));
+    assert_eq!(
+        outputs[1],
+        (Some(">>> total = double(2)\n>>> total + 1\n5\n"), false)
+    );
+    assert_eq!(
+        outputs[2],
+        (Some("6\n"), false),
+        "the command read its input file"
+    );
+    assert!(outputs[3].1);
+    assert!(
+        outputs[3]
+            .0
+            .is_some_and(|o| o.ends_with("ZeroDivisionError: division by zero\n"))
+    );
+}
+
+/// A stand-in for pytest that runs each test function of the file it is given.
+const FAKE_PYTEST: &str = concat!(
+    "import importlib.util, sys\n",
+    "spec = importlib.util.spec_from_file_location('given', sys.argv[-1])\n",
+    "module = importlib.util.module_from_spec(spec)\n",
+    "spec.loader.exec_module(module)\n",
+    "failed = []\n",
+    "for name in [n for n in dir(module) if n.startswith('test_')]:\n",
+    "    try:\n",
+    "        getattr(module, name)()\n",
+    "    except AssertionError:\n",
+    "        failed.append(name)\n",
+    "print('failed ' + ' '.join(failed) if failed else 'passed')\n",
+    "sys.exit(1 if failed else 0)\n",
+);
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn given_tests_run_on_the_reference_build() {
+    let (_dir, course) = course();
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
+    let mut snapshot = reference_build();
+    for (path, text) in [
+        ("code/pytest/__init__.py", ""),
+        ("code/pytest/__main__.py", FAKE_PYTEST),
+        (
+            "code/tests/test_good.py",
+            "from tool import double\n\ndef test_double():\n    assert double(2) == 4\n",
+        ),
+        (
+            "code/tests/test_bad.py",
+            "def test_wrong():\n    assert 1 == 2\n",
+        ),
+    ] {
+        snapshot.insert(path.to_string(), text.as_bytes().to_vec());
+    }
+    let report = Runs::new(lab)
+        .record_package(&course, &snapshot)
+        .expect("recorded");
+    let results: Vec<(&str, i32, &str)> = report
+        .tests
+        .iter()
+        .map(|t| (t.file.as_str(), t.exit_code, t.output.as_str()))
+        .collect();
+    assert_eq!(
+        results,
+        [
+            ("code/tests/test_bad.py", 1, "failed test_wrong\n"),
+            ("code/tests/test_good.py", 0, "passed\n"),
+        ]
+    );
 }

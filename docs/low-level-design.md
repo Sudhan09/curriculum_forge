@@ -85,7 +85,7 @@ The map shows the main links. Step 3 lists every link, including the links to co
 | checks | Runs every exact check as a pure function, each with its mode (judging or shadow) | How each rule is measured | Nothing (reports go to package) |
 | page | Renders the reading page and checks the assembled page | HTML layout, escaping, the content security policy | Nothing (the page goes to package) |
 | agents | Runs one agent job: staging folder, brief, input manifest, leak scan, the job desk hand-off, reply shape, usage | Brief contents and the job files' layout | sessions/ |
-| runs | Runs lesson code and tests in lab containers, records runs, replays outputs, runs the learner's own code | Container calls, limits, the recorder's use | runs/, learner-runs/ |
+| runs | Runs lesson code and tests in lab containers, records runs, replays outputs, runs the learner's own code | Container calls, limits, the recorder's use | runs/, replay/, learner-runs/ |
 | engine | Runs one package's loop: asks package for the next action, does it, hands the result back; retries and waits | The order of calls, retry and wait values, pause handling | Nothing |
 | forge | The program: internal API, MCP server, command line, background job, settings | MCP and command-line details, starting the job, reading settings | Nothing |
 
@@ -384,7 +384,7 @@ stateDiagram-v2
 | When this changes | These are made again, by code |
 | --- | --- |
 | A code file | Its recorded runs, then every shown output and visualization fed by them, then every exact check |
-| Any document | Every exact check over the whole package |
+| Any document | Its replay report (replay/report.json: the given tests, every sample's output and every web link's answer), remade at the next check step, then every exact check over the whole package |
 
 ### The next action
 
@@ -439,6 +439,7 @@ Usage never stops a package. A week past half a window is flagged in its log and
 | Commit a step's outcome | About 15 to 40 times a week | The step number; a commit mark in state.json |
 | Write a session's records | Once per session attempt | sessions/SessionId/ |
 | Find a recorded run | Every check and every render | runs/RecordingId.json |
+| Find the replay report | Output replay and Links | replay/report.json, kept by Examine and each Close with the checks it fed; a link answer in it is never fetched again |
 | Read check reports | Every Check step | checks/CHECK.json, with judged hashes inside |
 | Read findings and reviews | Every next-action decision | review/findings.json by FindingId; review/reviews.json by document |
 | Append usage | Once per job attempt when its helper's log shows it ended, and once per parent window turn that took or handed in a job | usage.json, by SessionId |

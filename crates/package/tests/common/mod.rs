@@ -101,7 +101,11 @@ pub fn merged(package: &mut Package, reports: &[(&str, &str, &[&str])], findings
         .map(|(check, mode, docs)| ((*check).to_string(), report(package, check, mode, docs)))
         .collect();
     package
-        .apply(StepOutcome::Examined(Examination { reports, findings }))
+        .apply(StepOutcome::Examined(Examination {
+            reports,
+            findings,
+            ..Default::default()
+        }))
         .expect("examine");
     package.apply(StepOutcome::Merged).expect("merge");
 }
@@ -152,6 +156,7 @@ pub fn ready(course: &Course, package: &mut Package) {
         .apply(StepOutcome::Examined(Examination {
             reports,
             findings: Vec::new(),
+            ..Default::default()
         }))
         .expect("examine");
     package.apply(StepOutcome::Merged).expect("merge");

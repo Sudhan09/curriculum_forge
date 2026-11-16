@@ -5,7 +5,7 @@ use std::fs;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use runs::{Lab, RunError, RunResult, RunSpec};
+use runs::{Lab, LinkCheck, LinkResult, RunError, RunResult, RunSpec};
 
 /// A lab that runs nothing; it records each spec and writes three steps of a doubling script.
 #[derive(Debug, Default)]
@@ -62,5 +62,23 @@ impl Lab for FakeLab {
 
     fn has_image(&self, image: &str) -> Result<bool, RunError> {
         Ok(!self.missing.iter().any(|m| m == image))
+    }
+}
+
+/// A link checker that fetches nothing: every link answers 200, and each one asked for is kept.
+#[derive(Debug, Default)]
+pub struct FakeLinks {
+    pub asked: Mutex<Vec<String>>,
+}
+
+impl LinkCheck for FakeLinks {
+    fn check(&self, url: &str) -> LinkResult {
+        if let Ok(mut asked) = self.asked.lock() {
+            asked.push(url.to_string());
+        }
+        LinkResult {
+            status: 200,
+            ok: true,
+        }
     }
 }

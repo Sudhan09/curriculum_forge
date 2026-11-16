@@ -20,6 +20,9 @@ pub const RESERVE_BYTES: u64 = 64 * 1024;
 /// The three documents of a package, written in this order.
 pub const DOCUMENTS: [&str; 3] = ["theory", "practical", "answers"];
 
+/// Where each check step keeps the replay report its checks judged.
+pub const REPORT: &str = "replay/report.json";
+
 /// What the engine should do next for a package.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -63,6 +66,8 @@ pub struct Recordings {
 pub struct Examination {
     pub reports: BTreeMap<String, Vec<u8>>,
     pub findings: Vec<String>,
+    /// replay/report.json as the checks saw it; empty keeps the stored one.
+    pub report: Vec<u8>,
 }
 
 /// The facts admission needs that only the engine can gather, in seconds and with no model.
@@ -326,6 +331,9 @@ impl Package {
                 for (name, report) in examination.reports {
                     writes.insert(format!("checks/{name}.json"), report);
                 }
+                if !examination.report.is_empty() {
+                    writes.insert(REPORT.to_string(), examination.report);
+                }
                 writes.insert(
                     "review/findings.json".to_string(),
                     json(&ReviewFindings {
@@ -373,6 +381,9 @@ impl Package {
                 cap(&mut conditions.conditions, self.order().rounds);
                 for (name, report) in closure.reports {
                     writes.insert(format!("checks/{name}.json"), report);
+                }
+                if !closure.report.is_empty() {
+                    writes.insert(REPORT.to_string(), closure.report);
                 }
                 writes.insert("conditions.json".to_string(), json(&conditions));
                 writes.extend(self.base_writes());

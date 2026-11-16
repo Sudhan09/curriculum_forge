@@ -12,8 +12,8 @@ use course::{Course, PackageId};
 use files::FilesError;
 use package::{
     Action, AdmissionFacts, CheckVersion, Closure, Condition, ConditionStatus, Examination,
-    Package, PackageError, PauseKind, Phase, Repair, RepairMark, ReviewVerdict, SecondOpinion,
-    SessionOutcome, StepOutcome, Tailoring, Verdict,
+    Package, PackageError, PauseKind, Phase, Recordings, Repair, RepairMark, ReviewVerdict,
+    SecondOpinion, SessionOutcome, StepOutcome, Tailoring, Verdict,
 };
 use runs::{Lab, RunError, Runs};
 use serde_json::{Value, json};
@@ -124,6 +124,21 @@ fn committed(package: &Package, prefix: &str) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// The code and drafts every check and the Reviewer judge.
+/// The replay report for the committed code and drafts: given tests, sample outputs, and link answers kept from before.
+fn replay_report<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    package: &Package,
+) -> Result<Vec<u8>, EngineError> {
+    let mut snapshot = judged(package);
+    snapshot.extend(committed(package, "runs/"));
+    snapshot.extend(committed(package, package::REPORT));
+    let runs = ctx.runs.get()?;
+    Ok(runs
+        .record_package(ctx.course, &snapshot)
+        .map_err(EngineError::Run)?
+        .to_json())
+}
+
 fn judged(package: &Package) -> BTreeMap<String, Vec<u8>> {
     let mut files = committed(package, "drafts/");
     files.extend(committed(package, "code/"));
@@ -664,10 +679,11 @@ fn step<D: JobDesk, L: Lab>(
             let runs = ctx.runs.get()?;
             let mut snapshot = committed(package, "code/");
             snapshot.extend(committed(package, "runs/"));
-            StepOutcome::Recorded(
-                runs.record_package(ctx.course, &snapshot)
+            StepOutcome::Recorded(Recordings {
+                runs: runs
+                    .record_runs(ctx.course, &snapshot)
                     .map_err(EngineError::Run)?,
-            )
+            })
         }
         Action::WriteDocument(kind) => {
             let mut inputs = committed(package, "brief.json");
@@ -680,12 +696,17 @@ fn step<D: JobDesk, L: Lab>(
             StepOutcome::Session(SessionOutcome { files })
         }
         Action::Examine => {
+            let report = replay_report(ctx, package)?;
             let files = judged(package);
             let reports = check_reports(ctx.course, files.clone(), &committed(package, "runs/"))?;
             let review = agent_job(ctx, package, AgentJob::Review, files)?;
             let findings = texts(&review.reply, "findings");
             finished_job = Some(review);
-            StepOutcome::Examined(Examination { reports, findings })
+            StepOutcome::Examined(Examination {
+                reports,
+                findings,
+                report,
+            })
         }
         Action::Merge => StepOutcome::Merged,
         Action::Repair => {
@@ -716,6 +737,7 @@ fn step<D: JobDesk, L: Lab>(
             StepOutcome::Repaired(Repair { files, marks })
         }
         Action::Close => {
+            let report = replay_report(ctx, package)?;
             let reports = check_reports(ctx.course, judged(package), &committed(package, "runs/"))?;
             let diff = package.closure_diff();
             let reviewers = |c: &Condition| {
@@ -755,10 +777,12 @@ fn step<D: JobDesk, L: Lab>(
                     reports,
                     verdicts,
                     findings,
+                    report,
                 })
             } else {
                 StepOutcome::Closed(Closure {
                     reports,
+                    report,
                     ..Closure::default()
                 })
             }

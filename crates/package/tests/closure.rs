@@ -33,6 +33,7 @@ fn close(package: &mut Package, verdicts: Vec<ReviewVerdict>, findings: Vec<Stri
             reports: BTreeMap::new(),
             verdicts,
             findings,
+            ..Closure::default()
         }))
         .expect("close");
 }
