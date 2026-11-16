@@ -37,7 +37,27 @@
   "notify": "",
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
   "claude": "claude",
-  "sandbox_network_extra": {
-    "allowAllUnixSockets": true
-  }
+  "sandbox_extra": {
+    "network": {
+      "allowAllUnixSockets": true
+    },
+    "filesystem": {
+      "denyRead": [
+        "~/.codex",
+        "~/.claude.json",
+        "~/.claude/.credentials.json",
+        "~/.config/gh",
+        "~/.ssh",
+        "~/.gnupg"
+      ]
+    }
+  },
+  "deny_extra": [
+    "Read(~/.codex/**)",
+    "Read(~/.claude.json)",
+    "Read(~/.claude/.credentials.json)",
+    "Read(~/.config/gh/**)",
+    "Read(~/.ssh/**)",
+    "Read(~/.gnupg/**)"
+  ]
 }

@@ -204,8 +204,10 @@ def settings_for(card, reviewer=False):
     deny_edit = [r for p in ALWAYS_PROTECTED + protected for r in (f"Edit(./{p})", f"Edit(./{p}/**)")]
     deny_read = [f"Read(./{p})" for p in CFG.get("secrets", [])]
     base = {"sandbox": {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
-                        "network": {"allowedDomains": CFG.get("network_domains", []),
-                                    **CFG.get("sandbox_network_extra", {})}}}
+                        "network": {"allowedDomains": CFG.get("network_domains", [])}}}
+    for key, extra in CFG.get("sandbox_extra", {}).items():
+        base["sandbox"][key] = {**base["sandbox"].get(key, {}), **extra}
+    deny_read += CFG.get("deny_extra", [])
     if reviewer:
         base["permissions"] = {"allow": ["Read", "Grep", "Glob", "Bash(git diff *)", "Bash(git log *)",
                                          "Bash(git show *)"],
