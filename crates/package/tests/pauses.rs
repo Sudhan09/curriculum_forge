@@ -1,4 +1,4 @@
-//! Pauses happen only in preparation; each kind wakes its own way and returns to the step it stopped.
+//! Pauses happen only before commit; each kind wakes its own way and returns to the step it stopped.
 #![allow(clippy::expect_used, reason = "tests may unwrap")]
 
 mod common;
@@ -124,4 +124,20 @@ fn start_package_sets_requested_in_any_phase() {
     delivered.apply(StepOutcome::Delivered).expect("deliver");
     delivered.request().expect("request after delivery");
     assert!(delivered.status().requested);
+}
+
+#[test]
+fn a_ready_package_pauses_and_resumes_ready() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    common::ready(&course, &mut package);
+    package.use_time(1_000);
+    package
+        .pause(PauseKind::EngineFault, "the lab crashed during admission")
+        .expect("a ready package pauses");
+    assert_eq!(package.status().phase, Phase::Paused);
+    package.use_time(1_000 + FAULT_FIRST_WAIT_SECONDS);
+    assert_eq!(package.next_action(), Action::Resume);
+    package.apply(StepOutcome::Resumed).expect("resume");
+    assert_eq!(package.status().phase, Phase::Ready);
 }

@@ -163,6 +163,33 @@ fn reviewer_finding(text: &str, judged: &BTreeMap<String, String>) -> Finding {
     finding
 }
 
+/// The source of a condition the dependency map raises: a document made from older code or runs.
+pub const DEPENDENCY: &str = "dependency";
+
+/// Whether a finding's evidence quotes a line the change added, altered or removed.
+fn quotes_a_change(change: &Change, evidence: &str) -> bool {
+    let text = |bytes: &Option<Vec<u8>>| {
+        bytes
+            .as_ref()
+            .map(|b| String::from_utf8_lossy(b).into_owned())
+            .unwrap_or_default()
+    };
+    let (before, after) = (text(&change.before), text(&change.after));
+    let lines = |s: &str| -> std::collections::BTreeSet<String> {
+        s.lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect()
+    };
+    let (old, new) = (lines(&before), lines(&after));
+    let changed: Vec<&String> = new.symmetric_difference(&old).collect();
+    evidence
+        .lines()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .any(|e| changed.iter().any(|line| line.contains(e)))
+}
+
 /// The draft or code file a finding's document names.
 fn document_file(document: &str) -> String {
     if document.contains('/') {
@@ -304,9 +331,33 @@ impl Package {
                 .all(|(name, r)| r.passed && self.counts(name, r))
     }
 
-    /// Freezes every failed judging check and every Reviewer finding as a numbered condition.
+    /// One finding per document made from older code or runs, so a repair refreshes what it shows.
+    fn dependency_findings(&self) -> Vec<Finding> {
+        let judged = judged_files(&self.state.index);
+        self.stale()
+            .documents
+            .into_iter()
+            .map(|kind| {
+                let mut finding = Finding::new(
+                    DEPENDENCY,
+                    kind,
+                    "",
+                    "made-from",
+                    &format!("the {kind} document was written before what it shows last changed: the code, its runs or the document it follows"),
+                    "update every code block and output it shows from the current code and runs, and hand it in",
+                );
+                finding.judged = judged.clone();
+                finding
+            })
+            .collect()
+    }
+
+    /// Freezes every failed judging check, every stale document and every Reviewer finding as a numbered condition.
     pub(crate) fn merged(&self) -> ConditionsFile {
         let mut conditions = Vec::new();
+        for finding in self.dependency_findings() {
+            freeze(&mut conditions, finding);
+        }
         for (name, report) in self.reports(&BTreeMap::new()) {
             if report.judging() && !report.passed {
                 for finding in report.findings_of(&name) {
@@ -376,9 +427,30 @@ impl Package {
     pub(crate) fn closed(&self, closure: &Closure) -> ConditionsFile {
         use ConditionStatus::{Closed, Open, SelfVerified, WithdrawalProposed};
         let reports = self.reports(&closure.reports);
+        let stale_documents = self.stale().documents;
         let mut conditions = self.conditions();
         for c in &mut conditions {
             let verdict = closure.verdicts.iter().find(|v| v.number == c.number);
+            if c.finding.source == DEPENDENCY {
+                if c.status == SelfVerified {
+                    if stale_documents.iter().any(|k| *k == c.finding.document) {
+                        step(
+                            c,
+                            Open,
+                            Actor::Engine,
+                            "the document still shows older code or runs",
+                        );
+                    } else {
+                        step(
+                            c,
+                            Closed,
+                            Actor::Engine,
+                            "the document is made from the current code and runs",
+                        );
+                    }
+                }
+                continue;
+            }
             if c.finding.from_check() {
                 if c.status != SelfVerified {
                     continue;
@@ -406,13 +478,22 @@ impl Package {
             }
             match (c.status, verdict.map(|v| v.verdict)) {
                 (SelfVerified, Some(Verdict::Fixed)) => {
-                    let evidence = verdict.map(|v| v.evidence.as_str()).unwrap_or_default();
-                    step(
-                        c,
-                        Closed,
-                        Actor::Engine,
-                        &format!("the Reviewer says FIXED: {evidence}"),
-                    );
+                    let evidence = verdict.map(|v| v.evidence.trim()).unwrap_or_default();
+                    if evidence.is_empty() {
+                        step(
+                            c,
+                            Open,
+                            Actor::Engine,
+                            "the Reviewer says FIXED without evidence",
+                        );
+                    } else {
+                        step(
+                            c,
+                            Closed,
+                            Actor::Engine,
+                            &format!("the Reviewer says FIXED: {evidence}"),
+                        );
+                    }
                 }
                 (SelfVerified, Some(Verdict::Withdraw)) => {
                     step(c, Open, Actor::Engine, "the Reviewer retracts it");
@@ -445,11 +526,17 @@ impl Package {
                 }
             }
         }
-        let changed: Vec<String> = self.closure_diff().into_iter().map(|c| c.path).collect();
+        for finding in self.dependency_findings() {
+            freeze(&mut conditions, finding);
+        }
+        let diff = self.closure_diff();
         let judged = judged_files(&self.state.index);
         for text in &closure.findings {
             let finding = reviewer_finding(text, &judged);
-            let inside = changed.contains(&document_file(&finding.document));
+            let file = document_file(&finding.document);
+            let inside = diff
+                .iter()
+                .any(|change| change.path == file && quotes_a_change(change, &finding.evidence));
             if inside && !finding.rule.trim().is_empty() && !finding.evidence.trim().is_empty() {
                 freeze(&mut conditions, finding);
             }

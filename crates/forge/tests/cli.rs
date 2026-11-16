@@ -320,3 +320,34 @@ fn a_proof_course_without_its_private_folder_pauses_before_any_job() {
         .unwrap_or_default();
     assert_eq!(staged, 0, "no job was posted");
 }
+
+#[test]
+fn status_flags_a_week_past_its_usage_target() {
+    let s = setup();
+    let course = Course::open(s.course.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    let mut package = Package::open(&course, &id).expect("open P01");
+    assert_eq!(status(&s)["over_usage_target"], false);
+    package
+        .record_usage(package::UsageEntry {
+            session_id: "P01-v1-0002-write-code-a1".to_string(),
+            whose: package::Whose::Helper,
+            role: "write-code".to_string(),
+            tool: "codex".to_string(),
+            model: "gpt-6-luna".to_string(),
+            input_tokens: package::USAGE_TARGET_TOKENS,
+            cached_input_tokens: 0,
+            output_tokens: 1,
+            taken_unix: 1_000,
+            handed_in_unix: Some(1_100),
+            state: package::UsageState::Known,
+        })
+        .expect("usage");
+    let value = status(&s);
+    assert_eq!(value["over_usage_target"], true);
+    assert!(
+        value["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("past its usage target"))
+    );
+}

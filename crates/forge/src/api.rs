@@ -29,6 +29,8 @@ pub struct PackageStatus {
     pub version: u32,
     pub page: Option<PathBuf>,
     pub message: String,
+    /// Whether the week's known usage is past its target: a flag, never a stop.
+    pub over_usage_target: bool,
 }
 
 /// What next_job gives a window: a job to run in a fresh helper, a wait, or nothing left to do.
@@ -219,6 +221,23 @@ impl Api {
             }
             _ => format!("{package} has not been started"),
         };
+        let tokens: u64 = fs::read(folder.join("usage.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<package::UsageLedger>(&b).ok())
+            .map(|ledger| {
+                ledger
+                    .entries
+                    .iter()
+                    .map(|e| e.input_tokens + e.cached_input_tokens + e.output_tokens)
+                    .sum()
+            })
+            .unwrap_or_default();
+        let over_usage_target = tokens > package::USAGE_TARGET_TOKENS;
+        let message = if over_usage_target {
+            format!("{message}. This week is past its usage target")
+        } else {
+            message
+        };
         Ok(PackageStatus {
             package: id.to_string(),
             phase: phase_name(phase).to_string(),
@@ -227,6 +246,7 @@ impl Api {
             version,
             page,
             message,
+            over_usage_target,
         })
     }
 
@@ -264,7 +284,7 @@ impl Api {
                     package = %ticket.package,
                     session = %ticket.job_id,
                     role = %ticket.role,
-                    tool,
+                    tool = if ["codex", "claude-code"].contains(&tool) { tool } else { "other" },
                 );
                 return Ok(NextJob::Job(ticket));
             }
@@ -298,7 +318,12 @@ impl Api {
             Submitted::Accepted => ("accepted", None, "Kept; ask for the next job".to_string()),
             Submitted::Refused(why) => (
                 {
-                    tracing::warn!(event = "reply_refused", session = job_id, error = %why);
+                    tracing::warn!(
+                        event = "reply_refused",
+                        session = job_id,
+                        error_hash = %files::FileHash::of(why.as_bytes()),
+                        error_bytes = why.len(),
+                    );
                     "refused"
                 },
                 Some(why),

@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Package, PackageError, SCHEMA};
 
+/// A week's usage target: a tenth of the repo engine's lightest week; past it the week is flagged, never stopped.
+pub const USAGE_TARGET_TOKENS: u64 = 12_000_000;
+
 /// Whose tokens an entry counts; the parent window's turns are counted apart from the helper's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -5,6 +5,7 @@ plan in `inputs/brief.json`, the documents in `inputs/drafts/` and the code in `
 
 - Write each file you change under out/, at its package path, such as out/drafts/theory.md.
 - Change only what a condition needs. A reviewer reads your diff, and an unrelated change becomes a new condition.
+- When you change the Practical, hand in the answer file too, changed or not: it is made from the Practical.
 - You can't close a condition. Mark the ones you fixed, with evidence a reviewer can check in the diff.
 - Never mark a condition you didn't fix.
 

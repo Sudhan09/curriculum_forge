@@ -47,15 +47,19 @@ fn depends_on(path: &str, input: &str) -> bool {
     }
 }
 
+/// The inputs a made file has in an index, with their hashes.
+pub(crate) fn inputs_in(index: &BTreeMap<String, String>, path: &str) -> BTreeMap<String, String> {
+    index
+        .iter()
+        .filter(|(input, _)| depends_on(path, input))
+        .map(|(input, hash)| (input.clone(), hash.clone()))
+        .collect()
+}
+
 impl Package {
     /// The inputs a made file has now, with their hashes.
     pub(crate) fn inputs_of(&self, path: &str) -> BTreeMap<String, String> {
-        self.state
-            .index
-            .iter()
-            .filter(|(input, _)| depends_on(path, input))
-            .map(|(input, hash)| (input.clone(), hash.clone()))
-            .collect()
+        inputs_in(&self.state.index, path)
     }
 
     pub(crate) fn made_from(&self) -> MadeFrom {

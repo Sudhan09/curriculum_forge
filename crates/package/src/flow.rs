@@ -128,7 +128,13 @@ pub struct Certificate {
 pub struct Refusal {
     pub schema: u32,
     pub stale: Vec<String>,
+    /// How many admissions in a row found the recorded runs don't replay.
+    #[serde(default)]
+    pub replay_refusals: u32,
 }
+
+/// Admissions in a row whose runs don't replay before preparation stops as a fault.
+pub const MAX_REPLAY_REFUSALS: u32 = 3;
 
 /// commit.json: written once, with the deadline that no pause or restart moves.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,6 +188,9 @@ impl Package {
             }
             return Action::Plan;
         }
+        if self.replay_refusals() >= MAX_REPLAY_REFUSALS {
+            return Action::Fault("the recorded runs never replay the same way");
+        }
         if !has("brief.json") {
             return Action::Plan;
         }
@@ -214,13 +223,20 @@ impl Package {
         if any(ConditionStatus::WithdrawalProposed) {
             return Action::SecondReview;
         }
-        if !self.checks_pass_now() {
+        if !self.checks_pass_now() || !self.stale().documents.is_empty() {
             return Action::Close;
         }
         if !has("acceptance.json") {
             return Action::Accept;
         }
         Action::Certify
+    }
+
+    /// How many admissions in a row found the recorded runs don't replay.
+    fn replay_refusals(&self) -> u32 {
+        self.read("admission-refused.json")
+            .and_then(|b| serde_json::from_slice::<Refusal>(&b).ok())
+            .map_or(0, |r| r.replay_refusals)
     }
 
     /// Commits a step's outcome; an outcome that doesn't fit the next action is refused.
@@ -318,12 +334,24 @@ impl Package {
             (Action::Repair, StepOutcome::Repaired(repair)) => {
                 let mut order = self.order();
                 order.rounds += 1;
+                let handed_in: Vec<String> = repair
+                    .files
+                    .keys()
+                    .filter(|path| {
+                        path.starts_with("drafts/") && self.state.index.contains_key(*path)
+                    })
+                    .cloned()
+                    .collect();
                 let (changed, mut conditions) = self.repaired(repair);
                 cap(&mut conditions.conditions, order.rounds);
-                let made: Vec<_> = changed
-                    .keys()
-                    .filter(|path| path.starts_with("drafts/"))
-                    .map(|path| (path.clone(), self.inputs_of(path)))
+                let mut after = self.state.index.clone();
+                for (path, bytes) in &changed {
+                    after.insert(path.clone(), files::FileHash::of(bytes).to_string());
+                }
+                let made: Vec<_> = handed_in
+                    .iter()
+                    .chain(changed.keys().filter(|path| path.starts_with("drafts/")))
+                    .map(|path| (path.clone(), crate::stale::inputs_in(&after, path)))
                     .collect();
                 if !made.is_empty() {
                     writes.insert("made.json".to_string(), json(&self.made_now(&made)));
@@ -404,13 +432,20 @@ impl Package {
                         .collect();
                     if !environment.is_empty() {
                         let reason = format!("admission found no {}", environment.join(" or "));
-                        let record = self.new_pause(PauseKind::Automatic, &reason, &action);
+                        let mut record = self.new_pause(PauseKind::Automatic, &reason, &action);
+                        record.from_ready = false;
                         writes.insert("pause.json".to_string(), json(&record));
                         next.phase = Phase::Paused;
                     }
+                    let replay_refusals = if named(admission::RUNS) {
+                        self.replay_refusals() + 1
+                    } else {
+                        0
+                    };
                     let refusal = Refusal {
                         schema: SCHEMA,
                         stale,
+                        replay_refusals,
                     };
                     writes.insert("admission-refused.json".to_string(), json(&refusal));
                 }
@@ -593,10 +628,16 @@ impl Package {
         order
     }
 
-    /// What holds now for every hash a certificate binds.
+    /// What holds now for every hash a certificate binds, read from the files' actual bytes.
     fn current(&self) -> Current {
         Current {
-            files: self.state.index.clone(),
+            files: self
+                .state
+                .index
+                .iter()
+                .filter(|(path, _)| self.read(path).is_some())
+                .map(|(path, hash)| (path.clone(), hash.clone()))
+                .collect(),
             checks: self.current_checks(),
             previous: self.previous.clone(),
         }

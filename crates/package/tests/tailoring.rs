@@ -7,11 +7,50 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use common::committed;
-use package::{Action, Package, Phase, RESERVE_BYTES, StepOutcome, TailoredVersion, Tailoring};
+use package::{
+    Action, ChangeReview, Package, Phase, RESERVE_BYTES, StepOutcome, TailoredVersion, Tailoring,
+};
 use serde_json::json;
 
 const BEFORE_DEADLINE: u64 = 2_000;
 const DEADLINE: u64 = 4_600;
+
+/// A judging report from every stored check, over this candidate: the newest drafts with the change, and the code.
+fn reports(
+    package: &Package,
+    changes: &BTreeMap<String, Vec<u8>>,
+    passed: bool,
+) -> BTreeMap<String, Vec<u8>> {
+    let checks: Vec<String> = package
+        .state()
+        .index
+        .keys()
+        .filter_map(|p| {
+            Some(
+                p.strip_prefix("checks/")?
+                    .strip_suffix(".json")?
+                    .to_string(),
+            )
+        })
+        .collect();
+    assert!(!checks.is_empty(), "the fixture has stored checks");
+    checks
+        .into_iter()
+        .map(|name| {
+            let stored: serde_json::Value = serde_json::from_slice(
+                &package
+                    .read(&format!("checks/{name}.json"))
+                    .expect("a stored report"),
+            )
+            .expect("JSON");
+            let mut report: serde_json::Value =
+                serde_json::from_slice(&report(package, changes, passed)).expect("JSON");
+            report["implementation_hash"] = stored["implementation_hash"].clone();
+            report["rule_data_hash"] = stored["rule_data_hash"].clone();
+            (name, report.to_string().into_bytes())
+        })
+        .collect()
+}
 
 /// A judging report over this candidate: the newest drafts with the change, and the code.
 fn report(package: &Package, changes: &BTreeMap<String, Vec<u8>>, passed: bool) -> Vec<u8> {
@@ -31,7 +70,7 @@ fn report(package: &Package, changes: &BTreeMap<String, Vec<u8>>, passed: bool) 
 
 fn change(package: &Package, theory: &str, passed: bool, room: bool) -> Tailoring {
     let files = BTreeMap::from([("drafts/theory.md".to_string(), theory.as_bytes().to_vec())]);
-    let reports = BTreeMap::from([("lines".to_string(), report(package, &files, passed))]);
+    let reports = reports(package, &files, passed);
     let (_dir, course, _id) = common::open();
     let documents = package::DOCUMENTS
         .iter()
@@ -42,6 +81,12 @@ fn change(package: &Package, theory: &str, passed: bool, room: bool) -> Tailorin
         reports,
         page: page::build(&course, &documents).expect("the page verifies"),
         room,
+        review: Some(ChangeReview {
+            author_job: "P01-v1-0030-tailor-a1".to_string(),
+            reviewer_job: "P01-v1-0031-review-a1".to_string(),
+            approved: true,
+            evidence: "the change fits the profile".to_string(),
+        }),
     })
 }
 
@@ -181,4 +226,32 @@ fn delivery_never_posts_a_job() {
         "with no time told, nothing waits on an agent"
     );
     deliver(&mut package);
+}
+
+#[test]
+fn a_change_its_author_reviewed_or_missing_a_check_is_dropped() {
+    let (_dir, _course, _id, mut package) = committed();
+    package.use_time(BEFORE_DEADLINE);
+    let mut own = change(&package, "# theory\nself-judged\n", true, true);
+    if let Tailoring::Changed(version) = &mut own
+        && let Some(review) = &mut version.review
+    {
+        review.reviewer_job = review.author_job.clone();
+    }
+    attempt(&mut package, 1, own);
+    let mut partial = change(&package, "# theory\nhalf-checked\n", true, true);
+    if let Tailoring::Changed(version) = &mut partial {
+        version.reports.clear();
+    }
+    attempt(&mut package, 2, partial);
+    let results: Vec<_> = package
+        .tailoring()
+        .attempts
+        .iter()
+        .map(|a| a.result.clone())
+        .collect();
+    assert_eq!(
+        results,
+        vec![Some("dropped".to_string()), Some("dropped".to_string())]
+    );
 }

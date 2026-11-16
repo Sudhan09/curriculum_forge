@@ -5,6 +5,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::flow::{CommitRecord, DOCUMENTS};
+
+fn json_bytes<T: Serialize>(value: &T) -> Vec<u8> {
+    serde_json::to_vec_pretty(value).unwrap_or_default()
+}
 use crate::{Package, SCHEMA, VerifiedPage};
 
 /// Tailoring attempts a committed package may start.
@@ -28,6 +32,17 @@ pub struct TailoredVersion {
     pub reports: BTreeMap<String, Vec<u8>>,
     pub page: VerifiedPage,
     pub room: bool,
+    pub review: Option<ChangeReview>,
+}
+
+/// A fresh Reviewer's verdict on a tailored candidate, named by job so the change's author can't judge it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeReview {
+    pub author_job: String,
+    pub reviewer_job: String,
+    pub approved: bool,
+    pub evidence: String,
 }
 
 /// One attempt's record: started, then its result.
@@ -134,14 +149,31 @@ impl Package {
                 .filter(|(p, _)| p.starts_with("code/"))
                 .map(|(p, h)| (p.clone(), h.clone())),
         );
-        let whole_and_passing = version.reports.values().all(|bytes| {
-            let report: serde_json::Value = serde_json::from_slice(bytes).unwrap_or_default();
-            let judging = report["mode"] == "judging";
-            let same = serde_json::from_value::<BTreeMap<String, String>>(report["judged"].clone())
-                .is_ok_and(|j| j == judged);
-            same && (!judging || report["passed"] == true)
+        let current = self.current_checks();
+        let every_check = !current.is_empty()
+            && current.iter().all(|(name, check)| {
+                version.reports.get(name).is_some_and(|bytes| {
+                    let report: serde_json::Value =
+                        serde_json::from_slice(bytes).unwrap_or_default();
+                    let judging = report["mode"] == "judging";
+                    let same = serde_json::from_value::<BTreeMap<String, String>>(
+                        report["judged"].clone(),
+                    )
+                    .is_ok_and(|j| j == judged);
+                    let this_version = report["implementation_hash"]
+                        == check.implementation_hash.as_str()
+                        && report["rule_data_hash"] == check.rule_data_hash.as_str();
+                    same && this_version && (!judging || report["passed"] == true)
+                })
+            });
+        let reviewed = version.review.as_ref().is_some_and(|r| {
+            r.approved
+                && !r.author_job.is_empty()
+                && !r.reviewer_job.is_empty()
+                && r.author_job != r.reviewer_job
+                && !r.evidence.trim().is_empty()
         });
-        if !version.room || version.files.is_empty() || !whole_and_passing {
+        if !version.room || version.files.is_empty() || !every_check || !reviewed {
             return None;
         }
         let folder = format!("tailoring/a{number}");
@@ -161,6 +193,22 @@ impl Package {
         writes.insert(
             format!("{pending}/page.html"),
             version.page.bytes().to_vec(),
+        );
+        writes.insert(format!("{folder}/review.json"), json_bytes(&version.review));
+        judged.insert(
+            "page/page.html".to_string(),
+            files::FileHash::of(version.page.bytes()).to_string(),
+        );
+        let certificate = crate::Certificate {
+            schema: SCHEMA,
+            package: self.state.package.clone(),
+            files: judged,
+            checks: current,
+            previous: self.previous.clone(),
+        };
+        writes.insert(
+            format!("{folder}/certificate.json"),
+            json_bytes(&certificate),
         );
         Some(writes)
     }

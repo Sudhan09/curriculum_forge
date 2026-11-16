@@ -161,7 +161,14 @@ fn a_regression_in_a_diff_becomes_a_new_condition() {
     close(
         &f.desk,
         json!([{"number": 1, "verdict": "fixed", "evidence": "concept 1 is right"}]),
-        json!([finding("Concept 2", "clarity")]),
+        json!([{
+            "document": "theory",
+            "section": "Concept 2",
+            "rule": "clarity",
+            "what": "concept 2 is now broken",
+            "fix": "say it plainly",
+            "evidence": "concept 2 broken",
+        }]),
     );
     repair(&f.desk, "# Theory\nBoth concepts right.\n", &[2]);
     close(
@@ -185,13 +192,15 @@ fn a_page_finding_blocks_delivery_until_fixed() {
         json!({"files": ["drafts/practical.md"]}),
         BTreeMap::from([("drafts/practical.md".to_string(), b"  \n".to_vec())]),
     );
+    let (_, mut answers) = testkit::canned("write-answers");
+    answers.insert(
+        "drafts/practical.md".to_string(),
+        b"# Practical\nNow written.\n".to_vec(),
+    );
     f.desk.then(
         "repair",
-        json!({"files": ["drafts/practical.md"], "marks": [{"number": 1, "evidence": "wrote it"}]}),
-        BTreeMap::from([(
-            "drafts/practical.md".to_string(),
-            b"# Practical\nNow written.\n".to_vec(),
-        )]),
+        json!({"files": ["drafts/answers.md", "drafts/practical.md"], "marks": [{"number": 1, "evidence": "wrote it"}]}),
+        answers,
     );
     assert_eq!(run(&f), Outcome::Delivered(1));
     let all = conditions(&f);
@@ -255,4 +264,97 @@ fn a_finding_never_fixed_pauses_after_three_orders() {
         !f.course.dir().join("packages/P01/delivered").exists(),
         "nothing was delivered"
     );
+}
+
+fn marks(numbers: &[u32], evidence: &str) -> Vec<Value> {
+    numbers
+        .iter()
+        .map(|n| json!({"number": n, "evidence": evidence}))
+        .collect()
+}
+
+#[test]
+fn repaired_code_that_fails_is_a_condition_never_delivered() {
+    let f = fixture();
+    f.desk.then(
+        "review",
+        json!({"files": [], "findings": [finding("Concept 1", "accuracy")]}),
+        none(),
+    );
+    f.desk.then(
+        "repair",
+        json!({"files": ["code/double.py"], "marks": [{"number": 1, "evidence": "changed the code"}]}),
+        BTreeMap::from([("code/double.py".to_string(), b"raise SystemExit(1)\n".to_vec())]),
+    );
+    close(
+        &f.desk,
+        json!([{"number": 1, "verdict": "fixed", "evidence": "the code changed"}]),
+        json!([]),
+    );
+    let documents = |text: &str| -> BTreeMap<String, Vec<u8>> {
+        package::DOCUMENTS
+            .iter()
+            .map(|kind| {
+                (
+                    format!("drafts/{kind}.md"),
+                    format!("# {kind}\n{text}\n").into_bytes(),
+                )
+            })
+            .collect()
+    };
+    let mut fixed = documents("prints 6");
+    fixed.insert("code/double.py".to_string(), b"print(2 * 3)\n".to_vec());
+    f.desk.then(
+        "repair",
+        json!({"files": fixed.keys().collect::<Vec<_>>(), "marks": marks(&[2, 3, 4, 5], "ran clean")}),
+        fixed,
+    );
+    let refreshed = documents("prints 6 again");
+    f.desk.then(
+        "repair",
+        json!({"files": refreshed.keys().collect::<Vec<_>>(), "marks": marks(&[3, 4, 5], "refreshed")}),
+        refreshed,
+    );
+    let desk = f.desk.clone();
+    let desk_dir = f.desk_dir.path().to_path_buf();
+    let agents = OnFirstUse::new(move || {
+        Ok(Agents::new(
+            desk.clone(),
+            AgentSettings {
+                desk_dir: desk_dir.clone(),
+                job_minutes: 30,
+                poll_every: Duration::from_secs(5),
+            },
+        ))
+    });
+    let runs = OnFirstUse::new(|| {
+        Ok(Runs::new(FakeLab {
+            exit_codes: std::sync::Mutex::new([0, 1].into_iter().collect()),
+            ..FakeLab::default()
+        }))
+    });
+    let clock = FakeClock::at(1_000);
+    let ctx = Context {
+        course: &f.course,
+        agents: &agents,
+        runs: &runs,
+        clock: &clock,
+        tailor_minutes: 60,
+    };
+    assert_eq!(
+        run_package(&ctx, &f.id).expect("the loop ends"),
+        Outcome::Delivered(1)
+    );
+    let all = conditions(&f);
+    let failed_run = all
+        .iter()
+        .find(|c| c.finding.source == "runs")
+        .expect("the failing run became a condition");
+    assert_eq!(failed_run.status, ConditionStatus::Closed);
+    assert!(
+        all.iter()
+            .any(|c| c.finding.source == package::DEPENDENCY && c.status == ConditionStatus::Closed),
+        "documents made from the failing run were refreshed"
+    );
+    assert_eq!(delivered(&f, "theory"), "# theory\nprints 6 again\n");
 }

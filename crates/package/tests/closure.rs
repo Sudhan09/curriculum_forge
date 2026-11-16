@@ -116,20 +116,21 @@ fn a_regression_inside_the_diff_becomes_a_new_condition() {
         &mut package,
         vec![verdict(1, Verdict::Fixed)],
         vec![
-            regression("theory", "correctness", "line 2 now prints 7"),
-            regression("theory", "", "no rule named"),
+            regression("theory", "correctness", "fixed"),
+            regression("theory", "", "fixed"),
             regression("theory", "correctness", ""),
+            regression("theory", "clarity", "# theory"),
         ],
     );
     let conditions = package.conditions();
     assert_eq!(
         conditions.len(),
         2,
-        "only a regression with its rule and evidence counts"
+        "only a regression with its rule and evidence quoting a changed line counts"
     );
     assert_eq!(conditions[1].label(), "C2");
     assert_eq!(conditions[1].status, ConditionStatus::Open);
-    assert_eq!(conditions[1].finding.evidence, "line 2 now prints 7");
+    assert_eq!(conditions[1].finding.evidence, "fixed");
 }
 
 #[test]
@@ -180,4 +181,29 @@ fn each_closure_starts_from_the_last_repair() {
         vec!["drafts/practical.md"],
         "the theory change was judged by the first closure"
     );
+}
+
+#[test]
+fn fixed_without_evidence_leaves_the_condition_open() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    repair_all(&mut package, "# theory\nfixed\n");
+    let mut bare = verdict(1, Verdict::Fixed);
+    bare.evidence = "  ".to_string();
+    close(&mut package, vec![bare], Vec::new());
+    assert_eq!(status(&package, 1), ConditionStatus::Open);
+}
+
+#[test]
+fn a_damaged_committed_file_stops_the_package_from_opening() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    std::fs::write(package.dir().join("conditions.json"), "{}").expect("damage it");
+    drop(package);
+    assert!(matches!(
+        Package::open(&course, &id),
+        Err(package::PackageError::Data { .. })
+    ));
 }

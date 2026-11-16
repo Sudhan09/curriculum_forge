@@ -7,6 +7,7 @@ pyproject.toml, its source and its tests.
 - Every example the documents will show comes from this code, so keep each piece small and readable.
 - The tests prove the tool works. Each one checks one behaviour a learner can name.
 - Don't run anything. Forge runs and records the code in its own lab after you hand in.
+- Every run prints the same output each time: seed any randomness, and never print times, dates or memory addresses.
 - Code that needs something the lab lacks, such as a GPU or an API key, says so in a comment at its top.
 
 ## Your reply

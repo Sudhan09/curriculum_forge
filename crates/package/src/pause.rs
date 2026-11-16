@@ -34,6 +34,9 @@ pub struct PauseRecord {
     pub retries: u32,
     pub wake_unix: Option<u64>,
     pub forge_version: Option<String>,
+    /// Whether the package was ready when it paused, so resuming returns it there.
+    #[serde(default)]
+    pub from_ready: bool,
 }
 
 const PAUSE: &str = "pause.json";
@@ -83,6 +86,7 @@ impl Package {
             retries,
             wake_unix: wait.and_then(|w| self.now_unix.map(|now| now + w)),
             forge_version: self.forge_version.clone(),
+            from_ready: self.state.phase == crate::Phase::Ready,
         }
     }
 
@@ -99,11 +103,11 @@ impl Package {
         record.kind != PauseKind::Learner && (woke || newer)
     }
 
-    /// Pauses preparation at its current step; a ready, committed or delivered package can't pause.
+    /// Pauses a preparing or ready package at its current step; a committed or delivered one can't pause.
     pub fn pause(&mut self, kind: PauseKind, reason: &str) -> Result<(), PackageError> {
         match self.state.phase {
             Phase::Paused => return Ok(()),
-            Phase::Preparing => {}
+            Phase::Preparing | Phase::Ready => {}
             _ => return Err(PackageError::NotInProgress),
         }
         let record = self.new_pause(kind, reason, &self.next_action());
@@ -124,7 +128,12 @@ impl Package {
     /// The state and writes that end the pause in force.
     pub(crate) fn resumed(&self) -> (crate::State, BTreeMap<String, Vec<u8>>) {
         let mut next = self.state.clone();
-        next.phase = Phase::Preparing;
+        let ready = self.pause_record().is_some_and(|r| r.from_ready);
+        next.phase = if ready {
+            Phase::Ready
+        } else {
+            Phase::Preparing
+        };
         next.index.remove(PAUSE);
         let writes = self
             .read(PAUSE)

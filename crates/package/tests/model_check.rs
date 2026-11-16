@@ -10,6 +10,7 @@ mod common;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use course::{Course, PackageId};
+use package::ChangeReview;
 use package::{
     Action, Actor, AdmissionFacts, Closure, CommitStage, ConditionStatus, Examination, MAX_ORDERS,
     MAX_TAILORING, Package, Phase, Recordings, Repair, RepairMark, ReviewVerdict, SecondOpinion,
@@ -42,7 +43,30 @@ fn load(dir: &TempDir, late: bool) -> (Course, Package) {
     let id = PackageId::parse(&course, "P01").expect("P01");
     let mut package = Package::open(&course, &id).expect("open");
     package.use_time(if late { LATE } else { NOW });
+    package.use_check_versions(BTreeMap::from([(
+        "lines".to_string(),
+        package::CheckVersion {
+            implementation_hash: LINES.to_string(),
+            rule_data_hash: String::new(),
+        },
+    )]));
     (course, package)
+}
+
+/// The one check the model runs, by its version.
+const LINES: &str = "model-lines";
+
+/// A fresh lines report over exactly the package's code and drafts now.
+fn lines_report(package: &Package) -> BTreeMap<String, Vec<u8>> {
+    let judged: BTreeMap<&String, &String> = package
+        .state()
+        .index
+        .iter()
+        .filter(|(p, _)| p.starts_with("code/") || p.starts_with("drafts/"))
+        .collect();
+    let report = json!({"mode": "judging", "passed": true, "judged": judged, "findings": [],
+        "implementation_hash": LINES, "rule_data_hash": ""});
+    BTreeMap::from([("lines".to_string(), report.to_string().into_bytes())])
 }
 
 fn copy(dir: &TempDir) -> TempDir {
@@ -115,7 +139,7 @@ fn page(course: &Course) -> package::VerifiedPage {
 }
 
 /// A tailored change to the theory, with a report over the whole candidate that passes or fails.
-fn tailored(course: &Course, package: &Package, passed: bool) -> Tailoring {
+fn tailored(course: &Course, package: &Package, passed: bool, self_reviewed: bool) -> Tailoring {
     let change = format!(
         "# theory\ntailored {}\n",
         package.tailoring().attempts.len()
@@ -138,12 +162,24 @@ fn tailored(course: &Course, package: &Package, passed: bool) -> Tailoring {
     for (path, bytes) in &files {
         judged.insert(path.clone(), json!(files::FileHash::of(bytes).to_string()));
     }
-    let report = json!({"mode": "judging", "passed": passed, "judged": judged, "findings": []});
+    let report = json!({"mode": "judging", "passed": passed, "judged": judged, "findings": [],
+        "implementation_hash": LINES, "rule_data_hash": ""});
+    let reviewer = if self_reviewed {
+        "P01-tailor"
+    } else {
+        "P01-review"
+    };
     Tailoring::Changed(TailoredVersion {
         files,
         reports: BTreeMap::from([("lines".to_string(), report.to_string().into_bytes())]),
         page: page(course),
         room: true,
+        review: Some(ChangeReview {
+            author_job: "P01-tailor".to_string(),
+            reviewer_job: reviewer.to_string(),
+            approved: true,
+            evidence: "fits".to_string(),
+        }),
     })
 }
 
@@ -170,13 +206,30 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
         })
     };
     let tries = package.conditions().first().map_or(0, |c| c.tries);
+    let blocking: Vec<u32> = package
+        .conditions()
+        .iter()
+        .filter(|c| matches!(c.status, ConditionStatus::Open | ConditionStatus::Edited))
+        .map(|c| c.number)
+        .collect();
     let repair = |text: &str| {
+        let mut files =
+            BTreeMap::from([("drafts/theory.md".to_string(), text.as_bytes().to_vec())]);
+        for kind in ["practical", "answers"] {
+            files.insert(
+                format!("drafts/{kind}.md"),
+                format!("# {kind}\n").into_bytes(),
+            );
+        }
         StepOutcome::Repaired(Repair {
-            files: BTreeMap::from([("drafts/theory.md".to_string(), text.as_bytes().to_vec())]),
-            marks: vec![RepairMark {
-                number: 1,
-                evidence: "fixed".to_string(),
-            }],
+            files,
+            marks: blocking
+                .iter()
+                .map(|number| RepairMark {
+                    number: *number,
+                    evidence: "fixed".to_string(),
+                })
+                .collect(),
         })
     };
     let finding = json!({"document": "theory", "section": "Concept 1", "rule": "correctness",
@@ -212,29 +265,37 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
         Action::Examine => vec![
             apply(
                 "examine:clean",
-                StepOutcome::Examined(Examination::default()),
+                StepOutcome::Examined(Examination {
+                    reports: lines_report(package),
+                    findings: Vec::new(),
+                }),
             ),
             apply(
                 "examine:finding",
                 StepOutcome::Examined(Examination {
-                    reports: BTreeMap::new(),
+                    reports: lines_report(package),
                     findings: vec![finding],
                 }),
             ),
         ],
         Action::Merge => vec![apply("merge", StepOutcome::Merged)],
         Action::Repair => vec![apply("repair", repair(&format!("# theory\nfix {tries}\n")))],
-        Action::Close => vec![
-            apply("close:fixed", StepOutcome::Closed(verdict(Verdict::Fixed))),
+        Action::Close => [
+            ("close:fixed", Verdict::Fixed),
+            ("close:open", Verdict::StillOpen),
+            ("close:withdraw", Verdict::Withdraw),
+        ]
+        .into_iter()
+        .map(|(label, v)| {
             apply(
-                "close:open",
-                StepOutcome::Closed(verdict(Verdict::StillOpen)),
-            ),
-            apply(
-                "close:withdraw",
-                StepOutcome::Closed(verdict(Verdict::Withdraw)),
-            ),
-        ],
+                label,
+                StepOutcome::Closed(Closure {
+                    reports: lines_report(package),
+                    ..verdict(v)
+                }),
+            )
+        })
+        .collect(),
         Action::SecondReview => [true, false]
             .into_iter()
             .map(|agrees| {
@@ -264,7 +325,7 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
                 disk_has_room: true,
             };
             let mut admit = vec![apply("admit", StepOutcome::Admission(all))];
-            if node.refusals == 0 {
+            if node.refusals < package::MAX_REPLAY_REFUSALS {
                 let refused = AdmissionFacts {
                     runs_replay: false,
                     ..all
@@ -286,11 +347,15 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
             apply("tailor:dead", StepOutcome::Tailored(Tailoring::Dead)),
             apply(
                 "tailor:pass",
-                StepOutcome::Tailored(tailored(course, package, true)),
+                StepOutcome::Tailored(tailored(course, package, true, false)),
             ),
             apply(
                 "tailor:fail",
-                StepOutcome::Tailored(tailored(course, package, false)),
+                StepOutcome::Tailored(tailored(course, package, false, false)),
+            ),
+            apply(
+                "tailor:self-reviewed",
+                StepOutcome::Tailored(tailored(course, package, true, true)),
             ),
         ],
         Action::Deliver => vec![apply("deliver", StepOutcome::Delivered)],
@@ -322,7 +387,31 @@ fn only_certified_bytes(package: &Package) -> bool {
                     == Some(delivered)
         });
         certified || tailored
-    })
+    }) && delivered_page_is_certified(package, &certificate)
+}
+
+/// P1 for the page, and P6 for tailoring: the delivered page is one a certificate binds, and every delivered
+/// change was approved by a Reviewer that didn't write it.
+fn delivered_page_is_certified(package: &Package, certificate: &package::Certificate) -> bool {
+    let delivered = &package.state().index["delivered/v1/page.html"];
+    let record = package.tailoring();
+    let newest = record.newest;
+    let page = |c: &package::Certificate| c.files.get("page/page.html") == Some(delivered);
+    match newest {
+        None => page(certificate),
+        Some(n) => {
+            let read = |name: &str| {
+                package
+                    .read(&format!("tailoring/a{n}/{name}"))
+                    .expect("a changed attempt keeps its record")
+            };
+            let tailored: package::Certificate =
+                serde_json::from_slice(&read("certificate.json")).expect("it parses");
+            let review: ChangeReview =
+                serde_json::from_slice(&read("review.json")).expect("it parses");
+            page(&tailored) && review.approved && review.author_job != review.reviewer_job
+        }
+    }
 }
 
 #[test]

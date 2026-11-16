@@ -5,7 +5,8 @@ repair's diff only: `inputs/diff/before/` and `inputs/diff/after/` hold each cha
 
 - fixed: the diff fixes it. still_open: it doesn't, and say what is still wrong.
 - withdraw: the condition was wrong from the start. A second Reviewer must agree before it counts.
-- A regression or an unrelated change inside the diff is a new finding.
+- A regression or an unrelated change inside the diff is a new finding. Its evidence quotes the changed line it
+  is about, as the diff shows it.
 - Never judge anything outside the diff, and never recheck a closed condition.
 
 ## Your reply

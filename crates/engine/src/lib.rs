@@ -11,8 +11,8 @@ use checks::{CheckFinding, CheckInputs, CheckReport, Mode};
 use course::{Course, PackageId};
 use files::FilesError;
 use package::{
-    Action, AdmissionFacts, Closure, Condition, ConditionStatus, Examination, Package,
-    PackageError, PauseKind, Phase, Repair, RepairMark, ReviewVerdict, SecondOpinion,
+    Action, AdmissionFacts, CheckVersion, Closure, Condition, ConditionStatus, Examination,
+    Package, PackageError, PauseKind, Phase, Repair, RepairMark, ReviewVerdict, SecondOpinion,
     SessionOutcome, StepOutcome, Tailoring, Verdict,
 };
 use runs::{Lab, RunError, Runs};
@@ -163,14 +163,75 @@ fn page_report(course: &Course, inputs: &CheckInputs) -> CheckReport {
     }
 }
 
-/// Every check's report and the page's, as JSON by check name.
+/// What the runs check holds the package's code to.
+const RUNS_POLICY: &str = "runs: every recorded run of the package's code exits with code 0";
+
+/// The recorded runs judged as one more check, so code that fails after a repair is a condition, never delivered.
+fn runs_report(runs: &BTreeMap<String, Vec<u8>>, inputs: &CheckInputs) -> CheckReport {
+    let findings: Vec<CheckFinding> = runs
+        .iter()
+        .filter_map(|(path, bytes)| {
+            let code = serde_json::from_slice::<Value>(bytes)
+                .ok()
+                .and_then(|run| run["exit_code"].as_i64());
+            (code != Some(0)).then(|| CheckFinding {
+                document: "code".to_string(),
+                what: format!(
+                    "{path} exited with code {}",
+                    code.map_or_else(|| "none".to_string(), |c| c.to_string())
+                ),
+                fix: "fix the code so every recorded run exits cleanly".to_string(),
+            })
+        })
+        .collect();
+    CheckReport {
+        schema: 1,
+        check: "runs".to_string(),
+        implementation_hash: files::FileHash::of(RUNS_POLICY.as_bytes()).to_string(),
+        rule_data_hash: String::new(),
+        mode: Mode::Judging,
+        judged: inputs.hashes.clone(),
+        passed: findings.is_empty(),
+        findings,
+    }
+}
+
+/// Every check's current version, the page's and the runs' included; stored reports count only while they match.
+fn check_versions(course: &Course) -> BTreeMap<String, CheckVersion> {
+    let mut versions: BTreeMap<String, CheckVersion> = checks::versions(course)
+        .into_iter()
+        .map(|(name, (implementation_hash, rule_data_hash))| {
+            (
+                name,
+                CheckVersion {
+                    implementation_hash,
+                    rule_data_hash,
+                },
+            )
+        })
+        .collect();
+    for (name, policy) in [("page", page::policy()), ("runs", RUNS_POLICY.to_string())] {
+        versions.insert(
+            name.to_string(),
+            CheckVersion {
+                implementation_hash: files::FileHash::of(policy.as_bytes()).to_string(),
+                rule_data_hash: String::new(),
+            },
+        );
+    }
+    versions
+}
+
+/// Every check's report, the page's and the runs', as JSON by check name.
 fn check_reports(
     course: &Course,
     files: BTreeMap<String, Vec<u8>>,
+    runs: &BTreeMap<String, Vec<u8>>,
 ) -> Result<BTreeMap<String, Vec<u8>>, EngineError> {
     let inputs = CheckInputs::new(course, files);
     let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
     reports.push(page_report(course, &inputs));
+    reports.push(runs_report(runs, &inputs));
     Ok(reports
         .into_iter()
         .map(|r| {
@@ -295,7 +356,14 @@ fn admission_facts<D: JobDesk, L: Lab>(
     let (lab_images_present, runs_replay) = match ctx.runs.get() {
         Ok(runs) => {
             let present = runs.images_present(ctx.course).unwrap_or(false);
+            let clean = recorded.values().all(|bytes| {
+                serde_json::from_slice::<Value>(bytes)
+                    .ok()
+                    .and_then(|run| run["exit_code"].as_i64())
+                    == Some(0)
+            });
             let replay = present
+                && clean
                 && runs
                     .replays(ctx.course, &committed(package, "code/"), &recorded)
                     .unwrap_or(false);
@@ -353,8 +421,11 @@ pub fn run_package<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     id: &PackageId,
 ) -> Result<Outcome, EngineError> {
+    let versions = check_versions(ctx.course);
     let mut package = Package::open(ctx.course, id).map_err(EngineError::Package)?;
     package.use_forge_version(FORGE_VERSION);
+    package.use_check_versions(versions.clone());
+    let mut flagged = false;
     loop {
         package.use_time(ctx.clock.now_unix());
         let action = package.next_action();
@@ -374,11 +445,21 @@ pub fn run_package<D: JobDesk, L: Lab>(
         if let Err(error) = guarded(|| package.apply(outcome).map_err(EngineError::Package)) {
             package = Package::open(ctx.course, id).map_err(EngineError::Package)?;
             package.use_forge_version(FORGE_VERSION);
+            package.use_check_versions(versions.clone());
             package.use_time(ctx.clock.now_unix());
             settle(&mut package, &action, error)?;
             continue;
         }
         log_step(&package, &action, started);
+        if !flagged && package.over_usage(package::USAGE_TARGET_TOKENS) {
+            flagged = true;
+            tracing::warn!(
+                event = "usage_over_target",
+                package = id.as_str(),
+                tokens = package.usage().tokens,
+                target = package::USAGE_TARGET_TOKENS,
+            );
+        }
         if let Some(done) = finished_job {
             ctx.agents.get()?.finish(&done);
         }
@@ -432,24 +513,52 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, EngineError>) -> Result<T, Engine
 /// Settles a failed step: after commit it kills that tailoring attempt; before, it pauses that step.
 fn settle(package: &mut Package, action: &Action, error: EngineError) -> Result<(), EngineError> {
     let id = package.id().as_str().to_string();
+    let (code, reason_hash, reason_bytes) = described(&error);
     if package.state().phase == Phase::Committed {
-        return match action {
-            Action::Tailor(attempt) => {
-                tracing::info!(event = "tailoring_change_dropped", package = id, attempt, error = %error);
-                package
-                    .apply(StepOutcome::Tailored(Tailoring::Dead))
-                    .map_err(EngineError::Package)
+        if let Action::Tailor(attempt) = action {
+            tracing::info!(
+                event = "tailoring_change_dropped",
+                package = id,
+                attempt,
+                error = code,
+                reason_hash,
+                reason_bytes
+            );
+            if package
+                .apply(StepOutcome::Tailored(Tailoring::Dead))
+                .is_ok()
+            {
+                return Ok(());
             }
-            _ => Err(error),
-        };
+        }
+        tracing::warn!(event = "delivered_without_tailoring", package = id, action = ?action, error = code, reason_hash, reason_bytes);
+        return package.deliver_now().map_err(EngineError::Package);
     }
     let (kind, reason) = pause_for(&error);
     let step = package.state().step;
     let event = pause_event(&error, kind);
-    tracing::error!(event, package = id, step, action = ?action, error = %reason);
+    tracing::error!(event, package = id, step, action = ?action, error = code, reason_hash, reason_bytes);
     package.pause(kind, &reason).map_err(|_| error)?;
     tracing::info!(event = "package_paused", package = id, step, kind = ?kind);
     Ok(())
+}
+
+/// An error for the log: a fixed code, and the hash and size of its message, which may quote package text.
+fn described(error: &EngineError) -> (&'static str, String, usize) {
+    let code = match error {
+        EngineError::Package(_) => "package",
+        EngineError::Agent(_) => "agent",
+        EngineError::Run(_) => "run",
+        EngineError::Page(_) => "page",
+        EngineError::Adapter(_) => "adapter",
+        EngineError::Bug(_) => "bug",
+    };
+    let message = error.to_string();
+    (
+        code,
+        files::FileHash::of(message.as_bytes()).to_string(),
+        message.len(),
+    )
 }
 
 /// The error event's name: a fault in forge, or what the learner can fix.
@@ -566,7 +675,7 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Examine => {
             let files = judged(package);
-            let reports = check_reports(ctx.course, files.clone())?;
+            let reports = check_reports(ctx.course, files.clone(), &committed(package, "runs/"))?;
             let review = agent_job(ctx, package, AgentJob::Review, files)?;
             let findings = texts(&review.reply, "findings");
             finished_job = Some(review);
@@ -601,7 +710,7 @@ fn step<D: JobDesk, L: Lab>(
             StepOutcome::Repaired(Repair { files, marks })
         }
         Action::Close => {
-            let reports = check_reports(ctx.course, judged(package))?;
+            let reports = check_reports(ctx.course, judged(package), &committed(package, "runs/"))?;
             let diff = package.closure_diff();
             let reviewers = |c: &Condition| {
                 c.status == ConditionStatus::SelfVerified && !c.finding.from_check()

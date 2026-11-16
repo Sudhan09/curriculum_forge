@@ -152,3 +152,47 @@ fn admission_names_a_changed_file_and_a_changed_previous_package() {
         ])
     );
 }
+
+#[test]
+fn runs_that_never_replay_stop_as_a_fault_after_three_refusals() {
+    let (dir, mut package) = ready();
+    let course = course::Course::open(dir.path()).expect("the course");
+    package.request().expect("the learner asks");
+    let runs: BTreeMap<String, Vec<u8>> = package
+        .state()
+        .index
+        .keys()
+        .filter_map(|p| {
+            let id = p.strip_prefix("runs/")?.strip_suffix(".json")?;
+            Some((id.to_string(), package.read(p)?))
+        })
+        .collect();
+    let refused = AdmissionFacts {
+        runs_replay: false,
+        ..ALL
+    };
+    for round in 1..=package::MAX_REPLAY_REFUSALS {
+        assert_eq!(package.next_action(), Action::Admit, "round {round}");
+        package
+            .apply(StepOutcome::Admission(refused))
+            .expect("a refusal applies");
+        if round == package::MAX_REPLAY_REFUSALS {
+            break;
+        }
+        package
+            .apply(StepOutcome::Recorded(package::Recordings {
+                runs: runs.clone(),
+            }))
+            .expect("record again");
+        package.apply(StepOutcome::Accepted).expect("accept");
+        let documents = package::DOCUMENTS
+            .iter()
+            .map(|kind| ((*kind).to_string(), format!("# {kind}\n")))
+            .collect();
+        let page = page::build(&course, &documents).expect("the page verifies");
+        package
+            .apply(StepOutcome::Certified { page })
+            .expect("certify");
+    }
+    assert!(matches!(package.next_action(), Action::Fault(_)));
+}

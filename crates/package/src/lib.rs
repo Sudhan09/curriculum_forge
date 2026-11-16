@@ -24,19 +24,23 @@ pub use conditions::{
 };
 pub use flow::{
     Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, FileHashes,
-    RESERVE_BYTES, Recordings, Refusal, ReviewFindings, SessionOutcome, StepOutcome,
+    MAX_REPLAY_REFUSALS, RESERVE_BYTES, Recordings, Refusal, ReviewFindings, SessionOutcome,
+    StepOutcome,
 };
 pub use orders::{CODE, MAX_ORDERS, MAX_ROUNDS, MAX_SESSIONS, Measure, Order};
 pub use pause::{
     AUTOMATIC_WAIT_SECONDS, FAULT_FIRST_WAIT_SECONDS, HOURLY_SECONDS, PauseKind, PauseRecord,
 };
 pub use repair::{
-    Change, Closure, ConditionsFile, Repair, RepairMark, ReviewVerdict, SecondOpinion, Verdict,
+    Change, Closure, ConditionsFile, DEPENDENCY, Repair, RepairMark, ReviewVerdict, SecondOpinion,
+    Verdict,
 };
 pub use stale::{CheckVersion, MadeFrom, Stale};
 pub use store::CommitStage;
-pub use tailor::{Attempt, MAX_TAILORING, TailoredVersion, Tailoring, TailoringRecord};
-pub use usage::{UsageEntry, UsageLedger, UsageState, UsageSummary, Whose};
+pub use tailor::{
+    Attempt, ChangeReview, MAX_TAILORING, TailoredVersion, Tailoring, TailoringRecord,
+};
+pub use usage::{USAGE_TARGET_TOKENS, UsageEntry, UsageLedger, UsageState, UsageSummary, Whose};
 
 /// The schema number of every package file in round 1.
 pub const SCHEMA: u32 = 1;
@@ -209,6 +213,16 @@ impl Package {
                 state
             }
         };
+        for (path, hash) in &state.index {
+            let intact =
+                store::read_file(&dir, path).is_some_and(|b| FileHash::of(&b).as_str() == hash);
+            if !intact {
+                return Err(PackageError::data(
+                    &dir.join(path),
+                    "a committed file is missing or no longer matches its hash".to_string(),
+                ));
+            }
+        }
         let mut package = Package {
             id: id.clone(),
             dir,
@@ -265,6 +279,14 @@ impl Package {
         self.commit_until(writes, next, CommitStage::Done)
     }
 
+    /// Delivers the newest durable candidate at once by renames only: a committed package's way out when a step fails.
+    pub fn deliver_now(&mut self) -> Result<(), PackageError> {
+        if self.state.phase != Phase::Committed {
+            return Err(PackageError::NotInProgress);
+        }
+        self.publish_until(CommitStage::Done)
+    }
+
     /// Runs delivery's renames only up to a stage; tests use it to stand in for a crash mid-publication.
     pub fn publish_until(&mut self, stop_after: CommitStage) -> Result<(), PackageError> {
         store::publish_until(&self.dir, stop_after)?;
@@ -284,6 +306,18 @@ impl Package {
         stop_after: CommitStage,
     ) -> Result<(), PackageError> {
         let step = self.state.step + 1;
+        let refreshed;
+        let mut writes = writes;
+        if self.state.phase == Phase::Committed
+            && next.phase == Phase::Committed
+            && !writes.contains_key(store::NEXT_STATE)
+        {
+            let pending = self.newest_pending(&self.tailoring());
+            let mut all = writes.clone();
+            all.extend(self.publication_files(&next, writes, &pending));
+            refreshed = all;
+            writes = &refreshed;
+        }
         let committed = store::commit_until(&self.dir, step, writes, next, stop_after)?;
         if stop_after == CommitStage::Done {
             self.state = committed;

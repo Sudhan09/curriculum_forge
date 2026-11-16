@@ -141,13 +141,18 @@ pub fn verdict(number: u32, verdict: Verdict) -> ReviewVerdict {
     }
 }
 
-/// A package committed at 1000 seconds with a 60-minute tailoring window.
-pub fn committed() -> (testkit::TempDir, Course, PackageId, Package) {
-    let (dir, course, id) = open();
-    let mut package = Package::open(&course, &id).expect("open");
-    written(&mut package);
+/// A package examined clean, accepted and certified, so it is Ready.
+pub fn ready(course: &Course, package: &mut Package) {
+    written(package);
+    let reports = BTreeMap::from([(
+        "lines".to_string(),
+        report(package, "lines", "judging", &[]),
+    )]);
     package
-        .apply(StepOutcome::Examined(Examination::default()))
+        .apply(StepOutcome::Examined(Examination {
+            reports,
+            findings: Vec::new(),
+        }))
         .expect("examine");
     package.apply(StepOutcome::Merged).expect("merge");
     package.apply(StepOutcome::Accepted).expect("accept");
@@ -155,10 +160,18 @@ pub fn committed() -> (testkit::TempDir, Course, PackageId, Package) {
         .iter()
         .map(|kind| ((*kind).to_string(), format!("# {kind}\n")))
         .collect();
-    let page = page::build(&course, &documents).expect("the page verifies");
+    let page = page::build(course, &documents).expect("the page verifies");
     package
         .apply(StepOutcome::Certified { page })
         .expect("certify");
+    assert_eq!(package.status().phase, Phase::Ready);
+}
+
+/// A package committed at 1000 seconds with a 60-minute tailoring window.
+pub fn committed() -> (testkit::TempDir, Course, PackageId, Package) {
+    let (dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    ready(&course, &mut package);
     package.request().expect("the learner asks");
     package
         .apply(StepOutcome::Admission(AdmissionFacts {

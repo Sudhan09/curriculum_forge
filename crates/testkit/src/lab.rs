@@ -17,6 +17,8 @@ pub struct FakeLab {
     pub outputs: Mutex<VecDeque<String>>,
     /// How many of the next runs panic, standing in for a bug in forge.
     pub panics: AtomicU32,
+    /// Exit codes the next runs end with, in order; once empty, each run exits 0.
+    pub exit_codes: Mutex<VecDeque<i32>>,
 }
 
 const STEPS: &str = "{\"event\": \"call\", \"line\": 1, \"function\": \"double\"}\n\
@@ -43,8 +45,14 @@ impl Lab for FakeLab {
             .ok()
             .and_then(|mut outputs| outputs.pop_front())
             .unwrap_or_else(|| "6\n".to_string());
+        let exit_code = self
+            .exit_codes
+            .lock()
+            .ok()
+            .and_then(|mut codes| codes.pop_front())
+            .unwrap_or(0);
         Ok(RunResult {
-            exit_code: 0,
+            exit_code,
             stdout,
             stderr: String::new(),
             timed_out: false,

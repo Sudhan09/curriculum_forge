@@ -256,3 +256,75 @@ fn unreadable_state_is_returned_never_guessed() {
         "nothing overwrote it"
     );
 }
+
+#[test]
+fn a_write_that_fails_after_commit_still_delivers() {
+    let f = fixture();
+    committed(&f);
+    let step = Package::open(&f.course, &f.id)
+        .expect("open P01")
+        .state()
+        .step;
+    let blocked = f.course.dir().join(format!(
+        "packages/P01/tailoring.json.forge-tmp-{}",
+        step + 1
+    ));
+    std::fs::create_dir_all(&blocked).expect("block the next write");
+    let runs = OnFirstUse::new(|| Ok(Runs::new(FakeLab::default())));
+    assert_eq!(
+        run_with(&f, &working_agents(&f), &runs).expect("the loop ends"),
+        Outcome::Delivered(1)
+    );
+    let package = Package::open(&f.course, &f.id).expect("open P01");
+    assert!(
+        package.tailoring().attempts.is_empty(),
+        "no attempt was written"
+    );
+    assert!(package.read("delivered/v1/theory.md").is_some());
+}
+
+#[test]
+fn a_changed_check_takes_effect_on_a_ready_package() {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let desk_dir = TempDir::new("desk").expect("a desk folder");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    let f = Fixture {
+        _dir: dir,
+        desk_dir,
+        course,
+        id,
+        clock: FakeClock::at(1_000),
+    };
+    let runs = OnFirstUse::new(|| Ok(Runs::new(FakeLab::default())));
+    assert_eq!(
+        run_with(&f, &working_agents(&f), &runs).expect("the loop ends"),
+        Outcome::Ready
+    );
+    let settings = f.course.dir().join("course.json");
+    let text = std::fs::read_to_string(&settings).expect("course.json");
+    std::fs::write(&settings, text.replace("\"theory\": 30", "\"theory\": 31"))
+        .expect("a new rule");
+    let course = Course::open(f.course.dir()).expect("the changed course loads");
+    let mut package = Package::open(&course, &f.id).expect("open P01");
+    package.request().expect("the learner asks");
+    drop(package);
+    let f = Fixture { course, ..f };
+    let runs = OnFirstUse::new(|| Ok(Runs::new(FakeLab::default())));
+    assert_eq!(
+        run_with(&f, &working_agents(&f), &runs).expect("the loop ends"),
+        Outcome::Delivered(1)
+    );
+    let certificate: package::Certificate = serde_json::from_slice(
+        &Package::open(&f.course, &f.id)
+            .expect("open P01")
+            .read("certificate.json")
+            .expect("a certificate"),
+    )
+    .expect("it parses");
+    let (_, rule) = &checks::versions(&f.course)["lines"];
+    assert_eq!(
+        &certificate.checks["lines"].rule_data_hash, rule,
+        "the delivered certificate binds the changed rule"
+    );
+}

@@ -122,6 +122,21 @@ pub(crate) fn run_one(check: &Check, inputs: &CheckInputs) -> CheckReport {
     }
 }
 
+/// Each check's current version: the hashes of its code and of the rule data the course gives it.
+pub fn versions(course: &Course) -> BTreeMap<String, (String, String)> {
+    let inputs = CheckInputs::new(course, BTreeMap::new());
+    CHECKS
+        .iter()
+        .map(|check| {
+            let rule = hash((check.rule_data)(&inputs).as_bytes());
+            (
+                check.name.to_string(),
+                (hash(check.source.as_bytes()), rule),
+            )
+        })
+        .collect()
+}
+
 /// Runs every check over the package's files and returns one report per check.
 pub fn run_all(inputs: &CheckInputs) -> Vec<CheckReport> {
     CHECKS.iter().map(|check| run_one(check, inputs)).collect()

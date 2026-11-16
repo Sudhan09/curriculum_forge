@@ -115,3 +115,34 @@ fn commit_is_written_once_and_its_deadline_never_moves() {
         );
     }
 }
+
+#[test]
+fn usage_recorded_after_commit_survives_delivery() {
+    let (_dir, _course, _id, mut package) = common::committed();
+    package.use_time(5_000);
+    let before = package.state().step;
+    package
+        .record_usage(package::UsageEntry {
+            session_id: "P01-v1-0009-review-a1".to_string(),
+            whose: package::Whose::Helper,
+            role: "review".to_string(),
+            tool: "codex".to_string(),
+            model: "gpt-6-luna".to_string(),
+            input_tokens: 40,
+            cached_input_tokens: 0,
+            output_tokens: 2,
+            taken_unix: 1_000,
+            handed_in_unix: Some(1_100),
+            state: package::UsageState::Known,
+        })
+        .expect("usage after commit");
+    assert_eq!(package.next_action(), package::Action::Deliver);
+    package
+        .apply(package::StepOutcome::Delivered)
+        .expect("deliver");
+    assert!(
+        package.state().step > before + 1,
+        "delivery takes a new step number"
+    );
+    assert_eq!(package.usage().tokens, 42, "the usage entry is still there");
+}
