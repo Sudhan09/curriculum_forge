@@ -597,7 +597,7 @@ Status: Now
 | Slice | S1 |
 | Builds | An order has at most 12 rounds, 3 tries per condition and 3 sessions per writing action; Rewrite ends the order; the next order plans again with a fresh brief for the named parts; a third order that ends open is an engine-fault pause; the measure (orders, rounds, tries and sessions left) falls on every step and never goes below zero |
 | Design links | Low-level design 5, Orders |
-| Touches | crates/package, Cargo.toml, Cargo.lock |
+| Touches | crates/package, crates/engine, Cargo.toml, Cargo.lock |
 | Test first | `a_condition_open_after_its_third_try_ends_the_order` |
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: orders row |
@@ -1894,6 +1894,7 @@ decision according to my principles").
 | 2026-11-16 | M1.17: the runs container tests always asked for auto, which finds Podman first, so the docker CI job would never run Docker | Delegated | M1.17 also touches crates/runs/tests, whose container tests now read FORGE_CONTAINER_TOOL |
 | 2026-11-16 | Sol's review of M1 found the MCP server hand-written, while the design named the official kit, rmcp | Delegated; design reopened with the smallest change (design-4) | The design keeps forge's own small MCP server: rmcp 3.8 adds about 65 crates and an async runtime, and its macro crate resolves to a version newer than the two-week rule. No card changes; M4.5 and M10.2 test it with real windows |
 | 2026-11-16 | M2.2: a new action breaks the engine's exhaustive step match, but the package cards don't touch the engine | Delegated | A package card that adds an action may touch crates/engine/src for that action's arm only; the arm stops with an error until the engine card that runs it (M2.12 for Repair, Close and Second review). The table at the end of the next action has no row for no blocking condition with a check not passed on this version; it gets Close, which reruns every check and freezes a failure as a new condition |
+| 2026-11-16 | M2.4: a failing recorded run now sends the code back to its writer, so the engine's own test, which hands in an empty recording, must change with it; and the third order's end needs an action that pauses | Delegated | M2.4 also touches crates/engine: the Fault and Paused arms and its loop test's canned recording. Pause kinds, wake times and resume stay in M2.9 |
 
 ## 10. Progress log
 
