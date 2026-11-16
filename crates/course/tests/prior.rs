@@ -132,3 +132,45 @@ fn a_prior_folder_outside_the_curriculum_is_refused() {
         other => panic!("a stray prior week loaded: {other:?}"),
     }
 }
+
+#[test]
+fn prior_work_never_follows_a_link() {
+    let dir = three_weeks();
+    with_prior(dir.path());
+    let prior = dir.path().join("design/prior");
+    fs::remove_dir_all(prior.join("P01")).expect("drop P01's folder");
+    std::os::unix::fs::symlink(prior.join("P02"), prior.join("P01")).expect("link P01 to P02");
+    let course = Course::open(dir.path()).expect("the course loads");
+    assert!(
+        matches!(
+            course.prior_for(&id(&course, "P02")),
+            Err(CourseError::Data { .. })
+        ),
+        "P02 never reads its own text through P01's link"
+    );
+
+    let dir = three_weeks();
+    with_prior(dir.path());
+    let outside = dir.path().join("outside.py");
+    write(&outside, "SECRET = 1\n");
+    let code = dir.path().join("design/prior/P01/code");
+    std::os::unix::fs::symlink(&outside, code.join("leak.py")).expect("link a code file out");
+    let course = Course::open(dir.path()).expect("the course loads");
+    assert!(matches!(
+        course.prior_for(&id(&course, "P02")),
+        Err(CourseError::Data { .. })
+    ));
+}
+
+#[test]
+fn prior_work_for_an_id_outside_this_course_is_refused() {
+    let other = three_weeks();
+    let other_course = Course::open(other.path()).expect("the other course loads");
+    let foreign = id(&other_course, "P03");
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the course loads");
+    assert!(matches!(
+        course.prior_for(&foreign),
+        Err(CourseError::UnknownPackage { .. })
+    ));
+}

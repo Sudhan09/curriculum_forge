@@ -47,7 +47,8 @@ fn copy_source(from: &Path, to: &Path) -> Result<usize, ImportError> {
         let entry = entry.map_err(|e| fail(from, e))?;
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') {
+        let linked = entry.file_type().map_or(true, |t| t.is_symlink());
+        if name.starts_with('.') || linked {
             continue;
         }
         if path.is_dir() {
@@ -193,12 +194,68 @@ fn week_id(folder: &str) -> String {
     folder.to_uppercase()
 }
 
+/// The name an accepted folder's documents start with: w03 holds week03_theory.md, pf-1 holds pf-1_theory.md.
+fn document_stem(folder: &str) -> String {
+    match folder.strip_prefix('w') {
+        Some(digits) if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) => {
+            format!("week{digits}")
+        }
+        _ => folder.to_string(),
+    }
+}
+
+/// The accepted documents in a week's folder, by kind; a document named for another week stops the import.
+fn documents(folder: &Path, name: &str) -> Result<BTreeMap<String, String>, ImportError> {
+    let stem = document_stem(name);
+    let mut found = BTreeMap::new();
+    for file in fs::read_dir(folder).map_err(|e| fail(folder, e))?.flatten() {
+        let file_name = file.file_name().to_string_lossy().to_string();
+        let Some(kind) = KINDS
+            .into_iter()
+            .find(|kind| file_name.ends_with(&format!("_{kind}.md")))
+        else {
+            continue;
+        };
+        let path = file.path();
+        if file_name != format!("{stem}_{kind}.md") {
+            return Err(fail(&path, format!("is not named for its week, {stem}")));
+        }
+        if !file.file_type().is_ok_and(|t| t.is_file()) {
+            return Err(fail(&path, "an accepted document must be a plain file"));
+        }
+        let bytes = fs::read(&path).map_err(|e| fail(&path, e))?;
+        let text = String::from_utf8(bytes).map_err(|_| fail(&path, "is not UTF-8 text"))?;
+        found.insert(kind.to_string(), text);
+    }
+    Ok(found)
+}
+
+/// Every file under a folder, by its path inside it.
+fn tree(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![folder.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                stack.push(path);
+            } else if let (Ok(relative), Ok(bytes)) = (path.strip_prefix(folder), fs::read(&path)) {
+                out.insert(relative.to_string_lossy().to_string(), bytes);
+            }
+        }
+    }
+    out
+}
+
 /// Imports every accepted week's prior work into the course's design/prior, replacing what was there.
 pub fn import_prior(
     packages: &Path,
     references: &Path,
     course_dir: &Path,
 ) -> Result<usize, ImportError> {
+    let live = course_dir.join("design/prior");
+    let old = course_dir.join(".prior-old");
+    crate::import::recover(&live, &old)?;
     let course = Course::open(course_dir).map_err(|e| ImportError(e.to_string()))?;
     let ids: Vec<String> = course.curriculum().iter().map(|e| e.id.clone()).collect();
     let staging = course_dir.join(".prior-new");
@@ -217,22 +274,12 @@ pub fn import_prior(
             continue;
         }
         let week = staging.join(&id);
-        let mut found = false;
-        for file in fs::read_dir(folder.path())
-            .map_err(|e| fail(&folder.path(), e))?
-            .flatten()
-        {
-            let file_name = file.file_name().to_string_lossy().to_string();
-            for kind in KINDS {
-                if file_name.ends_with(&format!("_{kind}.md")) && file.path().is_file() {
-                    let bytes = fs::read(file.path()).map_err(|e| fail(&file.path(), e))?;
-                    write(&week.join(format!("{kind}.md")), &bytes)?;
-                    found = true;
-                }
-            }
-        }
-        if !found {
+        let found = documents(&folder.path(), &name)?;
+        if found.is_empty() {
             continue;
+        }
+        for (kind, text) in &found {
+            write(&week.join(format!("{kind}.md")), text.as_bytes())?;
         }
         let reference = references.join(&name);
         if reference.is_dir() {
@@ -250,14 +297,11 @@ pub fn import_prior(
     let index = serde_json::to_string_pretty(&json!({"schema": 1, "terms": term_index(&course)}))
         .unwrap_or_default();
     write(&staging.join("topics.json"), index.as_bytes())?;
-    let live = course_dir.join("design/prior");
-    let old = course_dir.join(".prior-old");
-    let _cleared = fs::remove_dir_all(&old);
-    if live.exists() {
-        fs::rename(&live, &old).map_err(|e| fail(&live, e))?;
+    if tree(&staging) == tree(&live) {
+        fs::remove_dir_all(&staging).map_err(|e| fail(&staging, e))?;
+        return Ok(weeks);
     }
-    fs::rename(&staging, &live).map_err(|e| fail(&live, e))?;
-    let _removed = fs::remove_dir_all(&old);
+    crate::import::swap(&staging, &live, &old)?;
     Course::open(course_dir).map_err(|e| ImportError(e.to_string()))?;
     Ok(weeks)
 }

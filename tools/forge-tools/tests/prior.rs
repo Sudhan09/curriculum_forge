@@ -8,7 +8,13 @@ use forge_tools::prior::{import_prior, terms};
 fn imported() -> testkit::TempDir {
     let course = testkit::TempDir::new("course").expect("a course folder");
     let weekly = testkit::fixtures_dir().join("repo-weekly");
-    import(&weekly, course.path(), true).expect("the course import");
+    import(
+        &weekly,
+        &weekly.join("templates/study_master"),
+        course.path(),
+        true,
+    )
+    .expect("the course import");
     let weeks = import_prior(
         &testkit::fixtures_dir().join("repo-packages"),
         &weekly.join("references"),
@@ -76,4 +82,68 @@ fn the_term_index_reads_code_spans_and_technical_names() {
             "{word} is not a term: {found:?}"
         );
     }
+}
+
+/// The prior import's error for a copy of the packages folder after a change to it.
+fn prior_error(change: impl Fn(&std::path::Path)) -> String {
+    let course = testkit::TempDir::new("course").expect("a course folder");
+    let weekly = testkit::fixtures_dir().join("repo-weekly");
+    import(
+        &weekly,
+        &weekly.join("templates/study_master"),
+        course.path(),
+        true,
+    )
+    .expect("the course import");
+    let packages = testkit::TempDir::new("packages").expect("a packages folder");
+    testkit::copy_tree(
+        &testkit::fixtures_dir().join("repo-packages"),
+        packages.path(),
+    )
+    .expect("copy the packages");
+    change(packages.path());
+    match import_prior(packages.path(), &weekly.join("references"), course.path()) {
+        Err(e) => e.to_string(),
+        Ok(_) => panic!("the prior import went ahead"),
+    }
+}
+
+#[test]
+fn a_document_for_another_week_or_not_text_is_refused() {
+    let error = prior_error(|packages| {
+        std::fs::copy(
+            packages.join("w05/week05_theory.md"),
+            packages.join("w01/week05_theory.md"),
+        )
+        .expect("put W05's theory in W01");
+    });
+    assert!(
+        error.contains("week05_theory.md") && error.contains("week01"),
+        "{error}"
+    );
+    let error = prior_error(|packages| {
+        std::fs::write(packages.join("w01/week01_theory.md"), [0x23, 0xff, 0x0a])
+            .expect("break it");
+    });
+    assert!(error.contains("UTF-8"), "{error}");
+}
+
+#[test]
+fn an_unchanged_prior_import_writes_nothing() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = imported();
+    let prior = dir.path().join("design/prior");
+    let before = std::fs::metadata(&prior).expect("the prior folder").ino();
+    let weekly = testkit::fixtures_dir().join("repo-weekly");
+    import_prior(
+        &testkit::fixtures_dir().join("repo-packages"),
+        &weekly.join("references"),
+        dir.path(),
+    )
+    .expect("the second prior import");
+    assert_eq!(
+        std::fs::metadata(&prior).expect("the prior folder").ino(),
+        before
+    );
+    assert!(!dir.path().join(".prior-new").exists());
 }

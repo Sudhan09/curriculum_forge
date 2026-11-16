@@ -131,3 +131,34 @@ fn a_plan_without_its_objective_is_refused() {
         "objective",
     );
 }
+
+#[test]
+fn plan_lists_hold_objects_on_the_plans_days() {
+    refused(
+        load_with(|p| p["builds"] = serde_json::json!([false])),
+        "builds",
+    );
+    refused(load_with(|p| p["bugs"] = serde_json::json!([42])), "bugs");
+    refused(load_with(|p| p["checkpoint"] = Value::Null), "checkpoint");
+    refused(
+        load_with(|p| {
+            p["builds"] = serde_json::json!([{"day": "99", "status": "taught", "text": "x"}])
+        }),
+        "day 99",
+    );
+}
+
+#[test]
+fn an_unsafe_package_id_is_refused() {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let list = dir.path().join("design/curriculum/curriculum.json");
+    fs::write(
+        &list,
+        r#"{"schema": 1, "packages": [{"id": "../P01", "title": "Escape"}]}"#,
+    )
+    .expect("write the curriculum");
+    match Course::open(dir.path()) {
+        Err(CourseError::Data { reason, .. }) => assert!(reason.contains("../P01"), "{reason}"),
+        other => panic!("an unsafe id loaded: {other:?}"),
+    }
+}

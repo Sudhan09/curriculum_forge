@@ -55,6 +55,16 @@ pub struct PriorWork {
     pub terms: Vec<TaughtTerm>,
 }
 
+/// Refuses a path that is a link: prior work is read only from the prior folder's own files.
+fn no_link(path: &Path) -> Result<(), CourseError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            Err(data_error(path, "prior work is never read through a link"))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn files_under(
     root: &Path,
     folder: &Path,
@@ -63,6 +73,7 @@ fn files_under(
     let entries = fs::read_dir(folder).map_err(|e| data_error(folder, e.to_string()))?;
     for entry in entries {
         let path = entry.map_err(|e| data_error(folder, e.to_string()))?.path();
+        no_link(&path)?;
         if path.is_dir() {
             files_under(root, &path, out)?;
         } else {
@@ -112,6 +123,11 @@ pub(crate) fn check(dir: &Path, ids: &[String]) -> Result<(), CourseError> {
 impl Course {
     /// The work of every week before the target, read from the prior folder; the target's own work is never read.
     pub fn prior_for(&self, id: &PackageId) -> Result<PriorWork, CourseError> {
+        if !self.curriculum().iter().any(|e| e.id == id.as_str()) {
+            return Err(CourseError::UnknownPackage {
+                id: id.as_str().to_string(),
+            });
+        }
         let earlier: Vec<&str> = self
             .curriculum()
             .iter()
@@ -119,9 +135,12 @@ impl Course {
             .take_while(|week| *week != id.as_str())
             .collect();
         let folder = self.dir().join(PRIOR);
+        no_link(&self.dir().join("design"))?;
+        no_link(&folder)?;
         let mut prior = PriorWork::default();
         for week in &earlier {
             let week_dir = folder.join(week);
+            no_link(&week_dir)?;
             if !week_dir.is_dir() {
                 continue;
             }
@@ -131,6 +150,7 @@ impl Course {
             };
             for kind in PRIOR_DOCUMENTS {
                 let file = week_dir.join(format!("{kind}.md"));
+                no_link(&file)?;
                 if file.exists() {
                     found
                         .documents
@@ -138,10 +158,12 @@ impl Course {
                 }
             }
             let code = week_dir.join("code");
+            no_link(&code)?;
             if code.is_dir() {
                 files_under(&code, &code, &mut found.code)?;
             }
             let contracts = week_dir.join(CONTRACTS);
+            no_link(&contracts)?;
             if contracts.exists() {
                 let file: ContractsFile = read_json(&contracts)?;
                 crate::check_schema(&contracts, file.schema)?;
@@ -150,6 +172,7 @@ impl Course {
             prior.weeks.push(found);
         }
         let topics = folder.join(TOPICS);
+        no_link(&topics)?;
         if topics.exists() {
             let index: TopicIndex = read_json(&topics)?;
             prior.terms = index

@@ -45,16 +45,20 @@ fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default() + "\n"
 }
 
+/// Where study_master's templates and picture table sit among the sources.
+const STUDY_MASTER: &str = "templates/study_master";
+
 /// Every source the import reads, by its path inside the weekly folder, with its text.
 struct Sources(BTreeMap<String, String>);
 
 impl Sources {
-    fn read(weekly: &Path) -> Result<Sources, ImportError> {
+    fn read(weekly: &Path, study_master: &Path) -> Result<Sources, ImportError> {
         let mut found = BTreeMap::new();
+        for name in ["theory-template.md", "practical-template.md", "pictures.md"] {
+            let text = read(&study_master.join(name))?;
+            found.insert(format!("{STUDY_MASTER}/{name}"), text);
+        }
         for name in [
-            "templates/study_master/theory-template.md",
-            "templates/study_master/practical-template.md",
-            "templates/study_master/pictures.md",
             "templates/practical_template.md",
             "prompts/writer_rules.md",
             "pictures/map.md",
@@ -125,56 +129,68 @@ fn codes(cell: &str) -> Vec<String> {
     found
 }
 
-/// A table's data rows as trimmed cells, without its header and rule lines.
-fn rows(lines: &[&str]) -> Vec<Vec<String>> {
+/// A table row's trimmed cells.
+fn cells(line: &str) -> Vec<String> {
+    line.trim()
+        .trim_matches('|')
+        .split('|')
+        .map(|c| c.trim().to_string())
+        .collect()
+}
+
+/// A table's data rows with their line numbers, without its header and rule lines.
+fn rows(lines: &[(usize, &str)]) -> Vec<(usize, Vec<String>)> {
     lines
         .iter()
-        .filter(|l| l.starts_with('|'))
         .skip(2)
-        .map(|l| {
-            l.trim()
-                .trim_matches('|')
-                .split('|')
-                .map(|c| c.trim().to_string())
-                .collect()
-        })
+        .map(|(number, l)| (*number, cells(l)))
         .collect()
 }
 
 /// The rebuilt weeks' pictures from the repo's map: Theory types, then the learner-fed Practical types.
-fn map_topics(map: &str) -> Vec<Value> {
+fn map_topics(map: &str) -> Result<Vec<Value>, ImportError> {
     let mut topics = Vec::new();
     let mut package = String::new();
-    let mut table: Vec<&str> = Vec::new();
-    let flush = |package: &str, table: &mut Vec<&str>, topics: &mut Vec<Value>| {
-        for cells in rows(table) {
+    let mut table: Vec<(usize, &str)> = Vec::new();
+    let flush = |package: &str, table: &mut Vec<(usize, &str)>, topics: &mut Vec<Value>| {
+        for (number, cells) in rows(table) {
+            let bad = |why: &str| ImportError(format!("pictures/map.md line {number}: {why}"));
             let (topic, theory, practical) = match cells.as_slice() {
                 [topic, theory, practical] => (topic.clone(), codes(theory), codes(practical)),
                 [day, guide] => (format!("{package} {day}"), codes(guide), Vec::new()),
-                _ => continue,
+                other => {
+                    return Err(bad(&format!(
+                        "a picture row has {} cells; it needs 2 or 3",
+                        other.len()
+                    )));
+                }
             };
+            if theory.is_empty() {
+                return Err(bad("the row names no picture type"));
+            }
             topics.push(json!({"package": package, "topic": topic, "theory": theory, "practical": practical}));
         }
         table.clear();
+        Ok(())
     };
-    for line in map.lines() {
+    for (number, line) in map.lines().enumerate() {
         if let Some(heading) = line.strip_prefix("## ") {
-            flush(&package, &mut table, &mut topics);
+            flush(&package, &mut table, &mut topics)?;
             package = heading
                 .split_whitespace()
                 .next()
                 .unwrap_or_default()
                 .to_string();
         } else if !package.is_empty() && line.starts_with('|') {
-            table.push(line);
+            table.push((number + 1, line));
         }
     }
-    flush(&package, &mut table, &mut topics);
-    topics
+    flush(&package, &mut table, &mut topics)?;
+    Ok(topics)
 }
 
 /// Earlier weeks' pictures from study_master's By topic table: the Theory's primary and secondary, the Practical's primary.
-fn early_topics(pictures: &str, wanted: &[String]) -> Vec<Value> {
+fn early_topics(pictures: &str, wanted: &[String]) -> Result<Vec<Value>, ImportError> {
     let names: BTreeMap<String, String> = pictures
         .lines()
         .filter_map(|l| {
@@ -185,9 +201,10 @@ fn early_topics(pictures: &str, wanted: &[String]) -> Vec<Value> {
         })
         .collect();
     let mut topics = Vec::new();
-    for line in pictures
+    for (number, line) in pictures
         .lines()
-        .filter(|l| l.starts_with("| W") || l.starts_with("| P"))
+        .enumerate()
+        .filter(|(_, l)| l.starts_with("| W") || l.starts_with("| P"))
     {
         let cells: Vec<&str> = line
             .trim()
@@ -202,14 +219,20 @@ fn early_topics(pictures: &str, wanted: &[String]) -> Vec<Value> {
         if !wanted.iter().any(|w| w == package) || !week.contains('.') {
             continue;
         }
-        let theory: Vec<String> = picture
-            .split('+')
-            .filter_map(|name| names.get(name.trim()).cloned())
-            .collect();
+        let mut theory: Vec<String> = Vec::new();
+        for name in picture.split('+').map(str::trim) {
+            let code = names.get(name).ok_or_else(|| {
+                ImportError(format!(
+                    "{STUDY_MASTER}/pictures.md line {}: picture {name} is not in its type table",
+                    number + 1
+                ))
+            })?;
+            theory.push(code.clone());
+        }
         let practical: Vec<String> = theory.iter().take(1).cloned().collect();
         topics.push(json!({"package": package, "topic": format!("{week} {topic}"), "theory": theory, "practical": practical}));
     }
-    topics
+    Ok(topics)
 }
 
 /// The design folder's files, by their path inside it.
@@ -224,6 +247,11 @@ fn design(sources: &Sources) -> Result<BTreeMap<String, String>, ImportError> {
         let mut plan: Value =
             serde_json::from_str(text).map_err(|e| ImportError(format!("{name}: {e}")))?;
         let id = plan["id"].as_str().unwrap_or_default().to_string();
+        if !course::is_safe_id(&id) {
+            return Err(ImportError(format!(
+                "{name}: package id {id} may hold only letters, digits and dashes"
+            )));
+        }
         let calendar = plan["calendar"].as_u64().unwrap_or(u64::MAX);
         if let Some(fields) = plan.as_object_mut() {
             fields.insert("schema".to_string(), json!(1));
@@ -251,13 +279,13 @@ fn design(sources: &Sources) -> Result<BTreeMap<String, String>, ImportError> {
     out.insert(
         "templates/theory.md".to_string(),
         sources
-            .get("templates/study_master/theory-template.md")
+            .get(&format!("{STUDY_MASTER}/theory-template.md"))
             .to_string(),
     );
     out.insert(
         "templates/practical.md".to_string(),
         sources
-            .get("templates/study_master/practical-template.md")
+            .get(&format!("{STUDY_MASTER}/practical-template.md"))
             .to_string(),
     );
     out.insert(
@@ -274,7 +302,7 @@ fn design(sources: &Sources) -> Result<BTreeMap<String, String>, ImportError> {
     );
     out.insert("tone/lint.json".to_string(), TONE_LINT.to_string());
 
-    let mut topics = map_topics(sources.get("pictures/map.md"));
+    let mut topics = map_topics(sources.get("pictures/map.md"))?;
     let mapped: Vec<String> = topics
         .iter()
         .filter_map(|t| t["package"].as_str().map(str::to_string))
@@ -285,7 +313,7 @@ fn design(sources: &Sources) -> Result<BTreeMap<String, String>, ImportError> {
         .filter(|p| p.0 < w05 && !mapped.contains(&p.1))
         .map(|p| p.1.clone())
         .collect();
-    let mut first = early_topics(sources.get("templates/study_master/pictures.md"), &early);
+    let mut first = early_topics(sources.get(&format!("{STUDY_MASTER}/pictures.md")), &early)?;
     first.append(&mut topics);
     out.insert(
         "visualizations/map.json".to_string(),
@@ -325,6 +353,28 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), ImportError> {
     Ok(())
 }
 
+/// Finishes a swap a crash cut short: restores the old folder when the new one never went live, else drops it.
+pub(crate) fn recover(live: &Path, old: &Path) -> Result<(), ImportError> {
+    if !old.exists() {
+        return Ok(());
+    }
+    if live.exists() {
+        fs::remove_dir_all(old).map_err(|e| fail(old, e))
+    } else {
+        fs::rename(old, live).map_err(|e| fail(live, e))
+    }
+}
+
+/// Puts a staged folder live, keeping the old one aside until the new one is in place.
+pub(crate) fn swap(staged: &Path, live: &Path, old: &Path) -> Result<(), ImportError> {
+    if live.exists() {
+        fs::rename(live, old).map_err(|e| fail(live, e))?;
+    }
+    fs::rename(staged, live).map_err(|e| fail(live, e))?;
+    let _removed = fs::remove_dir_all(old);
+    Ok(())
+}
+
 /// The sources hash the course's design folder was made from, if it has one.
 fn imported_from(course: &Path) -> Option<String> {
     let text = fs::read_to_string(course.join("design").join(IMPORT)).ok()?;
@@ -333,8 +383,16 @@ fn imported_from(course: &Path) -> Option<String> {
 }
 
 /// Imports the weekly folder into the course; returns false when the sources are unchanged and nothing was written.
-pub fn import(weekly: &Path, course: &Path, proof: bool) -> Result<bool, ImportError> {
-    let sources = Sources::read(weekly)?;
+pub fn import(
+    weekly: &Path,
+    study_master: &Path,
+    course: &Path,
+    proof: bool,
+) -> Result<bool, ImportError> {
+    let live = course.join("design");
+    let old = course.join(".design-old");
+    recover(&live, &old)?;
+    let sources = Sources::read(weekly, study_master)?;
     let settings = course.join("course.json");
     if imported_from(course).as_deref() == Some(sources.hash().as_str()) && settings.exists() {
         return Ok(false);
@@ -350,21 +408,14 @@ pub fn import(weekly: &Path, course: &Path, proof: bool) -> Result<bool, ImportE
     for (path, text) in &files {
         write(&staging.join("design").join(path), text)?;
     }
-    let live = course.join("design");
     if live.join("prior").is_dir() {
         copy_tree(&live.join("prior"), &staging.join("design/prior"))?;
     }
     course::Course::open(&staging).map_err(|e| ImportError(e.to_string()))?;
-    let old = course.join(".design-old");
-    let _cleared = fs::remove_dir_all(&old);
-    if live.exists() {
-        fs::rename(&live, &old).map_err(|e| fail(&live, e))?;
-    }
-    fs::rename(staging.join("design"), &live).map_err(|e| fail(&live, e))?;
+    swap(&staging.join("design"), &live, &old)?;
     if !settings.exists() {
         write(&settings, &settings_text)?;
     }
-    let _removed = fs::remove_dir_all(&old);
     let _removed = fs::remove_dir_all(&staging);
     Ok(true)
 }

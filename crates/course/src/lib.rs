@@ -282,6 +282,9 @@ impl WeekPlan {
                 ));
             }
         }
+        if let Some(problem) = self.lists_problem(&days) {
+            return Some(problem);
+        }
         if self.bands.is_empty() {
             return Some("the plan has no word band".to_string());
         }
@@ -294,6 +297,67 @@ impl WeekPlan {
         }
         None
     }
+}
+
+impl WeekPlan {
+    /// Why the plan's lists or objects have the wrong shape: lists hold objects, and a dated entry names a plan day.
+    fn lists_problem(&self, days: &std::collections::BTreeSet<&str>) -> Option<String> {
+        let dated = [
+            ("builds", &self.builds),
+            ("bugs", &self.bugs),
+            ("defense_questions", &self.defense_questions),
+            ("measured", &self.measured),
+            ("notes", &self.notes),
+            ("reps", &self.reps),
+            ("weekend", &self.weekend),
+        ];
+        let undated = [
+            ("ship", &self.ship),
+            ("threads", &self.threads),
+            ("ordering", &self.ordering),
+            ("toolbox", self.toolbox.as_ref().unwrap_or(&self.weekend)),
+        ];
+        for (name, items, needs_day) in dated
+            .iter()
+            .map(|(n, i)| (n, i, true))
+            .chain(undated.iter().map(|(n, i)| (n, i, false)))
+        {
+            for item in items.iter() {
+                let Some(fields) = item.as_object() else {
+                    return Some(format!("{name} holds a value that isn't an object"));
+                };
+                match (needs_day, fields.get("day").and_then(Value::as_str)) {
+                    (false, _) => {}
+                    (true, None) => return Some(format!("an entry of {name} has no day")),
+                    (true, Some(day)) if !days.contains(day) => {
+                        return Some(format!(
+                            "an entry of {name} is on day {day}, which the plan lacks"
+                        ));
+                    }
+                    (true, Some(_)) => {}
+                }
+            }
+        }
+        for (name, value) in [
+            ("checkpoint", &self.checkpoint),
+            ("interview", &self.interview),
+        ] {
+            if !value.is_object() {
+                return Some(format!("{name} must be an object"));
+            }
+        }
+        if self.continuity.as_ref().is_some_and(|c| !c.is_object()) {
+            return Some("continuity must be an object or null".to_string());
+        }
+        None
+    }
+}
+
+/// Whether a package id is safe as a file name: letters, digits and dashes, starting with a letter or digit.
+pub fn is_safe_id(id: &str) -> bool {
+    id.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && id.len() <= 32
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// The lab: images pinned by digest, limits, and the network rule.
@@ -505,6 +569,15 @@ impl Course {
         }
         let mut plans = BTreeMap::new();
         for entry in &curriculum.packages {
+            if !is_safe_id(&entry.id) {
+                return Err(data_error(
+                    &curriculum_file,
+                    format!(
+                        "package id {} may hold only letters, digits and dashes",
+                        entry.id
+                    ),
+                ));
+            }
             let plan_file = dir.join(format!("design/curriculum/{}.json", entry.id));
             let plan: WeekPlan = read_json(&plan_file)?;
             check_schema(&plan_file, plan.schema)?;
