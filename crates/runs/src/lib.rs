@@ -81,6 +81,13 @@ pub struct ContainerLab {
 static RUN_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 impl ContainerLab {
+    /// A lab over a named tool, without asking whether it answers.
+    pub fn for_tool(tool: &str) -> ContainerLab {
+        ContainerLab {
+            tool: tool.to_string(),
+        }
+    }
+
     /// Uses the named tool, or finds Podman then Docker when the setting is auto.
     pub fn detect(setting: &str) -> Result<ContainerLab, RunError> {
         let candidates: &[&str] = match setting {
@@ -102,6 +109,18 @@ impl ContainerLab {
                 tool: (*tool).to_string(),
             })
             .ok_or(RunError::ContainerToolMissing)
+    }
+
+    /// Docker runs as root with no capabilities, which can't write the host's folders; so it runs as their owner.
+    /// Rootless Podman's root already is the host user.
+    fn host_user(&self, spec: &RunSpec) -> Option<String> {
+        use std::os::unix::fs::MetadataExt;
+        if self.tool != "docker" {
+            return None;
+        }
+        let writable = spec.mounts.iter().find(|m| !m.read_only)?;
+        let metadata = fs::metadata(&writable.host).ok()?;
+        Some(format!("{}:{}", metadata.uid(), metadata.gid()))
     }
 
     /// The command line for a spec: no network, read-only root, no capabilities, and the spec's limits.
@@ -130,6 +149,10 @@ impl ContainerLab {
         .collect();
         args.push("--memory".to_string());
         args.push(format!("{}m", spec.memory_mb));
+        if let Some(user) = self.host_user(spec) {
+            args.push("--user".to_string());
+            args.push(user);
+        }
         for mount in &spec.mounts {
             let mode = if mount.read_only { "ro" } else { "rw" };
             args.push("-v".to_string());

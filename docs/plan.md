@@ -1921,6 +1921,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:29 | M1.18 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:29 | M1 | Main check passed | push |
 | 2026-11-16 17:31 | M2.1 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:10 | M1 fix | CI's Docker job failed: Docker's root has no capabilities, so it couldn't write the run's out folder. Docker now runs as the folder's owner; Podman is unchanged | commit, push |
 
 ## Approval
 

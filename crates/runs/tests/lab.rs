@@ -135,3 +135,31 @@ fn fake_lab_answers_without_a_container() {
         0
     );
 }
+
+#[test]
+fn docker_runs_as_the_owner_of_the_writable_folder() {
+    let out = testkit::TempDir::new("out").expect("an out folder");
+    let spec = runs::RunSpec {
+        image: "x@sha256:0".to_string(),
+        command: vec![],
+        mounts: vec![runs::Mount {
+            host: out.path().to_path_buf(),
+            container: "/out".to_string(),
+            read_only: false,
+        }],
+        workdir: "/".to_string(),
+        memory_mb: 1,
+        seconds: 1,
+    };
+    let args = ContainerLab::for_tool("docker").arguments(&spec, "n");
+    assert!(
+        args.windows(2)
+            .any(|w| w[0] == "--user" && w[1].contains(':')),
+        "{args:?}"
+    );
+    let podman = ContainerLab::for_tool("podman").arguments(&spec, "n");
+    assert!(
+        !podman.iter().any(|a| a == "--user"),
+        "rootless Podman's root is already the host user"
+    );
+}
