@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "name": "Course mini",
+  "proof": false,
+  "study_days": ["mon", "wed", "fri"],
+  "line_targets": { "theory": 30, "practical": 30, "answers": 15 }
+}

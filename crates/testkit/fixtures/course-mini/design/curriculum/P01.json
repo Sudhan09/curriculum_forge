@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "id": "P01",
+  "objective": "Write and run a function that doubles a number.",
+  "concepts": ["A function takes a value and returns a new one."]
+}

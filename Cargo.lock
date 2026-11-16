@@ -34,6 +34,11 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 [[package]]
 name = "course"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "testkit",
+]
 
 [[package]]
 name = "cpufeatures"
@@ -161,6 +166,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]
