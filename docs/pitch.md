@@ -13,7 +13,7 @@ Example: the repo engine's week 27 took 3 h 48 min, then the owner hit the plan'
 ## Size limit
 
 30 build sessions (owner, 2026-11-16). A session is one sitting of the build loop, a few hours long. Must-haves
-are about 17.5 sessions, inside the 18 that are 60% of the limit. (The owner first picked 20; the estimate of the
+are about 18 sessions, exactly the 18 that are 60% of the limit. (The owner first picked 20; the estimate of the
 chosen must-haves raised it to 29, and container support for the labs raised it to 30.)
 
 ## Solution
@@ -69,8 +69,9 @@ Claude Code or Codex ──(the forge skill)──► MCP server ──► inter
 | Coach: tailoring to the learner's profile | 0.5 |
 | The 15 visualization types the proof weeks need (14 from pictures.md plus the flow map) | 3 |
 | Reading page | 0.5 |
+| "Run my code": the learner's own Practical run, recorded and replayed on the reading page | 0.5 |
 | Proof runs and fixing the owner's findings | 1.5 |
-| **Total** | **17.5** |
+| **Total** | **18** |
 
 ## Nice-to-haves
 
@@ -95,7 +96,7 @@ Claude Code or Codex ──(the forge skill)──► MCP server ──► inter
 | Why it could fail | Plan change, stop rule, or accepted |
 | --- | --- |
 | Rules change mid-build (the repo engine lost about 40 hours redoing weeks) | Plan change: rules freeze after stage 5; new rules wait for round 2 unless the owner calls one urgent |
-| Checks fight the templates (study_master's judges failed text its own templates required) | Plan change: every check passes all 30 accepted weeks before it is used |
+| Checks fight the templates (study_master's judges failed text its own templates required) | Plan change: every check for a rule the accepted weeks followed (structure, connection, real code, taught before used) passes all 30 of them before it is used; checks for the new rules (lines, sentence and concept words) are tested on hand-marked examples instead (owner, 2026-11-16) |
 | Fixes never converge, or usage blows up, found too late | Stop rules below |
 | The owner finds issues the checks missed | Plan change: each becomes a check or a Reviewer rule, and that week is remade |
 | The engine grows like study_master's | Accepted: no code cap; the session limit and stop rules guard it (owner) |
@@ -124,4 +125,4 @@ Go (owner, 2026-11-16). The proof weeks are the shortest path to the first goal:
 
 ## Approval
 
-The owner approved this pitch on 2026-11-16. Reopened the same day for container support (size limit 30), approved again on 2026-11-16.
+The owner approved this pitch on 2026-11-16. Reopened the same day for container support (size limit 30), and again for the learner's own Practical runs and the accepted-weeks rule (must-haves 18); approved again on 2026-11-16.
