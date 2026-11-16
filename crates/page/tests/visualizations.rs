@@ -79,7 +79,7 @@ fn verify_finds_a_missing_visualization() {
     assert_eq!(
         found,
         [
-            "the theory document lacks the P03 visualization the visualization map names for P01.1 Doubling a number"
+            "the theory document lacks the P03 visualization the visualization map names for P01.1 Doubling a number, in a block naming topic P01.1"
         ]
     );
 }
@@ -87,7 +87,7 @@ fn verify_finds_a_missing_visualization() {
 #[test]
 fn a_drawn_visualization_becomes_a_figure_with_its_run_embedded_as_json() {
     let (_dir, course, id) = course(&["P04"]);
-    let entry = json!({"type": "P04", "recording": "code/main.py", "values": {"capacity": "3", "used": "in_use"}});
+    let entry = json!({"type": "P04", "recording": "code/main.py", "topic": "P01.1", "values": {"capacity": "3", "used": "in_use"}});
     let page = page::build_package(
         &course,
         Some(&id),
@@ -118,7 +118,7 @@ fn a_drawn_visualization_becomes_a_figure_with_its_run_embedded_as_json() {
 fn every_visualization_must_name_a_drawn_type_a_recorded_run_and_values_it_records() {
     let (_dir, course, id) = course(&["P26"]);
     let theory = [
-        json!({"type": "P26", "recording": "code/main.py"}),
+        json!({"type": "P26", "recording": "code/main.py", "topic": "P01.1"}),
         json!({"type": "P01", "recording": "code/main.py"}),
         json!({"type": "P26", "recording": "code/other.py"}),
         json!({"type": "P04", "recording": "code/main.py", "values": {"capacity": "limit", "used": "in_use"}}),
@@ -147,9 +147,9 @@ fn every_visualization_must_name_a_drawn_type_a_recorded_run_and_values_it_recor
 #[test]
 fn every_practical_part_carries_its_flow_map() {
     let (_dir, course, id) = course(&["P26"]);
-    let flow = block(&json!({"type": "P26", "recording": "code/main.py"}));
+    let flow = block(&json!({"type": "P26", "recording": "code/main.py", "topic": "P01.1"}));
     let practical = format!(
-        "## Part A - Read\n\n{flow}\n## Part B - Write\n\nNo map here.\n\n## Part reference notes\n\nNotes.\n"
+        "## Part A - Read\n\n{flow}\n## Part B - Write\n\nNo map here.\n\n## Part A - Read\n\nThe same title again.\n\n## Part reference notes\n\nNotes.\n"
     );
     let found = findings(page::build_package(
         &course,
@@ -159,7 +159,11 @@ fn every_practical_part_carries_its_flow_map() {
     ));
     assert_eq!(
         found,
-        ["the practical document's Part B - Write lacks its P26 flow map"]
+        [
+            "the practical document's Part B - Write lacks its P26 flow map",
+            "the practical document's Part A - Read lacks its P26 flow map",
+        ],
+        "a second part with the same title needs its own flow map"
     );
 }
 
@@ -176,4 +180,185 @@ fn the_drawn_types_are_the_ones_the_script_registers() {
         .collect();
     registered.sort_unstable();
     assert_eq!(registered, page::DRAWN);
+}
+
+/// The fixture course as it is, whose map lists no topics.
+fn no_map() -> (testkit::TempDir, Course, PackageId) {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01");
+    (dir, course, id)
+}
+
+/// One run of an entry whose steps are these, numbered by its recording id.
+fn run_file(entry: &str, id: char, steps: Value) -> (String, Vec<u8>) {
+    let run = json!({
+        "schema": 1, "recording_id": id.to_string().repeat(64), "code_file": entry, "code_hash": "b".repeat(64),
+        "entry": entry, "image_digest": format!("sha256:{}", "c".repeat(64)), "output": "6\n",
+        "exit_code": 0, "truncated": false, "steps": steps
+    });
+    (
+        format!("runs/{}.json", id.to_string().repeat(64)),
+        run.to_string().into_bytes(),
+    )
+}
+
+fn step(function: &str, call: u64, values: Value) -> Value {
+    json!({"event": "line", "file": "main.py", "line": 1, "function": function, "call": call, "values": values})
+}
+
+fn html(result: Result<package::VerifiedPage, Vec<page::PageFinding>>) -> String {
+    String::from_utf8(result.expect("the page verifies").into_bytes()).expect("UTF-8")
+}
+
+#[test]
+fn a_folded_answer_stays_folded_whether_a_callout_or_bare_details() {
+    let (_dir, course, id) = no_map();
+    let answers = "# Answers\n\n> [!success]- Answer\n> It prints **6**.\n\n> [!info] Read first\n> Plain note.\n\n\
+                   > > [!tip]- Hint\n> > Look at `double`.\n\n\
+                   <details><summary>Answer</summary>\n\nIt prints 7.\n\n</details>\n\n<details open onclick=x>Shown</details>\n";
+    let mut docs = documents("", "");
+    docs.insert("answers".to_string(), answers.to_string());
+    let page = html(page::build_package(
+        &course,
+        Some(&id),
+        &docs,
+        &BTreeMap::new(),
+    ));
+    assert!(
+        page.contains(
+            "<details><summary>Answer</summary>\n<p>It prints <strong>6</strong>.</p>\n</details>"
+        ),
+        "{page}"
+    );
+    assert!(page.contains("<details open><summary>Read first</summary>"));
+    assert!(page.contains("<details><summary>Hint</summary>"));
+    assert!(!page.contains("[!success]"));
+    assert!(
+        page.contains("<details><summary>Answer</summary>\n<p>It prints 7.</p>\n</details>"),
+        "{page}"
+    );
+    assert!(
+        page.contains("&lt;details open onclick=x&gt;Shown"),
+        "a tag with attributes stays text"
+    );
+}
+
+#[test]
+fn each_type_is_held_to_the_roles_it_reads_within_one_call() {
+    let (_dir, course, id) = no_map();
+    let runs: BTreeMap<String, Vec<u8>> = [run_file(
+        "code/main.py",
+        'a',
+        json!([
+            step("Pool.run", 1, json!({"limit": 2})),
+            step("helper", 2, json!({"in_use": 1, "state": "odd"})),
+            step("Pool.run", 3, json!({"in_use": 0})),
+            step("Breaker.run", 4, json!({"state": "closed"})),
+        ]),
+    )]
+    .into();
+    let theory = [
+        json!({"type": "P02", "recording": "code/main.py", "values": {"state": 5}}),
+        json!({"type": "P02", "recording": "code/main.py", "values": {"colour": "c"}}),
+        json!({"type": "P04", "recording": "code/main.py", "values": {"capacity": "limit"}}),
+        json!({"type": "P04", "recording": "code/main.py", "values": {"capacity": "limit", "used": "in_use"}}),
+        json!({"type": "P19", "recording": "code/main.py"}),
+        json!({"type": "P02", "recording": "code/main.py", "function": "Breaker.run"}),
+        json!({"type": "P02", "recording": "code/main.py", "values": {"state": "state", "event": "in_use"}}),
+        json!({"type": "P26", "recording": "code/main.py", "title": "x"}),
+    ]
+    .iter()
+    .map(block)
+    .collect::<String>();
+    let found = findings(page::build_package(
+        &course,
+        Some(&id),
+        &documents(&theory, ""),
+        &runs,
+    ));
+    assert_eq!(
+        found,
+        [
+            "visualization 1 in the theory document's state must be text: a recorded value's name",
+            "visualization 2 in the theory document gives P02 a role colour, which it doesn't read",
+            "visualization 3 in the theory document must name the value that holds P04's used or free units",
+            "visualization 4 in the theory document reads in_use, which recording code/main.py never records in the call of Pool.run it draws",
+            "visualization 5 in the theory document reads vectors, which recording code/main.py never records",
+            "visualization 8 in the theory document has a field title, which a visualization block doesn't take",
+        ],
+        "a P02 naming no function reads the first call that records state, here helper's, so its event is found there"
+    );
+}
+
+#[test]
+fn each_map_topic_needs_a_block_naming_it() {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let map = json!({"schema": 1, "topics": [
+        {"package": "P01", "topic": "P01.1 Doubling", "theory": ["P04"], "practical": []},
+        {"package": "P01", "topic": "P01.2 Halving", "theory": ["P04"], "practical": []}
+    ]});
+    fs::write(
+        dir.path().join("design/visualizations/map.json"),
+        map.to_string(),
+    )
+    .expect("the map");
+    let course = Course::open(dir.path()).expect("the course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01");
+    let theory = [
+        json!({"type": "P04", "recording": "code/main.py", "topic": "P01.1", "values": {"capacity": "3", "used": "in_use"}}),
+        json!({"type": "P04", "recording": "code/main.py", "topic": "P09.9", "values": {"capacity": "3", "used": "in_use"}}),
+    ]
+    .iter()
+    .map(block)
+    .collect::<String>();
+    let found = findings(page::build_package(
+        &course,
+        Some(&id),
+        &documents(&theory, ""),
+        &runs(json!({"in_use": 1})),
+    ));
+    assert_eq!(
+        found,
+        [
+            "visualization 2 in the theory document names topic P09.9, which the visualization map doesn't list for P01",
+            "the theory document lacks the P04 visualization the visualization map names for P01.2 Halving, in a block naming topic P01.2",
+        ]
+    );
+}
+
+#[test]
+fn a_run_the_page_cant_pick_or_show_exactly_is_a_finding() {
+    let (_dir, course, id) = no_map();
+    let twice: BTreeMap<String, Vec<u8>> = [
+        run_file("code/main.py", 'a', json!([step("f", 1, json!({}))])),
+        run_file("code/main.py", 'd', json!([step("f", 1, json!({}))])),
+        run_file(
+            "code/big.py",
+            'e',
+            json!([step("f", 1, json!({"stamp": 9_007_199_254_740_993_u64}))]),
+        ),
+    ]
+    .into();
+    let theory = [
+        json!({"type": "P26", "recording": "code/main.py"}),
+        json!({"type": "P26", "recording": "code/big.py"}),
+        json!({"type": "P03", "recording": "code/big.py"}),
+    ]
+    .iter()
+    .map(block)
+    .collect::<String>();
+    let found = findings(page::build_package(
+        &course,
+        Some(&id),
+        &documents(&theory, ""),
+        &twice,
+    ));
+    assert_eq!(
+        found,
+        [
+            "visualization 1 in the theory document names recording code/main.py, which the package recorded 2 times, so the page can't tell which run it means",
+            "recording code/big.py holds the whole number 9007199254740993, which the page can't show exactly; keep numbers past 9007199254740991 out of the run a picture reads",
+        ]
+    );
 }

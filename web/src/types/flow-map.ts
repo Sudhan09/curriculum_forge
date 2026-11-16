@@ -48,14 +48,16 @@ export function flowModel(run: RecordedRun): FlowMap {
   const cards = new Map<string, Card>();
   const values = new Map<string, string>();
   const errors = new Set<string>();
-  const raising = new Set<string>();
-  const stack: string[] = [];
+  const stack: { card: string; call: number | undefined }[] = [];
   const frames: Frame[] = [];
   for (const step of run.steps) {
     let signal: Signal | undefined;
     const file = step.file ?? "?";
     const id = `${file}:${step.function}`;
+    const call = step.call ?? undefined;
     const own = step.function !== "<module>" && !step.event.startsWith("task_");
+    const top = stack.at(-1);
+    const onTop = top !== undefined && top.card === id && top.call === call;
     if (own && step.event === "call") {
       if (!files.includes(file)) {
         files.push(file);
@@ -65,20 +67,23 @@ export function flowModel(run: RecordedRun): FlowMap {
         const row = [...cards.values()].filter((c) => c.column === column).length;
         cards.set(id, { id, file, name: step.function, column, row });
       }
-      signal = { from: stack.at(-1) ?? START, to: id, kind: "call" };
-      stack.push(id);
+      signal = { from: top?.card ?? START, to: id, kind: "call" };
+      stack.push({ card: id, call });
+      errors.delete(id);
       values.set(id, `→ ${argumentsOf(step.values)}`);
-    } else if (own && step.event === "exception") {
-      raising.add(id);
-      errors.add(id);
-      values.set(id, `✕ ${step.exception ?? "an exception"}`);
-    } else if (own && step.event === "line") {
-      raising.delete(id);
-    } else if (own && step.event === "return" && stack.at(-1) === id) {
+    } else if (own && step.event === "resume") {
+      stack.push({ card: id, call });
+    } else if (own && step.event === "suspend" && onTop) {
       stack.pop();
-      const to = stack.at(-1) ?? END;
-      if (raising.delete(id)) {
+    } else if (own && step.event === "exception") {
+      values.set(id, `✕ ${step.exception ?? "an exception"} raised`);
+    } else if (own && (step.event === "return" || step.event === "unwind") && onTop) {
+      stack.pop();
+      const to = stack.at(-1)?.card ?? END;
+      if (step.event === "unwind") {
         signal = { from: id, to, kind: "error" };
+        errors.add(id);
+        values.set(id, `✕ ${step.exception ?? "an exception"}`);
       } else {
         signal = { from: id, to, kind: "answer" };
         values.set(id, `↩ ${shown(step.returned)}`);
@@ -164,7 +169,7 @@ export function flowMarkup(map: FlowMap, at: number, p: Palette): string {
   return parts.join("");
 }
 
-/** P26: START, a column per code file with a card per function, and END; calls go out and answers ride back. */
+/** P26: START, a column per code file with a card per function, and END; calls go out, answers and errors ride back. */
 export const flowMap: Draw = (container, run, stepper) => {
   const map = flowModel(run);
   const show = (): void => {

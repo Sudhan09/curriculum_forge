@@ -1,13 +1,14 @@
 import { fonts, type Palette, themePalette } from "../colours";
 import type { Draw } from "../draw";
-import { escapeMarkup } from "../draw";
+import { escapeMarkup, oneCall } from "../draw";
 import type { RecordedRun } from "../recording";
 
-/** Which recorded values a state map reads: the state, and optionally the event that moved it and a guard's result. */
+/** Which recorded values a state map reads: the state, optionally the event that moved it and a guard's result, and whose call. */
 export interface StateValues {
   state: string;
   event?: string;
   guard?: string;
+  function?: string;
 }
 
 /** One move between two states. */
@@ -35,8 +36,9 @@ function name(value: unknown): string {
   return typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
 }
 
-/** Works out the map from the recorded values; a state or move appears only once the run shows it. */
+/** Works out the map from one call's recorded values; a state or move appears only once the run shows it. */
 export function stateModel(run: RecordedRun, values: StateValues): StateMap {
+  const inCall = oneCall(run, values.state, values.function);
   const states: string[] = [];
   const moves: Move[] = [];
   const frames: StateFrame[] = [];
@@ -44,7 +46,7 @@ export function stateModel(run: RecordedRun, values: StateValues): StateMap {
   let event: string | undefined;
   let guard: boolean | undefined;
   for (const step of run.steps) {
-    const seen = step.values ?? {};
+    const seen = inCall(step) ? (step.values ?? {}) : {};
     const before = state;
     if (values.state in seen) {
       state = name(seen[values.state]);
@@ -133,6 +135,7 @@ export const stateMap: Draw = (container, run, stepper, entry) => {
     state: entry.values?.state ?? "state",
     ...(entry.values?.event === undefined ? {} : { event: entry.values.event }),
     ...(entry.values?.guard === undefined ? {} : { guard: entry.values.guard }),
+    ...(entry.function === undefined ? {} : { function: entry.function }),
   });
   const show = (): void => {
     container.innerHTML = stateMarkup(map, stepper.at, themePalette());

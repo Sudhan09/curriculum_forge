@@ -40,18 +40,63 @@ describe("flow map", () => {
     expect(flowMarkup(map, 3, day)).toContain(`class="signal answer"`);
   });
 
-  it("a raise colours its card and rides back as an error", () => {
+  it("a raise colours its card and rides back as an error, even through a finally", () => {
     const map = flowModel(
       run([
         { event: "call", file: "main.py", function: "boom", line: 1, values: {} },
         { event: "exception", file: "main.py", function: "boom", line: 2, exception: "ValueError" },
-        { event: "return", file: "main.py", function: "boom", line: 2 },
+        { event: "line", file: "main.py", function: "boom", line: 4 },
+        { event: "unwind", file: "main.py", function: "boom", line: 4, exception: "ValueError" },
       ]),
     );
-    expect(map.frames[2]?.signal).toEqual({ from: "main.py:boom", to: END, kind: "error" });
-    expect(map.frames[2]?.values.get("main.py:boom")).toBe("✕ ValueError");
-    const markup = flowMarkup(map, 2, day);
+    expect(map.frames[3]?.signal).toEqual({ from: "main.py:boom", to: END, kind: "error" });
+    expect(map.frames[3]?.values.get("main.py:boom")).toBe("✕ ValueError");
+    const markup = flowMarkup(map, 3, day);
     expect(markup).toContain(`stroke="${day.stop}"`);
+  });
+
+  it("a caught exception still ends in an answer", () => {
+    const map = flowModel(
+      run([
+        { event: "call", file: "main.py", function: "safe", line: 1, values: {} },
+        { event: "exception", file: "main.py", function: "safe", line: 3, exception: "KeyError" },
+        { event: "return", file: "main.py", function: "safe", line: 5, returned: 0 },
+      ]),
+    );
+    expect(map.frames[1]?.values.get("main.py:safe")).toBe("✕ KeyError raised");
+    expect(map.frames[2]?.signal).toEqual({ from: "main.py:safe", to: END, kind: "answer" });
+    expect(map.frames[2]?.errors.size).toBe(0);
+  });
+
+  it("an await pauses a call without a signal, and the resumed call answers once", () => {
+    const map = flowModel(
+      run([
+        { event: "call", file: "main.py", function: "main", line: 1, call: 1 },
+        { event: "call", file: "main.py", function: "nap", line: 4, call: 2 },
+        { event: "suspend", file: "main.py", function: "nap", line: 5, call: 2 },
+        { event: "suspend", file: "main.py", function: "main", line: 2, call: 1 },
+        { event: "resume", file: "main.py", function: "main", line: 2, call: 1 },
+        { event: "resume", file: "main.py", function: "nap", line: 5, call: 2 },
+        { event: "return", file: "main.py", function: "nap", line: 6, call: 2, returned: 5 },
+        { event: "return", file: "main.py", function: "main", line: 3, call: 1, returned: 5 },
+      ]),
+    );
+    expect(map.frames.slice(2, 6).map((f) => f.signal)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(map.frames[6]?.signal).toEqual({ from: "main.py:nap", to: "main.py:main", kind: "answer" });
+    expect(map.frames[7]?.signal).toEqual({ from: "main.py:main", to: END, kind: "answer" });
+  });
+
+  it("methods with one name on two classes get their own cards", () => {
+    const map = flowModel(
+      run([
+        { event: "call", file: "main.py", function: "A.f", line: 2, call: 1 },
+        { event: "return", file: "main.py", function: "A.f", line: 3, call: 1, returned: 1 },
+        { event: "call", file: "main.py", function: "B.f", line: 6, call: 2 },
+        { event: "return", file: "main.py", function: "B.f", line: 7, call: 2, returned: 2 },
+      ]),
+    );
+    expect(map.cards.map((c) => c.name)).toEqual(["A.f", "B.f"]);
+    expect(map.frames[3]?.values.get("main.py:A.f")).toBe("↩ 1");
   });
 
   it("recorded text is escaped", () => {

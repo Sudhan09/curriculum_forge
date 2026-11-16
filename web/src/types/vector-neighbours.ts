@@ -1,15 +1,16 @@
 import { fonts, type Palette, themePalette } from "../colours";
 import type { Draw } from "../draw";
-import { escapeMarkup, shown } from "../draw";
+import { escapeMarkup, oneCall, shown } from "../draw";
 import type { RecordedRun } from "../recording";
 
-/** Which recorded values the picture reads: the vectors, the query, the distances, the neighbours and the metric. */
+/** Which recorded values the picture reads: the vectors, the query, the distances, the neighbours, the metric, and whose call. */
 export interface NeighbourValues {
   vectors: string;
   query: string;
   distances?: string;
   neighbours?: string;
   metric?: string;
+  function?: string;
 }
 
 /** One stored vector: its id, its numbers, and its recorded distance to the query if there is one. */
@@ -56,12 +57,14 @@ function distanceOf(distances: unknown, id: string): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
-/** Works out each step's picture from the latest recorded values; a distance is shown only if it was recorded. */
+/** Works out each step's picture from one call's latest values; a distance is shown only if it was recorded. */
 export function neighbourModel(run: RecordedRun, values: NeighbourValues): NeighbourFrame[] {
   const latest = new Map<string, unknown>();
-  const names = Object.values(values);
+  const { function: named, ...read } = values;
+  const names = Object.values(read);
+  const inCall = oneCall(run, values.vectors, named);
   return run.steps.map((step) => {
-    for (const [name, value] of Object.entries(step.values ?? {})) {
+    for (const [name, value] of inCall(step) ? Object.entries(step.values ?? {}) : []) {
       if (names.includes(name)) {
         latest.set(name, value);
       }
@@ -103,22 +106,21 @@ export function neighbourMarkup(frames: NeighbourFrame[], at: number, p: Palette
     return parts.join("");
   }
   const all = [...frame.points.map((pt) => pt.vector), frame.query];
-  const xs = all.map((v) => v[0] ?? 0);
-  const ys = all.map((v) => v[1] ?? 0);
-  const span = (list: number[]): [number, number] => {
+  // Halves keep the span finite even when the values sit near the largest numbers JSON can hold.
+  const axis = (list: number[]): ((v: number) => number) => {
     const low = Math.min(...list);
-    const high = Math.max(...list);
-    return high > low ? [low, high] : [low - 1, high + 1];
+    const half = Math.max(...list) / 2 - low / 2;
+    return (v) => (half > 0 ? (v / 2 - low / 2) / half : 0.5);
   };
-  const [x0, x1] = span(xs);
-  const [y0, y1] = span(ys);
-  const place = (v: number[]): [number, number] => [
-    PAD + (((v[0] ?? 0) - x0) / (x1 - x0)) * SIZE,
-    PAD + SIZE - (((v[1] ?? 0) - y0) / (y1 - y0)) * SIZE,
-  ];
+  const ax = axis(all.map((v) => v[0] ?? 0));
+  const ay = axis(all.map((v) => v[1] ?? 0));
+  const place = (v: number[]): [number, number] => [PAD + ax(v[0] ?? 0) * SIZE, PAD + SIZE - ay(v[1] ?? 0) * SIZE];
   const [qx, qy] = place(frame.query);
   for (const point of frame.points) {
     const [x, y] = place(point.vector);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      continue;
+    }
     const near = frame.neighbours.includes(point.id);
     if (near) {
       parts.push(
@@ -162,6 +164,7 @@ export const vectorNeighbours: Draw = (container, run, stepper, entry) => {
     ...(v.distances === undefined ? {} : { distances: v.distances }),
     ...(v.neighbours === undefined ? {} : { neighbours: v.neighbours }),
     ...(v.metric === undefined ? {} : { metric: v.metric }),
+    ...(entry.function === undefined ? {} : { function: entry.function }),
   });
   const show = (): void => {
     container.innerHTML = neighbourMarkup(frames, stepper.at, themePalette());

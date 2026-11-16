@@ -12,9 +12,10 @@ use testkit::{FakeDesk, TempDir};
 /// The inputs the engine hands each job, as the engine's steps build them.
 fn inputs_for(job: AgentJob) -> Vec<&'static str> {
     match job {
-        AgentJob::WriteCode => vec!["brief.json"],
+        AgentJob::WriteCode => vec!["brief.json", "pictures.json"],
         AgentJob::WriteDocument(_) => vec![
             "brief.json",
+            "pictures.json",
             "code/tool.py",
             "runs/a1.json",
             "drafts/theory.md",
@@ -23,6 +24,7 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
         ],
         AgentJob::Repair => vec![
             "brief.json",
+            "pictures.json",
             "conditions.json",
             "drafts/theory.md",
             "code/tool.py",

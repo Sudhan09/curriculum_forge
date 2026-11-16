@@ -39,4 +39,11 @@ describe("vector neighbours", () => {
     const frames = neighbourModel(run([at({ vectors: { "<i>": [1, 2] }, q: [0, 0] })]), roles);
     expect(neighbourMarkup(frames, 0, day)).not.toContain("<i>");
   });
+
+  it("vectors near the largest numbers still get finite places", () => {
+    const frames = neighbourModel(run([at({ vectors: { a: [1e308, 0], b: [-1e308, 0] }, q: [0, 1e308] })]), roles);
+    const markup = neighbourMarkup(frames, 0, day);
+    expect(markup).not.toContain("NaN");
+    expect(markup.split('class="point').length - 1).toBe(2);
+  });
 });

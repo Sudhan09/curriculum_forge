@@ -1,13 +1,14 @@
 import { fonts, type Palette, themePalette } from "../colours";
 import type { Draw } from "../draw";
-import { escapeMarkup } from "../draw";
+import { escapeMarkup, oneCall } from "../draw";
 import type { RecordedRun } from "../recording";
 
-/** Which recorded values a resource box reads: its capacity (a value name or a number) and its used or free units. */
+/** Which recorded values a resource box reads: its capacity (a value name or a number), its used or free units, and whose call. */
 export interface ResourceValues {
   capacity: string;
   used?: string;
   free?: string;
+  function?: string;
 }
 
 /** The box after one step; unknown until every value it reads has been recorded. */
@@ -17,17 +18,21 @@ export interface Units {
   event: string | undefined;
 }
 
-/** Works out the box after each step from the latest recorded values it reads; nothing is guessed. */
+/** Works out the box after each step from the latest values one call recorded; a value that stops being a number clears. */
 export function resourceModel(run: RecordedRun, values: ResourceValues): Units[] {
-  const names = [values.capacity, values.used, values.free].filter((n): n is string => n !== undefined);
-  const latest = new Map<string, number>();
   const fixed = Number(values.capacity);
+  const counted = [Number.isFinite(fixed) ? undefined : values.capacity, values.used, values.free];
+  const names = counted.filter((n): n is string => n !== undefined);
+  const inCall = oneCall(run, names[0] ?? "", values.function);
+  const latest = new Map<string, number>();
   const frames: Units[] = [];
   let before: Units = { capacity: undefined, used: undefined, event: undefined };
   for (const step of run.steps) {
-    for (const [name, value] of Object.entries(step.values ?? {})) {
+    for (const [name, value] of inCall(step) ? Object.entries(step.values ?? {}) : []) {
       if (names.includes(name) && typeof value === "number") {
         latest.set(name, value);
+      } else if (names.includes(name)) {
+        latest.delete(name);
       }
     }
     const capacity = Number.isFinite(fixed) ? fixed : latest.get(values.capacity);
@@ -106,6 +111,7 @@ export const resourceBoxes: Draw = (container, run, stepper, entry) => {
     capacity: entry.values?.capacity ?? "capacity",
     ...(entry.values?.used === undefined ? {} : { used: entry.values.used }),
     ...(entry.values?.free === undefined ? {} : { free: entry.values.free }),
+    ...(entry.function === undefined ? {} : { function: entry.function }),
   });
   const show = (): void => {
     container.innerHTML = resourceMarkup(frames, stepper.at, themePalette());

@@ -23,7 +23,7 @@ impl fmt::Display for BadRecording {
 
 impl std::error::Error for BadRecording {}
 
-/// What happened at one step of a run, as the recorder saw it.
+/// What happened at one step of a run, as the recorder saw it; suspend is a pause at a yield or await, unwind an exit by exception.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Event {
@@ -31,6 +31,9 @@ pub enum Event {
     Line,
     Return,
     Exception,
+    Suspend,
+    Resume,
+    Unwind,
     TaskStart,
     TaskWait,
     TaskResume,
@@ -46,11 +49,18 @@ pub struct Step {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     pub line: u32,
+    /// The function's qualified name, such as Breaker.call.
     pub function: String,
-    /// The async task's name, on task steps.
+    /// The call the step belongs to, numbered from 1 in the order calls start; a resumed call keeps its number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<u64>,
+    /// The async task's name, on steps inside a task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
-    /// Seconds since the run started, on task steps.
+    /// The async task's number, which tells apart tasks with one name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<u64>,
+    /// Seconds since the run started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

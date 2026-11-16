@@ -27,11 +27,105 @@ const FLOW_MAP: &str = "P26";
 /// The info string that marks a fenced block as a visualization.
 const VISUALIZATION: &str = "visualization";
 
-/// One visualization a document asks for: its document, the Practical part it sits in and its block's text.
+/// One visualization a document asks for: its document, its number there, the Practical part it sits in and its text.
 struct Asked {
     document: &'static str,
-    part: Option<String>,
+    number: usize,
+    part: Option<usize>,
     text: String,
+}
+
+impl Asked {
+    fn place(&self) -> String {
+        format!(
+            "visualization {} in the {} document",
+            self.number, self.document
+        )
+    }
+}
+
+/// One role a drawn type reads: its name, the value name the script reads when a block names none, and whether it's needed.
+struct Role {
+    name: &'static str,
+    default: Option<&'static str>,
+    needed: bool,
+}
+
+const fn role(name: &'static str, default: Option<&'static str>, needed: bool) -> Role {
+    Role {
+        name,
+        default,
+        needed,
+    }
+}
+
+/// What each drawn type is called and the roles it reads, with the script's own defaults.
+fn roles(kind: &str) -> (&'static str, &'static [Role]) {
+    const P02: [Role; 3] = [
+        role("state", Some("state"), true),
+        role("event", None, false),
+        role("guard", None, false),
+    ];
+    const P04: [Role; 3] = [
+        role("capacity", Some("capacity"), true),
+        role("used", None, false),
+        role("free", None, false),
+    ];
+    const P19: [Role; 5] = [
+        role("vectors", Some("vectors"), true),
+        role("query", Some("query"), true),
+        role("distances", None, false),
+        role("neighbours", None, false),
+        role("metric", None, false),
+    ];
+    match kind {
+        "P02" => ("state and transition map", &P02),
+        "P03" => ("time lanes", &[]),
+        "P04" => ("resource boxes", &P04),
+        "P19" => ("vector neighbours", &P19),
+        "P26" => ("flow map", &[]),
+        _ => ("", &[]),
+    }
+}
+
+/// The fields a visualization block may hold.
+const FIELDS: [&str; 5] = ["type", "recording", "topic", "function", "values"];
+
+/// The largest whole number the page's script reads exactly.
+const EXACT: u64 = (1 << 53) - 1;
+
+/// A map topic's number, such as W03.3: the first word of its title.
+fn topic_number(topic: &course::TopicPictures) -> &str {
+    topic.topic.split_whitespace().next().unwrap_or_default()
+}
+
+/// What the writers need to place a package's pictures: each topic's types by document, and what each type reads.
+pub fn pictures(course: &Course, id: &PackageId) -> Value {
+    let topics: Vec<Value> = course
+        .pictures(id)
+        .iter()
+        .map(|t| json!({"number": topic_number(t), "topic": t.topic, "theory": t.theory, "practical": t.practical}))
+        .collect();
+    let types: serde_json::Map<String, Value> = DRAWN
+        .iter()
+        .map(|kind| {
+            let (name, reads) = roles(kind);
+            let reads: Vec<Value> = reads
+                .iter()
+                .map(|r| json!({"role": r.name, "default": r.default, "needed": r.needed}))
+                .collect();
+            ((*kind).to_string(), json!({"name": name, "reads": reads}))
+        })
+        .collect();
+    json!({
+        "topics": topics,
+        "flow_map": FLOW_MAP,
+        "types": types,
+        "rules": [
+            "P04's capacity may be a fixed number instead of a value name, and it needs one of used or free.",
+            "A picture reads its values from one call: the block's function, else the first call that records its first value.",
+        ],
+    })
 }
 
 /// A problem with the assembled page; it becomes a normal finding and goes through fixing.
@@ -71,27 +165,135 @@ pub fn policy() -> String {
     )
 }
 
-/// Markdown to HTML with raw HTML shown as text, images as their alt text and each visualization block as a figure.
+/// The bare tags that fold an answer, which raw HTML may keep.
+const FOLDS: [&str; 4] = ["<details>", "</details>", "<summary>", "</summary>"];
+
+/// Raw HTML as text, except the bare details and summary tags that fold an answer.
+fn folded_html(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('<') {
+        out.push_str(&escape(&rest[..open]));
+        let tail = &rest[open..];
+        let tag = tail
+            .find('>')
+            .map(|close| tail[..=close].to_ascii_lowercase())
+            .filter(|tag| FOLDS.contains(&tag.as_str()));
+        if let Some(tag) = tag {
+            rest = &tail[tag.len()..];
+            out.push_str(&tag);
+        } else {
+            out.push_str("&lt;");
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(&escape(rest));
+    out
+}
+
+/// A callout's first line, such as `[!tip]- A hint`: its kind, whether it starts folded, and its title.
+fn callout(line: &str) -> Option<(&str, bool, &str)> {
+    let (kind, after) = line.strip_prefix("[!")?.split_once(']')?;
+    if kind.is_empty()
+        || !kind
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+    let (folded, title) = match after.as_bytes().first() {
+        Some(b'-') => (true, &after[1..]),
+        Some(b'+') => (false, &after[1..]),
+        _ => (false, after),
+    };
+    Some((kind, folded, title.trim()))
+}
+
+/// Turns each callout block quote into a details element, closed when its marker ends in a minus sign.
+fn fold_callouts(events: Vec<Event<'_>>) -> Vec<Event<'_>> {
+    let mut out = Vec::new();
+    let mut quotes: Vec<bool> = Vec::new();
+    let mut at = 0;
+    while let Some(event) = events.get(at) {
+        match event {
+            Event::Start(Tag::BlockQuote(_)) => {
+                let mut first = String::new();
+                let mut next = at + 2;
+                if matches!(events.get(at + 1), Some(Event::Start(Tag::Paragraph))) {
+                    while let Some(Event::Text(text)) = events.get(next) {
+                        first.push_str(text);
+                        next += 1;
+                    }
+                }
+                let Some((kind, folded, title)) = callout(&first) else {
+                    quotes.push(false);
+                    out.push(event.clone());
+                    at += 1;
+                    continue;
+                };
+                let open = if folded {
+                    "<details>"
+                } else {
+                    "<details open>"
+                };
+                out.push(Event::Html(format!("{open}<summary>").into()));
+                let title = if title.is_empty() { kind } else { title };
+                out.push(Event::Text(title.to_string().into()));
+                while let Some(rest) = events.get(next) {
+                    if matches!(
+                        rest,
+                        Event::SoftBreak | Event::HardBreak | Event::End(TagEnd::Paragraph)
+                    ) {
+                        break;
+                    }
+                    out.push(rest.clone());
+                    next += 1;
+                }
+                out.push(Event::Html("</summary>\n".into()));
+                match events.get(next) {
+                    Some(Event::End(TagEnd::Paragraph)) => next += 1,
+                    Some(_) => {
+                        out.push(Event::Start(Tag::Paragraph));
+                        next += 1;
+                    }
+                    None => {}
+                }
+                quotes.push(true);
+                at = next;
+                continue;
+            }
+            Event::End(TagEnd::BlockQuote(_)) if quotes.pop() == Some(true) => {
+                out.push(Event::Html("</details>\n".into()));
+            }
+            other => out.push(other.clone()),
+        }
+        at += 1;
+    }
+    out
+}
+
+/// Markdown to HTML with raw HTML shown as text, callouts folded, images as their alt text and visualization blocks as figures.
 fn render(
     markdown: &str,
     document: &'static str,
     asked: &mut Vec<Asked>,
     parts: &mut Vec<(&'static str, String)>,
 ) -> String {
-    let parser = Parser::new_ext(
+    let parsed = Parser::new_ext(
         markdown,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     )
     .map(|event| match event {
-        Event::Html(text) | Event::InlineHtml(text) => Event::Text(text),
+        Event::Html(text) | Event::InlineHtml(text) => Event::Html(folded_html(&text).into()),
         other => other,
-    });
+    })
+    .collect();
     let mut events = Vec::new();
     let mut in_image = 0_u32;
     let mut block: Option<String> = None;
     let mut heading: Option<String> = None;
-    let mut part: Option<String> = None;
-    for event in parser {
+    let mut part: Option<usize> = None;
+    for event in fold_callouts(parsed) {
         match event {
             Event::Start(Tag::Image { .. }) => in_image += 1,
             Event::End(TagEnd::Image) => in_image = in_image.saturating_sub(1),
@@ -104,7 +306,8 @@ fn render(
                 let n = asked.len();
                 asked.push(Asked {
                     document,
-                    part: part.clone(),
+                    number: asked.iter().filter(|a| a.document == document).count() + 1,
+                    part,
                     text: block.take().unwrap_or_default(),
                 });
                 events.push(Event::Html(
@@ -127,10 +330,10 @@ fn render(
             end @ Event::End(TagEnd::Heading(HeadingLevel::H2)) => {
                 let title = heading.take().unwrap_or_default();
                 let title = title.trim();
-                part = (title.starts_with("Part ") && title != "Part reference notes")
-                    .then(|| title.to_string());
-                if let Some(name) = &part {
-                    parts.push((document, name.clone()));
+                part = None;
+                if title.starts_with("Part ") && title != "Part reference notes" {
+                    part = Some(parts.len());
+                    parts.push((document, title.to_string()));
                 }
                 events.push(end);
             }
@@ -181,19 +384,28 @@ pub fn build_package(
             render(text, kind, &mut asked, &mut parts)
         );
     }
-    let recorded: BTreeMap<String, RecordedRun> = runs
+    let mut recorded: BTreeMap<String, Vec<RecordedRun>> = BTreeMap::new();
+    for run in runs
         .values()
         .filter_map(|bytes| RecordedRun::parse(bytes).ok())
-        .map(|run| (run.entry.clone(), run))
+    {
+        recorded.entry(run.entry.clone()).or_default().push(run);
+    }
+    let recorded: BTreeMap<String, Result<RecordedRun, usize>> = recorded
+        .into_iter()
+        .map(|(entry, mut found)| match (found.pop(), found.len()) {
+            (Some(run), 0) => (entry, Ok(run)),
+            (_, more) => (entry, Err(more + 1)),
+        })
         .collect();
     let (entries, mut findings) = visualizations(&asked, &recorded);
     if let Some(id) = id {
         findings.extend(manifest(course, id, &asked, &entries, &parts));
     }
-    let named: BTreeMap<&String, &RecordedRun> = entries
+    let named: BTreeMap<&str, &RecordedRun> = entries
         .iter()
         .filter_map(|e| e["recording"].as_str())
-        .filter_map(|name| recorded.get_key_value(name))
+        .filter_map(|name| Some((name, recorded.get(name)?.as_ref().ok()?)))
         .collect();
     let data = json!({ "entries": entries, "runs": named });
     let data = serde_json::to_string(&data)
@@ -279,15 +491,13 @@ pub fn verify(page: &str, documents: &BTreeMap<String, String>) -> Vec<PageFindi
 /// Each asked-for visualization as a manifest entry, null when its block is no entry, and what is wrong with each.
 fn visualizations(
     asked: &[Asked],
-    recorded: &BTreeMap<String, RecordedRun>,
+    recorded: &BTreeMap<String, Result<RecordedRun, usize>>,
 ) -> (Vec<Value>, Vec<PageFinding>) {
     let mut findings = Vec::new();
     let mut entries = Vec::new();
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut too_large = std::collections::BTreeSet::new();
     for one in asked {
-        let count = counts.entry(one.document).or_default();
-        *count += 1;
-        let place = format!("visualization {count} in the {} document", one.document);
+        let place = one.place();
         let entry: Value = serde_json::from_str(&one.text).unwrap_or(Value::Null);
         let (Some(kind), Some(name)) = (entry["type"].as_str(), entry["recording"].as_str()) else {
             findings.push(PageFinding(format!(
@@ -296,6 +506,18 @@ fn visualizations(
             entries.push(Value::Null);
             continue;
         };
+        for field in entry.as_object().into_iter().flat_map(|o| o.keys()) {
+            if !FIELDS.contains(&field.as_str()) {
+                findings.push(PageFinding(format!(
+                    "{place} has a field {field}, which a visualization block doesn't take"
+                )));
+            }
+        }
+        for field in ["topic", "function"] {
+            if entry.get(field).is_some_and(|v| !v.is_string()) {
+                findings.push(PageFinding(format!("{place}'s {field} must be text")));
+            }
+        }
         if !DRAWN.contains(&kind) {
             findings.push(PageFinding(format!(
                 "{place} is {kind}, which the page can't draw yet"
@@ -305,25 +527,121 @@ fn visualizations(
             None => findings.push(PageFinding(format!(
                 "{place} names recording {name}, which the package hasn't recorded"
             ))),
-            Some(run) => {
-                let names = entry["values"]
-                    .as_object()
-                    .into_iter()
-                    .flat_map(|values| values.values())
-                    .filter_map(Value::as_str)
-                    .filter(|value| value.parse::<f64>().is_err());
-                for value in names {
-                    if !run.steps.iter().any(|step| step.values.contains_key(value)) {
-                        findings.push(PageFinding(format!(
-                            "{place} reads {value}, which recording {name} never records"
-                        )));
-                    }
+            Some(Err(runs)) => findings.push(PageFinding(format!(
+                "{place} names recording {name}, which the package recorded {runs} times, so the page can't tell which run it means"
+            ))),
+            Some(Ok(run)) => {
+                if DRAWN.contains(&kind) {
+                    findings.extend(bindings(&place, kind, name, &entry, run));
+                }
+                if let Some(number) = large_number(run)
+                    && too_large.insert(name.to_string())
+                {
+                    findings.push(PageFinding(format!(
+                        "recording {name} holds the whole number {number}, which the page can't show exactly; keep \
+                         numbers past {EXACT} out of the run a picture reads"
+                    )));
                 }
             }
         }
         entries.push(entry);
     }
     (entries, findings)
+}
+
+/// What is wrong with a drawn type's value bindings: unknown or non-text roles, a missing role, or a name its one call never records.
+fn bindings(
+    place: &str,
+    kind: &str,
+    name: &str,
+    entry: &Value,
+    run: &RecordedRun,
+) -> Vec<PageFinding> {
+    let (_, reads) = roles(kind);
+    let mut findings = Vec::new();
+    let given = entry["values"].as_object();
+    if entry.get("values").is_some_and(|v| !v.is_object()) {
+        findings.push(PageFinding(format!(
+            "{place}'s values must map roles to recorded value names"
+        )));
+    }
+    for (role, value) in given.into_iter().flatten() {
+        if !reads.iter().any(|r| r.name == role) {
+            findings.push(PageFinding(format!(
+                "{place} gives {kind} a role {role}, which it doesn't read"
+            )));
+        } else if !value.is_string() {
+            findings.push(PageFinding(format!(
+                "{place}'s {role} must be text: a recorded value's name"
+            )));
+        }
+    }
+    let named = |role: &str| given.and_then(|v| v.get(role)).and_then(Value::as_str);
+    let fixed = |text: &str| text.parse::<f64>().is_ok_and(f64::is_finite);
+    if kind == "P04" && named("used").is_none() && named("free").is_none() {
+        findings.push(PageFinding(format!(
+            "{place} must name the value that holds P04's used or free units"
+        )));
+    }
+    let names: Vec<&str> = reads
+        .iter()
+        .filter_map(|r| {
+            named(r.name)
+                .or(r.default)
+                .filter(|_| r.needed || named(r.name).is_some())
+        })
+        .filter(|value| !(kind == "P04" && fixed(value) && named("capacity") == Some(*value)))
+        .collect();
+    let Some(main) = names.first() else {
+        return findings;
+    };
+    let function = entry["function"].as_str();
+    let within = function.map_or(String::new(), |f| format!(" in {f}"));
+    let Some(first) = run.steps.iter().find(|step| {
+        function.is_none_or(|f| step.function == f) && step.values.contains_key(*main)
+    }) else {
+        findings.push(PageFinding(format!(
+            "{place} reads {main}, which recording {name} never records{within}"
+        )));
+        return findings;
+    };
+    let call: Vec<&recording::Step> = run
+        .steps
+        .iter()
+        .filter(|s| s.file == first.file && s.function == first.function && s.call == first.call)
+        .collect();
+    for value in &names[1..] {
+        if !call.iter().any(|step| step.values.contains_key(*value)) {
+            findings.push(PageFinding(format!(
+                "{place} reads {value}, which recording {name} never records in the call of {} it draws",
+                first.function
+            )));
+        }
+    }
+    findings
+}
+
+/// The first whole number a run records past what the page's script reads exactly, if any.
+fn large_number(run: &RecordedRun) -> Option<String> {
+    fn find(value: &Value) -> Option<String> {
+        match value {
+            Value::Number(n) if n.as_u64().is_some_and(|v| v > EXACT) => Some(n.to_string()),
+            Value::Number(n) if n.as_i64().is_some_and(|v| v.unsigned_abs() > EXACT) => {
+                Some(n.to_string())
+            }
+            Value::Number(n) if n.is_u64() || n.is_i64() || n.as_f64().is_some() => None,
+            Value::Number(n) => Some(n.to_string()),
+            Value::Array(items) => items.iter().find_map(find),
+            Value::Object(fields) => fields.values().find_map(find),
+            _ => None,
+        }
+    }
+    run.steps.iter().find_map(|step| {
+        step.values
+            .values()
+            .chain(step.returned.as_ref())
+            .find_map(find)
+    })
 }
 
 /// What the visualization map and the flow-map rule ask of this package that its documents don't carry.
@@ -334,28 +652,41 @@ fn manifest(
     entries: &[Value],
     parts: &[(&'static str, String)],
 ) -> Vec<PageFinding> {
-    let carried = |document: &str, kind: &str, part: Option<&str>| {
+    let carried = |document: &str, kind: &str, topic: Option<&str>, part: Option<usize>| {
         asked.iter().zip(entries).any(|(one, entry)| {
             one.document == document
                 && entry["type"].as_str() == Some(kind)
-                && part.is_none_or(|p| one.part.as_deref() == Some(p))
+                && topic.is_none_or(|t| entry["topic"].as_str() == Some(t))
+                && part.is_none_or(|p| one.part == Some(p))
         })
     };
+    let topics = course.pictures(id);
     let mut findings = Vec::new();
-    for topic in course.pictures(id) {
+    for (one, entry) in asked.iter().zip(entries) {
+        if let Some(topic) = entry["topic"].as_str()
+            && !topics.iter().any(|t| topic_number(t) == topic)
+        {
+            findings.push(PageFinding(format!(
+                "{} names topic {topic}, which the visualization map doesn't list for {id}",
+                one.place()
+            )));
+        }
+    }
+    for topic in &topics {
+        let number = topic_number(topic);
         for (document, kinds) in [("theory", &topic.theory), ("practical", &topic.practical)] {
             for kind in kinds {
-                if !carried(document, kind, None) {
+                if !carried(document, kind, Some(number), None) {
                     findings.push(PageFinding(format!(
-                        "the {document} document lacks the {kind} visualization the visualization map names for {}",
+                        "the {document} document lacks the {kind} visualization the visualization map names for {}, in a block naming topic {number}",
                         topic.topic
                     )));
                 }
             }
         }
     }
-    for (document, part) in parts.iter().filter(|(d, _)| *d == "practical") {
-        if !carried(document, FLOW_MAP, Some(part)) {
+    for (at, (document, part)) in parts.iter().enumerate() {
+        if *document == "practical" && !carried(document, FLOW_MAP, None, Some(at)) {
             findings.push(PageFinding(format!(
                 "the {document} document's {part} lacks its {FLOW_MAP} flow map"
             )));

@@ -57,6 +57,19 @@ describe("stepper", () => {
     expect(stepper.playing).toBe(false);
   });
 
+  it("listeners hear when play starts and when it stops by itself at the end", () => {
+    const hand = handClock();
+    const stepper = new Stepper(run(steps), hand.clock);
+    const heard: boolean[] = [];
+    stepper.onChange(() => heard.push(stepper.playing));
+    stepper.play();
+    for (let n = 0; n < 5; n++) {
+      hand.tick();
+    }
+    expect(heard[0]).toBe(true);
+    expect(heard.at(-1)).toBe(false);
+  });
+
   it("marks the values that changed since the same function's last step", () => {
     const stepper = new Stepper(run(steps));
     stepper.seek(1);

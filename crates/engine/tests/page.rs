@@ -53,4 +53,22 @@ fn a_missing_visualization_blocks_delivery() {
         "{}",
         repair.inputs["conditions.json"]
     );
+    let seen = f.desk.seen.lock().expect("the watch list");
+    for role in ["write-code", "write-theory", "write-practical", "repair"] {
+        let job = seen
+            .iter()
+            .find(|p| p.ticket.role == role)
+            .expect("the job ran");
+        let pictures: serde_json::Value =
+            serde_json::from_str(&job.inputs["pictures.json"]).expect("the pictures are JSON");
+        assert_eq!(pictures["topics"][0]["number"], "P01.1", "{role}");
+        assert_eq!(pictures["topics"][0]["theory"][0], "P03", "{role}");
+        assert_eq!(pictures["types"]["P02"]["reads"][0]["role"], "state");
+    }
+    assert!(
+        seen.iter()
+            .filter(|p| p.ticket.role == "write-answers")
+            .all(|p| !p.inputs.contains_key("pictures.json")),
+        "the Answers carry no pictures"
+    );
 }

@@ -40,4 +40,25 @@ describe("state map", () => {
     expect(markup).not.toContain("<b>");
     expect(markup).toContain("&lt;b&gt;");
   });
+
+  it("only one call's values move the state: an unrelated function or a later call can't", () => {
+    const step = (fn: string, call: number, state: string): Step => ({
+      event: "line",
+      file: "main.py",
+      function: fn,
+      line: 1,
+      call,
+      values: { state },
+    });
+    const mixed = run([
+      step("Breaker.run", 1, "closed"),
+      step("helper", 2, "unrelated"),
+      step("Breaker.run", 1, "closed"),
+      step("Breaker.run", 3, "open"),
+    ]);
+    const map = stateModel(mixed, { state: "state" });
+    expect(map.states).toEqual(["closed"]);
+    expect(map.moves).toEqual([]);
+    expect(stateModel(mixed, { state: "state", function: "helper" }).states).toEqual(["unrelated"]);
+  });
 });

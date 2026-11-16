@@ -56,13 +56,16 @@
   ],
   "$defs": {
     "Event": {
-      "description": "What happened at one step of a run, as the recorder saw it.",
+      "description": "What happened at one step of a run, as the recorder saw it; suspend is a pause at a yield or await, unwind an exit by exception.",
       "type": "string",
       "enum": [
         "call",
         "line",
         "return",
         "exception",
+        "suspend",
+        "resume",
+        "unwind",
         "task_start",
         "task_wait",
         "task_resume",
@@ -73,6 +76,15 @@
       "description": "One step of a run: the event, where it happened, and the values seen there.",
       "type": "object",
       "properties": {
+        "call": {
+          "description": "The call the step belongs to, numbered from 1 in the order calls start; a resumed call keeps its number.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "event": {
           "$ref": "#/$defs/Event"
         },
@@ -90,6 +102,7 @@
           ]
         },
         "function": {
+          "description": "The function's qualified name, such as Breaker.call.",
           "type": "string"
         },
         "line": {
@@ -101,14 +114,23 @@
           "description": "The value a return step hands back; absent when it was None."
         },
         "task": {
-          "description": "The async task's name, on task steps.",
+          "description": "The async task's name, on steps inside a task.",
           "type": [
             "string",
             "null"
           ]
         },
+        "task_id": {
+          "description": "The async task's number, which tells apart tasks with one name.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "time": {
-          "description": "Seconds since the run started, on task steps.",
+          "description": "Seconds since the run started.",
           "type": [
             "number",
             "null"

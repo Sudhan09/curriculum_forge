@@ -14,22 +14,38 @@ export interface RecordedRun {
   truncated: boolean;
 }
 
-/** What happened at one step of a run, as the recorder saw it. */
-export type Event = "call" | "line" | "return" | "exception" | "task_start" | "task_wait" | "task_resume" | "task_end";
+/** What happened at one step of a run, as the recorder saw it; suspend is a pause at a yield or await, unwind an exit by exception. */
+export type Event =
+  | "call"
+  | "line"
+  | "return"
+  | "exception"
+  | "suspend"
+  | "resume"
+  | "unwind"
+  | "task_start"
+  | "task_wait"
+  | "task_resume"
+  | "task_end";
 
 /** One step of a run: the event, where it happened, and the values seen there. */
 export interface Step {
+  /** The call the step belongs to, numbered from 1 in the order calls start; a resumed call keeps its number. */
+  call?: number | null;
   event: Event;
   exception?: string | null;
   /** The step's file, relative to the entry script's folder. */
   file?: string | null;
+  /** The function's qualified name, such as Breaker.call. */
   function: string;
   line: number;
   /** The value a return step hands back; absent when it was None. */
   returned?: unknown;
-  /** The async task's name, on task steps. */
+  /** The async task's name, on steps inside a task. */
   task?: string | null;
-  /** Seconds since the run started, on task steps. */
+  /** The async task's number, which tells apart tasks with one name. */
+  task_id?: number | null;
+  /** Seconds since the run started. */
   time?: number | null;
   values?: Record<string, unknown>;
 }

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-shexUer7+6/VQ2dOHzPm/kq5QkGhx8tMFesjB+4v9xU='; style-src 'sha256-aU3gvzqHwcmYKGWUKff7nyapADc0nLtOy5+2GNdKXL0='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7ChtuRn/CiFZtbyArZMMFdCHRbPr1FisGh1JmnM9uH4='; style-src 'sha256-aU3gvzqHwcmYKGWUKff7nyapADc0nLtOy5+2GNdKXL0='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Course mini</title>
 <style>body{max-width:48rem;margin:2rem auto;padding:0 1rem;font:16px/1.6 system-ui,sans-serif}pre{overflow-x:auto;padding:.75rem;background:#f4f4f4}section{margin-bottom:3rem}figure.visualization{margin:1.5rem 0}figure.visualization svg{width:100%;height:auto}.controls{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.5rem}</style>
@@ -11,7 +11,7 @@
 <section id="theory">
 <h1>Theory</h1>
 &lt;script&gt;window.planted = true&lt;/script&gt;
-&lt;img src="https://example.com/x.png"&gt;
+&lt;img src=&quot;https://example.com/x.png&quot;&gt;
 <p>a chart</p>
 <figure class="visualization" data-entry="0"></figure>
 </section>
@@ -84,9 +84,14 @@ var forgeVisualizations = (() => {
     get playing() {
       return this.stop !== void 0;
     }
-    /** Calls the listener with the new index after every move. */
+    /** Calls the listener with the index after every move, and when play starts or stops. */
     onChange(listener) {
       this.listeners.push(listener);
+    }
+    tell() {
+      for (const listener of this.listeners) {
+        listener(this.index);
+      }
     }
     /** Shows the step at this index, kept inside the run. */
     seek(index) {
@@ -94,9 +99,7 @@ var forgeVisualizations = (() => {
       const next = Math.min(Math.max(Math.trunc(index), 0), last);
       if (next !== this.index) {
         this.index = next;
-        for (const listener of this.listeners) {
-          listener(next);
-        }
+        this.tell();
       }
     }
     /** Moves one step on; false at the last step. */
@@ -121,10 +124,15 @@ var forgeVisualizations = (() => {
           this.pause();
         }
       });
+      this.tell();
     }
     pause() {
-      this.stop?.();
+      if (this.stop === void 0) {
+        return;
+      }
+      this.stop();
       this.stop = void 0;
+      this.tell();
     }
     /** The values at this step that differ from the last step of the same function, or are new there. */
     changed() {
@@ -176,6 +184,15 @@ var forgeVisualizations = (() => {
   }
 
   // src/draw.ts
+  function oneCall(run, main, named) {
+    const first = run.steps.find(
+      (s) => (named === void 0 || s.function === named) && s.values !== void 0 && main in s.values
+    );
+    if (first === void 0) {
+      return () => false;
+    }
+    return (step) => step.file === first.file && step.function === first.function && (step.call ?? void 0) === (first.call ?? void 0);
+  }
   function escapeMarkup(text2) {
     return text2.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   }
@@ -195,14 +212,16 @@ var forgeVisualizations = (() => {
     const cards = /* @__PURE__ */ new Map();
     const values = /* @__PURE__ */ new Map();
     const errors = /* @__PURE__ */ new Set();
-    const raising = /* @__PURE__ */ new Set();
     const stack = [];
     const frames = [];
     for (const step of run.steps) {
       let signal;
       const file = step.file ?? "?";
       const id = `${file}:${step.function}`;
+      const call = step.call ?? void 0;
       const own = step.function !== "<module>" && !step.event.startsWith("task_");
+      const top = stack.at(-1);
+      const onTop = top !== void 0 && top.card === id && top.call === call;
       if (own && step.event === "call") {
         if (!files.includes(file)) {
           files.push(file);
@@ -212,20 +231,23 @@ var forgeVisualizations = (() => {
           const row = [...cards.values()].filter((c) => c.column === column).length;
           cards.set(id, { id, file, name: step.function, column, row });
         }
-        signal = { from: stack.at(-1) ?? START, to: id, kind: "call" };
-        stack.push(id);
+        signal = { from: top?.card ?? START, to: id, kind: "call" };
+        stack.push({ card: id, call });
+        errors.delete(id);
         values.set(id, `\u2192 ${argumentsOf(step.values)}`);
-      } else if (own && step.event === "exception") {
-        raising.add(id);
-        errors.add(id);
-        values.set(id, `\u2715 ${step.exception ?? "an exception"}`);
-      } else if (own && step.event === "line") {
-        raising.delete(id);
-      } else if (own && step.event === "return" && stack.at(-1) === id) {
+      } else if (own && step.event === "resume") {
+        stack.push({ card: id, call });
+      } else if (own && step.event === "suspend" && onTop) {
         stack.pop();
-        const to = stack.at(-1) ?? END;
-        if (raising.delete(id)) {
+      } else if (own && step.event === "exception") {
+        values.set(id, `\u2715 ${step.exception ?? "an exception"} raised`);
+      } else if (own && (step.event === "return" || step.event === "unwind") && onTop) {
+        stack.pop();
+        const to = stack.at(-1)?.card ?? END;
+        if (step.event === "unwind") {
           signal = { from: id, to, kind: "error" };
+          errors.add(id);
+          values.set(id, `\u2715 ${step.exception ?? "an exception"}`);
         } else {
           signal = { from: id, to, kind: "answer" };
           values.set(id, `\u21A9 ${shown(step.returned)}`);
@@ -310,15 +332,19 @@ var forgeVisualizations = (() => {
 
   // src/types/resource-boxes.ts
   function resourceModel(run, values) {
-    const names = [values.capacity, values.used, values.free].filter((n) => n !== void 0);
-    const latest = /* @__PURE__ */ new Map();
     const fixed = Number(values.capacity);
+    const counted = [Number.isFinite(fixed) ? void 0 : values.capacity, values.used, values.free];
+    const names = counted.filter((n) => n !== void 0);
+    const inCall = oneCall(run, names[0] ?? "", values.function);
+    const latest = /* @__PURE__ */ new Map();
     const frames = [];
     let before = { capacity: void 0, used: void 0, event: void 0 };
     for (const step of run.steps) {
-      for (const [name2, value] of Object.entries(step.values ?? {})) {
+      for (const [name2, value] of inCall(step) ? Object.entries(step.values ?? {}) : []) {
         if (names.includes(name2) && typeof value === "number") {
           latest.set(name2, value);
+        } else if (names.includes(name2)) {
+          latest.delete(name2);
         }
       }
       const capacity = Number.isFinite(fixed) ? fixed : latest.get(values.capacity);
@@ -390,7 +416,8 @@ var forgeVisualizations = (() => {
     const frames = resourceModel(run, {
       capacity: entry.values?.capacity ?? "capacity",
       ...entry.values?.used === void 0 ? {} : { used: entry.values.used },
-      ...entry.values?.free === void 0 ? {} : { free: entry.values.free }
+      ...entry.values?.free === void 0 ? {} : { free: entry.values.free },
+      ...entry.function === void 0 ? {} : { function: entry.function }
     });
     const show = () => {
       container.innerHTML = resourceMarkup(frames, stepper.at, themePalette());
@@ -404,6 +431,7 @@ var forgeVisualizations = (() => {
     return typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
   }
   function stateModel(run, values) {
+    const inCall = oneCall(run, values.state, values.function);
     const states = [];
     const moves = [];
     const frames = [];
@@ -411,7 +439,7 @@ var forgeVisualizations = (() => {
     let event;
     let guard;
     for (const step of run.steps) {
-      const seen = step.values ?? {};
+      const seen = inCall(step) ? step.values ?? {} : {};
       const before = state;
       if (values.state in seen) {
         state = name(seen[values.state]);
@@ -492,7 +520,8 @@ var forgeVisualizations = (() => {
     const map = stateModel(run, {
       state: entry.values?.state ?? "state",
       ...entry.values?.event === void 0 ? {} : { event: entry.values.event },
-      ...entry.values?.guard === void 0 ? {} : { guard: entry.values.guard }
+      ...entry.values?.guard === void 0 ? {} : { guard: entry.values.guard },
+      ...entry.function === void 0 ? {} : { function: entry.function }
     });
     const show = () => {
       container.innerHTML = stateMarkup(map, stepper.at, themePalette());
@@ -502,9 +531,7 @@ var forgeVisualizations = (() => {
   };
 
   // src/types/time-lanes.ts
-  function laneOf(task) {
-    return task ?? "main";
-  }
+  var MAIN = "main";
   function copy(live, time) {
     const out = /* @__PURE__ */ new Map();
     for (const [name2, lane] of live) {
@@ -514,51 +541,70 @@ var forgeVisualizations = (() => {
     }
     return out;
   }
+  function labelled(keys, names) {
+    const label3 = (key) => names.get(key) ?? MAIN;
+    return keys.map(
+      (key) => keys.filter((k) => label3(k) === label3(key)).length > 1 && key !== MAIN ? `${label3(key)} #${key.slice(5)}` : label3(key)
+    );
+  }
   function timeLanes(run) {
-    const lanes = [];
+    const keys = [];
+    const names = /* @__PURE__ */ new Map();
     const live = /* @__PURE__ */ new Map();
     const frames = [];
     let time = 0;
+    const laneFor = (key) => {
+      let lane = live.get(key);
+      if (lane === void 0) {
+        keys.push(key);
+        lane = { depth: 0, since: time, spell: "running", frame: { segments: [], ended: void 0 } };
+        live.set(key, lane);
+      }
+      return lane;
+    };
+    const close = (lane, next) => {
+      if (time > lane.since) {
+        lane.frame.segments.push({ from: lane.since, to: time, spell: lane.spell });
+      }
+      lane.since = time;
+      lane.spell = next;
+    };
     for (const step of run.steps) {
       time = Math.max(time, step.time ?? time);
-      if (step.event.startsWith("task_")) {
-        const name2 = laneOf(step.task);
-        let lane = live.get(name2);
-        if (lane === void 0) {
-          lanes.push(name2);
-          lane = { depth: 0, since: time, spell: "running", frame: { segments: [], ended: void 0 } };
-          live.set(name2, lane);
+      const task = step.task_id ?? step.task ?? void 0;
+      if (step.event.startsWith("task_") && task !== void 0) {
+        const main = live.get(MAIN);
+        if (main?.spell === "running") {
+          close(main, "waiting");
         }
-        const close = (next) => {
-          if (lane !== void 0 && time > lane.since) {
-            lane.frame.segments.push({ from: lane.since, to: time, spell: lane.spell });
-          }
-          if (lane !== void 0) {
-            lane.since = time;
-            lane.spell = next;
-          }
-        };
+        const key = `task:${task}`;
+        names.set(key, step.task ?? String(task));
+        const lane = laneFor(key);
         if (step.event === "task_start") {
           lane.depth += 1;
           lane.frame.ended = void 0;
         } else if (step.event === "task_wait") {
-          close("waiting");
+          close(lane, "waiting");
         } else if (step.event === "task_resume") {
-          close("running");
+          close(lane, "running");
         } else if (step.event === "task_end") {
           lane.depth = Math.max(0, lane.depth - 1);
-          if (step.exception === "CancelledError") {
-            close("running");
-            lane.frame.ended = "cancelled";
-          } else if (lane.depth === 0) {
-            close("running");
-            lane.frame.ended = step.exception ? "failed" : "done";
+          if (lane.depth === 0) {
+            close(lane, "running");
+            lane.frame.ended = step.exception === "CancelledError" ? "cancelled" : step.exception ? "failed" : "done";
           }
+        }
+      } else if (task === void 0) {
+        const main = laneFor(MAIN);
+        if (main.spell === "waiting") {
+          close(main, "running");
         }
       }
       frames.push({ time, lanes: copy(live, time) });
     }
-    return { lanes, last: time, frames };
+    const labels = labelled(keys, names);
+    const byLabel = (lanes) => new Map([...lanes].map(([key, frame]) => [labels[keys.indexOf(key)] ?? key, frame]));
+    return { lanes: labels, last: time, frames: frames.map((f) => ({ time: f.time, lanes: byLabel(f.lanes) })) };
   }
   var LABEL = 120;
   var ROW = 40;
@@ -633,9 +679,11 @@ var forgeVisualizations = (() => {
   }
   function neighbourModel(run, values) {
     const latest = /* @__PURE__ */ new Map();
-    const names = Object.values(values);
+    const { function: named, ...read } = values;
+    const names = Object.values(read);
+    const inCall = oneCall(run, values.vectors, named);
     return run.steps.map((step) => {
-      for (const [name2, value] of Object.entries(step.values ?? {})) {
+      for (const [name2, value] of inCall(step) ? Object.entries(step.values ?? {}) : []) {
         if (names.includes(name2)) {
           latest.set(name2, value);
         }
@@ -673,22 +721,20 @@ var forgeVisualizations = (() => {
       return parts.join("");
     }
     const all = [...frame.points.map((pt) => pt.vector), frame.query];
-    const xs = all.map((v) => v[0] ?? 0);
-    const ys = all.map((v) => v[1] ?? 0);
-    const span = (list) => {
+    const axis = (list) => {
       const low = Math.min(...list);
-      const high = Math.max(...list);
-      return high > low ? [low, high] : [low - 1, high + 1];
+      const half = Math.max(...list) / 2 - low / 2;
+      return (v) => half > 0 ? (v / 2 - low / 2) / half : 0.5;
     };
-    const [x0, x1] = span(xs);
-    const [y0, y1] = span(ys);
-    const place = (v) => [
-      PAD5 + ((v[0] ?? 0) - x0) / (x1 - x0) * SIZE,
-      PAD5 + SIZE - ((v[1] ?? 0) - y0) / (y1 - y0) * SIZE
-    ];
+    const ax = axis(all.map((v) => v[0] ?? 0));
+    const ay = axis(all.map((v) => v[1] ?? 0));
+    const place = (v) => [PAD5 + ax(v[0] ?? 0) * SIZE, PAD5 + SIZE - ay(v[1] ?? 0) * SIZE];
     const [qx, qy] = place(frame.query);
     for (const point of frame.points) {
       const [x, y] = place(point.vector);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        continue;
+      }
       const near = frame.neighbours.includes(point.id);
       if (near) {
         parts.push(
@@ -726,7 +772,8 @@ var forgeVisualizations = (() => {
       query: v.query ?? "query",
       ...v.distances === void 0 ? {} : { distances: v.distances },
       ...v.neighbours === void 0 ? {} : { neighbours: v.neighbours },
-      ...v.metric === void 0 ? {} : { metric: v.metric }
+      ...v.metric === void 0 ? {} : { metric: v.metric },
+      ...entry.function === void 0 ? {} : { function: entry.function }
     });
     const show = () => {
       container.innerHTML = neighbourMarkup(frames, stepper.at, themePalette());

@@ -38,9 +38,15 @@ export class Stepper {
     return this.stop !== undefined;
   }
 
-  /** Calls the listener with the new index after every move. */
+  /** Calls the listener with the index after every move, and when play starts or stops. */
   onChange(listener: (at: number) => void): void {
     this.listeners.push(listener);
+  }
+
+  private tell(): void {
+    for (const listener of this.listeners) {
+      listener(this.index);
+    }
   }
 
   /** Shows the step at this index, kept inside the run. */
@@ -49,9 +55,7 @@ export class Stepper {
     const next = Math.min(Math.max(Math.trunc(index), 0), last);
     if (next !== this.index) {
       this.index = next;
-      for (const listener of this.listeners) {
-        listener(next);
-      }
+      this.tell();
     }
   }
 
@@ -79,11 +83,16 @@ export class Stepper {
         this.pause();
       }
     });
+    this.tell();
   }
 
   pause(): void {
-    this.stop?.();
+    if (this.stop === undefined) {
+      return;
+    }
+    this.stop();
     this.stop = undefined;
+    this.tell();
   }
 
   /** The values at this step that differ from the last step of the same function, or are new there. */

@@ -45,4 +45,13 @@ describe("resource boxes", () => {
     const frames = resourceModel(run([at({ limit: "2", in_use: "1" })]), { capacity: "limit", used: "in_use" });
     expect(frames[0]?.used).toBeUndefined();
   });
+
+  it("a count that stops being a number is cleared, not kept", () => {
+    const frames = resourceModel(run([at({ limit: 2, in_use: 1 }), at({ in_use: null })]), {
+      capacity: "limit",
+      used: "in_use",
+    });
+    expect(frames.map((f) => f.used)).toEqual([1, undefined]);
+    expect(resourceMarkup(frames, 1, day)).toContain("no recorded value yet");
+  });
 });

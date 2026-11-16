@@ -19,7 +19,7 @@ export interface LaneFrame {
   ended: "done" | "cancelled" | "failed" | undefined;
 }
 
-/** The time lanes of a run: one lane per task, the run's last time, and every lane's state after each step. */
+/** The time lanes of a run: a lane per task and one for code outside tasks, the last time, and each lane after each step. */
 export interface TimeLanes {
   lanes: string[];
   last: number;
@@ -33,10 +33,8 @@ interface Live {
   frame: LaneFrame;
 }
 
-/** The lane a task step belongs to; a step outside any task runs on the main lane. */
-function laneOf(task: string | null | undefined): string {
-  return task ?? "main";
-}
+/** The main lane, for code outside every task. */
+export const MAIN = "main";
 
 function copy(live: Map<string, Live>, time: number): Map<string, LaneFrame> {
   const out = new Map<string, LaneFrame>();
@@ -50,52 +48,76 @@ function copy(live: Map<string, Live>, time: number): Map<string, LaneFrame> {
   return out;
 }
 
-/** Works out every lane from a run's task steps; each frame depends only on the steps before it. */
+/** Each lane's label: its task's name, with the task's number when two tasks share a name. */
+function labelled(keys: string[], names: Map<string, string>): string[] {
+  const label = (key: string): string => names.get(key) ?? MAIN;
+  return keys.map((key) =>
+    keys.filter((k) => label(k) === label(key)).length > 1 && key !== MAIN
+      ? `${label(key)} #${key.slice(5)}`
+      : label(key),
+  );
+}
+
+/** Works out every lane from a run; each frame depends only on the steps before it. */
 export function timeLanes(run: RecordedRun): TimeLanes {
-  const lanes: string[] = [];
+  const keys: string[] = [];
+  const names = new Map<string, string>();
   const live = new Map<string, Live>();
-  const frames: TimeLanes["frames"] = [];
+  const frames: { time: number; lanes: Map<string, LaneFrame> }[] = [];
   let time = 0;
+  const laneFor = (key: string): Live => {
+    let lane = live.get(key);
+    if (lane === undefined) {
+      keys.push(key);
+      lane = { depth: 0, since: time, spell: "running", frame: { segments: [], ended: undefined } };
+      live.set(key, lane);
+    }
+    return lane;
+  };
+  const close = (lane: Live, next: Spell): void => {
+    if (time > lane.since) {
+      lane.frame.segments.push({ from: lane.since, to: time, spell: lane.spell });
+    }
+    lane.since = time;
+    lane.spell = next;
+  };
   for (const step of run.steps) {
     time = Math.max(time, step.time ?? time);
-    if (step.event.startsWith("task_")) {
-      const name = laneOf(step.task);
-      let lane = live.get(name);
-      if (lane === undefined) {
-        lanes.push(name);
-        lane = { depth: 0, since: time, spell: "running", frame: { segments: [], ended: undefined } };
-        live.set(name, lane);
+    const task = step.task_id ?? step.task ?? undefined;
+    if (step.event.startsWith("task_") && task !== undefined) {
+      const main = live.get(MAIN);
+      if (main?.spell === "running") {
+        close(main, "waiting");
       }
-      const close = (next: Spell): void => {
-        if (lane !== undefined && time > lane.since) {
-          lane.frame.segments.push({ from: lane.since, to: time, spell: lane.spell });
-        }
-        if (lane !== undefined) {
-          lane.since = time;
-          lane.spell = next;
-        }
-      };
+      const key = `task:${task}`;
+      names.set(key, step.task ?? String(task));
+      const lane = laneFor(key);
       if (step.event === "task_start") {
         lane.depth += 1;
         lane.frame.ended = undefined;
       } else if (step.event === "task_wait") {
-        close("waiting");
+        close(lane, "waiting");
       } else if (step.event === "task_resume") {
-        close("running");
+        close(lane, "running");
       } else if (step.event === "task_end") {
         lane.depth = Math.max(0, lane.depth - 1);
-        if (step.exception === "CancelledError") {
-          close("running");
-          lane.frame.ended = "cancelled";
-        } else if (lane.depth === 0) {
-          close("running");
-          lane.frame.ended = step.exception ? "failed" : "done";
+        if (lane.depth === 0) {
+          close(lane, "running");
+          lane.frame.ended = step.exception === "CancelledError" ? "cancelled" : step.exception ? "failed" : "done";
         }
+      }
+    } else if (task === undefined) {
+      const main = laneFor(MAIN);
+      if (main.spell === "waiting") {
+        close(main, "running");
       }
     }
     frames.push({ time, lanes: copy(live, time) });
   }
-  return { lanes, last: time, frames };
+  const labels = labelled(keys, names);
+  const byLabel = (lanes: Map<string, LaneFrame>): Map<string, LaneFrame> =>
+    new Map([...lanes].map(([key, frame]) => [labels[keys.indexOf(key)] ?? key, frame]));
+  return { lanes: labels, last: time, frames: frames.map((f) => ({ time: f.time, lanes: byLabel(f.lanes) })) };
 }
 
 const LABEL = 120;

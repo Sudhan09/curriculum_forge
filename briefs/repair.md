@@ -9,6 +9,10 @@ samples really printed in `inputs/replay/report.json`, and the house tone in `in
 - When you change the Practical, hand in the answer file too, changed or not: it is made from the Practical.
 - You can't close a condition. Mark the ones you fixed, with evidence a reviewer can check in the diff.
 - Never mark a condition you didn't fix.
+- A condition about a picture is fixed in its `visualization` block: `inputs/pictures.json` lists each topic's
+  types and what each type reads. A block holds one JSON object with `type`, `recording` (the run's entry, such as
+  code/main.py), `topic` (the map topic's number), and `values` mapping each role to a recorded value's name, read
+  from one call of the function named in `function`, else of the first call that records its first value.
 
 ## Your reply
 

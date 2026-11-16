@@ -173,3 +173,60 @@ def test_a_big_set_of_large_items_stays_within_the_labs_memory(tmp_path: Path) -
     assert code == 0
     peak_kib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
     assert peak_kib < 200 * 1024, f"the recorder peaked at {peak_kib // 1024} MiB; the lab allows 512"
+
+
+def test_an_await_suspends_and_resumes_the_same_call(tmp_path: Path) -> None:
+    source = (
+        "import asyncio\n\nasync def nap():\n    await asyncio.sleep(0)\n    return 5\n\nprint(asyncio.run(nap()))\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    nap = [e for e in events if e["function"] == "nap" and not e["event"].startswith("task_")]
+    kinds = [e["event"] for e in nap if e["event"] != "line"]
+    assert kinds == ["call", "suspend", "resume", "return"]
+    assert len({e["call"] for e in nap}) == 1, "the resumed call keeps its number"
+    assert nap[-1]["returned"] == 5
+    assert all(e["task"] == "Task-1" and e["task_id"] == 1 for e in nap)
+    assert all(isinstance(e["time"], float) for e in events)
+
+
+def test_a_frame_left_by_an_exception_unwinds_even_through_a_finally(tmp_path: Path) -> None:
+    source = (
+        "class A:\n"
+        "    def f(self):\n"
+        "        try:\n"
+        "            raise ValueError('no')\n"
+        "        finally:\n"
+        "            done = True\n\n"
+        "class B:\n"
+        "    def f(self):\n"
+        "        return 2\n\n"
+        "try:\n"
+        "    A().f()\n"
+        "except ValueError:\n"
+        "    print(B().f())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    ends = [(e["function"], e["event"], e.get("exception")) for e in events if e["event"] in ("return", "unwind")]
+    assert ("A.f", "unwind", "ValueError") in ends
+    assert ("B.f", "return", None) in ends
+    calls = {e["function"]: e["call"] for e in events if e["event"] == "call"}
+    assert calls["A.f"] != calls["B.f"]
+
+
+def test_tasks_with_one_name_keep_their_own_numbers(tmp_path: Path) -> None:
+    source = (
+        "import asyncio\n\n"
+        "async def worker():\n"
+        "    await asyncio.sleep(0)\n\n"
+        "async def main():\n"
+        "    await asyncio.gather(*(asyncio.create_task(worker(), name='w') for _ in range(2)))\n\n"
+        "asyncio.run(main())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    starts = [e for e in events if e["event"] == "task_start" and e["function"] == "worker"]
+    assert [e["task"] for e in starts] == ["w", "w"]
+    assert len({e["task_id"] for e in starts}) == 2
+    assert not any(e["event"] == "exception" for e in events), "an await's own StopIteration isn't the lesson's"

@@ -545,6 +545,9 @@ fn admission_facts<D: JobDesk, L: Lab>(
     }
 }
 
+/// The input naming the package's pictures, for the jobs that write code or documents for them.
+const PICTURES: &str = "pictures.json";
+
 /// Runs one fresh agent job for the package and waits for its reply.
 fn agent_job<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
@@ -566,6 +569,17 @@ fn job_request<D: JobDesk, L: Lab>(
         let template = ctx.course.template(kind).unwrap_or_default();
         inputs.insert("template.md".to_string(), template.as_bytes().to_vec());
         inputs.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
+    }
+    let places_pictures = matches!(
+        job,
+        AgentJob::WriteCode | AgentJob::WriteDocument("theory" | "practical") | AgentJob::Repair
+    );
+    if places_pictures {
+        let pictures = page::pictures(ctx.course, package.id());
+        inputs.insert(
+            PICTURES.to_string(),
+            serde_json::to_vec_pretty(&pictures).unwrap_or_default(),
+        );
     }
     AgentRequest {
         package: package.id().to_string(),

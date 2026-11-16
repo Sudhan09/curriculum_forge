@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import dis
 import hashlib
 import heapq
 import inspect
@@ -13,6 +14,7 @@ import runpy
 import sys
 import time
 import types
+import weakref
 from types import CodeType, FrameType
 from typing import Any
 
@@ -21,6 +23,11 @@ LEFT_OUT = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, typ
 DEPTH = 4
 ITEMS = 200
 TEXT = 200
+YIELDS = {dis.opmap[name] for name in ("YIELD_VALUE",) if name in dis.opmap}
+RETURNS = {dis.opmap[name] for name in ("RETURN_VALUE", "RETURN_CONST") if name in dis.opmap}
+RESUME = dis.opmap["RESUME"]
+PAUSABLE = inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR | inspect.CO_ITERABLE_COROUTINE
+MACHINERY = ("StopIteration", "StopAsyncIteration")
 
 
 def whole_text(value: Any) -> str:
@@ -109,12 +116,17 @@ class Sink:
 
 
 class Recorder:
-    """Sees the code folder's own frames: settrace for calls, lines, returns and exceptions; monitoring for tasks."""
+    """Sees the code folder's own frames: settrace for each step of a call, monitoring for tasks."""
 
     def __init__(self, folder: str, sink: Sink) -> None:
         self.folder = folder
         self.sink = sink
         self.started = time.monotonic()
+        self.calls: dict[int, int] = {}
+        self.next_call = 0
+        self.raised: dict[int, str] = {}
+        self.tasks: weakref.WeakKeyDictionary[asyncio.Task[Any], int] = weakref.WeakKeyDictionary()
+        self.next_task = 0
 
     def file_of(self, filename: str) -> str | None:
         if not os.path.isabs(filename):
@@ -122,19 +134,65 @@ class Recorder:
         path = os.path.normpath(filename)
         return os.path.relpath(path, self.folder) if path.startswith(self.folder + os.sep) else None
 
+    def clock(self) -> float:
+        return round(time.monotonic() - self.started, 6)
+
+    def task(self, step: dict[str, Any]) -> None:
+        """Adds the running task's name and number to a step taken inside one."""
+        try:
+            task = asyncio.current_task()
+        except RuntimeError:
+            return
+        if task is None:
+            return
+        if task not in self.tasks:
+            self.next_task += 1
+            self.tasks[task] = self.next_task
+        step["task"] = task.get_name()
+        step["task_id"] = self.tasks[task]
+
     def trace(self, frame: FrameType, event: str, arg: Any) -> Any:
         file = self.file_of(frame.f_code.co_filename)
         if file is None:
             return None
-        step: dict[str, Any] = {"event": event, "file": file, "line": frame.f_lineno, "function": frame.f_code.co_name}
+        if event == "exception" and frame.f_code.co_flags & PAUSABLE and arg[0].__name__ in MACHINERY:
+            return self.trace
+        key = id(frame)
+        code = frame.f_code.co_code
+        at = frame.f_lasti
+        op = code[at] if 0 <= at < len(code) else None
+        if event == "call":
+            resumed = op == RESUME and at + 1 < len(code) and code[at + 1] & 3 != 0
+            if resumed and key in self.calls:
+                event = "resume"
+            else:
+                self.calls[key] = self.next_call = self.next_call + 1
+        elif event == "return":
+            event = "suspend" if op in YIELDS else "return" if op in RETURNS else "unwind"
+        if key not in self.calls:
+            self.calls[key] = self.next_call = self.next_call + 1
+        step: dict[str, Any] = {
+            "event": event,
+            "file": file,
+            "line": frame.f_lineno,
+            "function": frame.f_code.co_qualname,
+            "call": self.calls[key],
+            "time": self.clock(),
+        }
         if event == "exception":
-            step["exception"] = arg[0].__name__
+            step["exception"] = self.raised[key] = arg[0].__name__
         if event == "return":
             step["returned"] = safe(arg)
+        if event == "unwind":
+            step["exception"] = self.raised.get(key, "an exception")
+        self.task(step)
         values = local_values(frame)
         if values:
             step["values"] = values
         self.sink.write(step)
+        if event in ("return", "unwind"):
+            self.calls.pop(key, None)
+            self.raised.pop(key, None)
         return self.trace
 
     def task_event(self, kind: str, local: bool) -> Any:
@@ -143,16 +201,11 @@ class Recorder:
             if file is None or not code.co_flags & inspect.CO_COROUTINE:
                 return sys.monitoring.DISABLE if local else None
             line = next((n for start, end, n in code.co_lines() if start <= offset < end and n), code.co_firstlineno)
-            step: dict[str, Any] = {"event": kind, "file": file, "line": line, "function": code.co_name}
-            try:
-                task = asyncio.current_task()
-            except RuntimeError:
-                task = None
-            if task is not None:
-                step["task"] = task.get_name()
+            step: dict[str, Any] = {"event": kind, "file": file, "line": line, "function": code.co_qualname}
+            self.task(step)
             if not local and rest and isinstance(rest[0], BaseException):
                 step["exception"] = type(rest[0]).__name__
-            step["time"] = round(time.monotonic() - self.started, 6)
+            step["time"] = self.clock()
             self.sink.write(step)
             return None
 

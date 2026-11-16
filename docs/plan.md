@@ -2155,6 +2155,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 02:11 | M8.8 | Done in 1 attempt(s) | commit |
 | 2026-11-17 02:11 | M8 | Main check passed | push |
 | 2026-11-17 02:20 | M9.1 | Done in 1 attempt(s) | commit |
+| 2026-11-17 02:41 | M8 fix | Fixed Sol's first review of M8: answers fold, pictures read one call and are checked by role and topic, the recorder tells awaits, unwinds, calls and tasks apart, and writers get the picture list and block format; check.sh all passed | commit, push |
 
 ## Approval
 
