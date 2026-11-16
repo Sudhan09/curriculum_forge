@@ -230,3 +230,63 @@ def test_tasks_with_one_name_keep_their_own_numbers(tmp_path: Path) -> None:
     assert [e["task"] for e in starts] == ["w", "w"]
     assert len({e["task_id"] for e in starts}) == 2
     assert not any(e["event"] == "exception" for e in events), "an await's own StopIteration isn't the lesson's"
+
+
+def test_the_exception_that_leaves_a_frame_is_the_one_named(tmp_path: Path) -> None:
+    source = (
+        "def f():\n"
+        "    try:\n"
+        "        raise ValueError('v')\n"
+        "    finally:\n"
+        "        try:\n"
+        "            raise KeyError('k')\n"
+        "        except KeyError:\n"
+        "            pass\n\n"
+        "try:\n"
+        "    f()\n"
+        "except ValueError:\n"
+        "    pass\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    assert [e["exception"] for e in events if e["event"] == "unwind"] == ["ValueError"]
+
+
+def test_a_cancelled_worker_that_catches_it_resumes_and_runs(tmp_path: Path) -> None:
+    source = (
+        "import asyncio\n\n"
+        "async def worker():\n"
+        "    try:\n"
+        "        await asyncio.sleep(10)\n"
+        "    except asyncio.CancelledError:\n"
+        "        return 'caught'\n\n"
+        "async def main():\n"
+        "    t = asyncio.create_task(worker(), name='w')\n"
+        "    await asyncio.sleep(0)\n"
+        "    t.cancel()\n"
+        "    print(await t)\n\n"
+        "asyncio.run(main())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    lane = [e["event"] for e in events if e["event"].startswith("task_") and e.get("task") == "w"]
+    assert lane == ["task_start", "task_wait", "task_resume", "task_end"]
+
+
+def test_an_explicit_stop_iteration_and_two_lambdas_are_kept_apart(tmp_path: Path) -> None:
+    source = (
+        "import asyncio\n\n"
+        "async def explicit():\n"
+        "    try:\n"
+        "        raise StopIteration\n"
+        "    except StopIteration:\n"
+        "        return 1\n\n"
+        "double = lambda x: x * 2\n"
+        "triple = lambda x: x * 3\n"
+        "print(asyncio.run(explicit()), double(1), triple(1))\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    assert any(e["event"] == "exception" and e["exception"] == "StopIteration" for e in events)
+    lambdas = {e["function"] for e in events if e["event"] == "call" and "lambda" in e["function"]}
+    assert lambdas == {"<lambda>@9", "<lambda>@10"}

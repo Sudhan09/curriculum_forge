@@ -48,17 +48,18 @@ export function stateModel(run: RecordedRun, values: StateValues): StateMap {
   for (const step of run.steps) {
     const seen = inCall(step) ? (step.values ?? {}) : {};
     const before = state;
-    if (values.state in seen) {
+    if (Object.hasOwn(seen, values.state)) {
       state = name(seen[values.state]);
       if (!states.includes(state)) {
         states.push(state);
       }
     }
-    if (values.event !== undefined && values.event in seen) {
+    if (values.event !== undefined && Object.hasOwn(seen, values.event)) {
       event = name(seen[values.event]);
     }
-    if (values.guard !== undefined && typeof seen[values.guard] === "boolean") {
-      guard = seen[values.guard] as boolean;
+    if (values.guard !== undefined && Object.hasOwn(seen, values.guard)) {
+      const recorded = seen[values.guard];
+      guard = typeof recorded === "boolean" ? recorded : undefined;
     }
     let took: Move | undefined;
     if (before !== undefined && state !== undefined && state !== before) {

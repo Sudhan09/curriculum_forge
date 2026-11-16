@@ -19,9 +19,15 @@ export interface LaneFrame {
   ended: "done" | "cancelled" | "failed" | undefined;
 }
 
+/** One lane: its key, the main lane's or a task's number, and the label it shows. */
+export interface Lane {
+  key: string;
+  label: string;
+}
+
 /** The time lanes of a run: a lane per task and one for code outside tasks, the last time, and each lane after each step. */
 export interface TimeLanes {
-  lanes: string[];
+  lanes: Lane[];
   last: number;
   frames: { time: number; lanes: ReadonlyMap<string, LaneFrame> }[];
 }
@@ -49,13 +55,15 @@ function copy(live: Map<string, Live>, time: number): Map<string, LaneFrame> {
 }
 
 /** Each lane's label: its task's name, with the task's number when two tasks share a name. */
-function labelled(keys: string[], names: Map<string, string>): string[] {
+function labelled(keys: string[], names: Map<string, string>): Lane[] {
   const label = (key: string): string => names.get(key) ?? MAIN;
-  return keys.map((key) =>
-    keys.filter((k) => label(k) === label(key)).length > 1 && key !== MAIN
-      ? `${label(key)} #${key.slice(5)}`
-      : label(key),
-  );
+  return keys.map((key) => ({
+    key,
+    label:
+      key !== MAIN && keys.filter((k) => label(k) === label(key)).length > 1
+        ? `${label(key)} #${key.slice(5)}`
+        : label(key),
+  }));
 }
 
 /** Works out every lane from a run; each frame depends only on the steps before it. */
@@ -63,7 +71,7 @@ export function timeLanes(run: RecordedRun): TimeLanes {
   const keys: string[] = [];
   const names = new Map<string, string>();
   const live = new Map<string, Live>();
-  const frames: { time: number; lanes: Map<string, LaneFrame> }[] = [];
+  const frames: TimeLanes["frames"] = [];
   let time = 0;
   const laneFor = (key: string): Live => {
     let lane = live.get(key);
@@ -114,10 +122,7 @@ export function timeLanes(run: RecordedRun): TimeLanes {
     }
     frames.push({ time, lanes: copy(live, time) });
   }
-  const labels = labelled(keys, names);
-  const byLabel = (lanes: Map<string, LaneFrame>): Map<string, LaneFrame> =>
-    new Map([...lanes].map(([key, frame]) => [labels[keys.indexOf(key)] ?? key, frame]));
-  return { lanes: labels, last: time, frames: frames.map((f) => ({ time: f.time, lanes: byLabel(f.lanes) })) };
+  return { lanes: labelled(keys, names), last: time, frames };
 }
 
 const LABEL = 120;
@@ -136,12 +141,12 @@ export function laneMarkup(model: TimeLanes, at: number, p: Palette): string {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Time lanes">`,
     `<rect width="${width}" height="${height}" fill="${p.bg}"/>`,
   ];
-  model.lanes.forEach((name, row) => {
+  model.lanes.forEach(({ key, label }, row) => {
     const y = PAD + row * ROW;
-    const lane = frame?.lanes.get(name);
+    const lane = frame?.lanes.get(key);
     parts.push(
-      `<g class="lane" data-lane="${escapeMarkup(name)}">`,
-      `<text x="${PAD}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(name)}</text>`,
+      `<g class="lane" data-lane="${escapeMarkup(label)}">`,
+      `<text x="${PAD}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(label)}</text>`,
     );
     for (const segment of lane?.segments ?? []) {
       const fill = segment.spell === "running" ? p.accent : p.surface;

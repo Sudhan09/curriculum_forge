@@ -160,7 +160,7 @@ var forgeVisualizations = (() => {
   // src/draw.ts
   function oneCall(run, main, named) {
     const first = run.steps.find(
-      (s) => (named === void 0 || s.function === named) && s.values !== void 0 && main in s.values
+      (s) => (named === void 0 || s.function === named) && s.values !== void 0 && Object.hasOwn(s.values, main)
     );
     if (first === void 0) {
       return () => false;
@@ -415,17 +415,18 @@ var forgeVisualizations = (() => {
     for (const step of run.steps) {
       const seen = inCall(step) ? step.values ?? {} : {};
       const before = state;
-      if (values.state in seen) {
+      if (Object.hasOwn(seen, values.state)) {
         state = name(seen[values.state]);
         if (!states.includes(state)) {
           states.push(state);
         }
       }
-      if (values.event !== void 0 && values.event in seen) {
+      if (values.event !== void 0 && Object.hasOwn(seen, values.event)) {
         event = name(seen[values.event]);
       }
-      if (values.guard !== void 0 && typeof seen[values.guard] === "boolean") {
-        guard = seen[values.guard];
+      if (values.guard !== void 0 && Object.hasOwn(seen, values.guard)) {
+        const recorded = seen[values.guard];
+        guard = typeof recorded === "boolean" ? recorded : void 0;
       }
       let took;
       if (before !== void 0 && state !== void 0 && state !== before) {
@@ -517,9 +518,10 @@ var forgeVisualizations = (() => {
   }
   function labelled(keys, names) {
     const label3 = (key) => names.get(key) ?? MAIN;
-    return keys.map(
-      (key) => keys.filter((k) => label3(k) === label3(key)).length > 1 && key !== MAIN ? `${label3(key)} #${key.slice(5)}` : label3(key)
-    );
+    return keys.map((key) => ({
+      key,
+      label: key !== MAIN && keys.filter((k) => label3(k) === label3(key)).length > 1 ? `${label3(key)} #${key.slice(5)}` : label3(key)
+    }));
   }
   function timeLanes(run) {
     const keys = [];
@@ -576,9 +578,7 @@ var forgeVisualizations = (() => {
       }
       frames.push({ time, lanes: copy(live, time) });
     }
-    const labels = labelled(keys, names);
-    const byLabel = (lanes) => new Map([...lanes].map(([key, frame]) => [labels[keys.indexOf(key)] ?? key, frame]));
-    return { lanes: labels, last: time, frames: frames.map((f) => ({ time: f.time, lanes: byLabel(f.lanes) })) };
+    return { lanes: labelled(keys, names), last: time, frames };
   }
   var LABEL = 120;
   var ROW = 40;
@@ -594,12 +594,12 @@ var forgeVisualizations = (() => {
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Time lanes">`,
       `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
     ];
-    model.lanes.forEach((name2, row) => {
+    model.lanes.forEach(({ key, label: label3 }, row) => {
       const y = PAD4 + row * ROW;
-      const lane = frame?.lanes.get(name2);
+      const lane = frame?.lanes.get(key);
       parts.push(
-        `<g class="lane" data-lane="${escapeMarkup(name2)}">`,
-        `<text x="${PAD4}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(name2)}</text>`
+        `<g class="lane" data-lane="${escapeMarkup(label3)}">`,
+        `<text x="${PAD4}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(label3)}</text>`
       );
       for (const segment of lane?.segments ?? []) {
         const fill = segment.spell === "running" ? p.accent : p.surface;

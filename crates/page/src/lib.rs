@@ -122,7 +122,7 @@ pub fn pictures(course: &Course, id: &PackageId) -> Value {
         "flow_map": FLOW_MAP,
         "types": types,
         "rules": [
-            "P04's capacity may be a fixed number instead of a value name, and it needs one of used or free.",
+            "P04's capacity may be a fixed number written as text, such as \"3\", instead of a value name, and it needs one of used or free.",
             "A picture reads its values from one call: the block's function, else the first call that records its first value.",
         ],
     })
@@ -183,8 +183,9 @@ fn folded_html(text: &str) -> String {
             rest = &tail[tag.len()..];
             out.push_str(&tag);
         } else {
-            out.push_str("&lt;");
-            rest = &tail[1..];
+            let end = tail.find('>').map_or(tail.len(), |close| close + 1);
+            out.push_str(&escape(&tail[..end]));
+            rest = &tail[end..];
         }
     }
     out.push_str(&escape(rest));
@@ -384,14 +385,17 @@ pub fn build_package(
             render(text, kind, &mut asked, &mut parts)
         );
     }
-    let mut recorded: BTreeMap<String, Vec<RecordedRun>> = BTreeMap::new();
-    for run in runs
-        .values()
-        .filter_map(|bytes| RecordedRun::parse(bytes).ok())
-    {
-        recorded.entry(run.entry.clone()).or_default().push(run);
+    let mut recorded: BTreeMap<String, Vec<(RecordedRun, Option<String>)>> = BTreeMap::new();
+    for bytes in runs.values() {
+        if let Ok(run) = RecordedRun::parse(bytes) {
+            let large = large_number(&String::from_utf8_lossy(bytes));
+            recorded
+                .entry(run.entry.clone())
+                .or_default()
+                .push((run, large));
+        }
     }
-    let recorded: BTreeMap<String, Result<RecordedRun, usize>> = recorded
+    let recorded: BTreeMap<String, Result<(RecordedRun, Option<String>), usize>> = recorded
         .into_iter()
         .map(|(entry, mut found)| match (found.pop(), found.len()) {
             (Some(run), 0) => (entry, Ok(run)),
@@ -405,7 +409,7 @@ pub fn build_package(
     let named: BTreeMap<&str, &RecordedRun> = entries
         .iter()
         .filter_map(|e| e["recording"].as_str())
-        .filter_map(|name| Some((name, recorded.get(name)?.as_ref().ok()?)))
+        .filter_map(|name| Some((name, &recorded.get(name)?.as_ref().ok()?.0)))
         .collect();
     let data = json!({ "entries": entries, "runs": named });
     let data = serde_json::to_string(&data)
@@ -491,7 +495,7 @@ pub fn verify(page: &str, documents: &BTreeMap<String, String>) -> Vec<PageFindi
 /// Each asked-for visualization as a manifest entry, null when its block is no entry, and what is wrong with each.
 fn visualizations(
     asked: &[Asked],
-    recorded: &BTreeMap<String, Result<RecordedRun, usize>>,
+    recorded: &BTreeMap<String, Result<(RecordedRun, Option<String>), usize>>,
 ) -> (Vec<Value>, Vec<PageFinding>) {
     let mut findings = Vec::new();
     let mut entries = Vec::new();
@@ -530,11 +534,11 @@ fn visualizations(
             Some(Err(runs)) => findings.push(PageFinding(format!(
                 "{place} names recording {name}, which the package recorded {runs} times, so the page can't tell which run it means"
             ))),
-            Some(Ok(run)) => {
+            Some(Ok((run, large))) => {
                 if DRAWN.contains(&kind) {
                     findings.extend(bindings(&place, kind, name, &entry, run));
                 }
-                if let Some(number) = large_number(run)
+                if let Some(number) = large
                     && too_large.insert(name.to_string())
                 {
                     findings.push(PageFinding(format!(
@@ -570,6 +574,10 @@ fn bindings(
             findings.push(PageFinding(format!(
                 "{place} gives {kind} a role {role}, which it doesn't read"
             )));
+        } else if !value.is_string() && kind == "P04" && role == "capacity" {
+            findings.push(PageFinding(format!(
+                "{place}'s capacity must be text: a recorded value's name, or a fixed number written as text, such as \"3\""
+            )));
         } else if !value.is_string() {
             findings.push(PageFinding(format!(
                 "{place}'s {role} must be text: a recorded value's name"
@@ -586,11 +594,13 @@ fn bindings(
     let names: Vec<&str> = reads
         .iter()
         .filter_map(|r| {
-            named(r.name)
-                .or(r.default)
-                .filter(|_| r.needed || named(r.name).is_some())
+            let given = given.and_then(|v| v.get(r.name));
+            let name = match given {
+                Some(value) => value.as_str()?,
+                None => r.default.filter(|_| r.needed)?,
+            };
+            (!(kind == "P04" && r.name == "capacity" && fixed(name))).then_some(name)
         })
-        .filter(|value| !(kind == "P04" && fixed(value) && named("capacity") == Some(*value)))
         .collect();
     let Some(main) = names.first() else {
         return findings;
@@ -621,27 +631,38 @@ fn bindings(
     findings
 }
 
-/// The first whole number a run records past what the page's script reads exactly, if any.
-fn large_number(run: &RecordedRun) -> Option<String> {
-    fn find(value: &Value) -> Option<String> {
-        match value {
-            Value::Number(n) if n.as_u64().is_some_and(|v| v > EXACT) => Some(n.to_string()),
-            Value::Number(n) if n.as_i64().is_some_and(|v| v.unsigned_abs() > EXACT) => {
-                Some(n.to_string())
+/// The first whole number in a run's JSON past what the page's script reads exactly, read from its text so no digit is lost.
+fn large_number(json: &str) -> Option<String> {
+    let (mut in_text, mut escaped) = (false, false);
+    let mut token = String::new();
+    for c in json.chars().chain([' ']) {
+        if in_text {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_text = false,
+                _ => {}
             }
-            Value::Number(n) if n.is_u64() || n.is_i64() || n.as_f64().is_some() => None,
-            Value::Number(n) => Some(n.to_string()),
-            Value::Array(items) => items.iter().find_map(find),
-            Value::Object(fields) => fields.values().find_map(find),
-            _ => None,
+            continue;
         }
+        if c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E') {
+            token.push(c);
+            continue;
+        }
+        let whole = token.starts_with(|d: char| d == '-' || d.is_ascii_digit())
+            && !token.contains(['.', 'e', 'E']);
+        if whole
+            && token
+                .trim_start_matches('-')
+                .parse::<u128>()
+                .map_or(true, |v| v > u128::from(EXACT))
+        {
+            return Some(token);
+        }
+        token.clear();
+        in_text = c == '"';
     }
-    run.steps.iter().find_map(|step| {
-        step.values
-            .values()
-            .chain(step.returned.as_ref())
-            .find_map(find)
-    })
+    None
 }
 
 /// What the visualization map and the flow-map rule ask of this package that its documents don't carry.

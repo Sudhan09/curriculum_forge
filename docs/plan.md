@@ -2157,6 +2157,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 02:11 | M8 | Main check passed | push |
 | 2026-11-17 02:20 | M9.1 | Done in 1 attempt(s) | commit |
 | 2026-11-17 02:41 | M8 fix | Fixed Sol's first review of M8: answers fold, pictures read one call and are checked by role and topic, the recorder tells awaits, unwinds, calls and tasks apart, and writers get the picture list and block format; check.sh all passed | commit, push |
+| 2026-11-17 02:57 | M8 fix | Fixed Sol's second review of M8: fold tags inside attributes stay text, own values only, fixed capacity checked by role, big numbers read from text, the escaping exception and caught cancellations recorded, lambdas and same-named tasks kept apart, bad guards cleared; check.sh all passed | commit, push |
 
 ## Approval
 

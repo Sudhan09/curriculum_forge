@@ -13,7 +13,7 @@ export interface ManifestEntry {
 /** Whether a step belongs to the one call a picture reads: the entry's function's, else the first that records the main value. */
 export function oneCall(run: RecordedRun, main: string, named?: string): (step: Step) => boolean {
   const first = run.steps.find(
-    (s) => (named === undefined || s.function === named) && s.values !== undefined && main in s.values,
+    (s) => (named === undefined || s.function === named) && s.values !== undefined && Object.hasOwn(s.values, main),
   );
   if (first === undefined) {
     return () => false;

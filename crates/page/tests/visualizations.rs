@@ -216,7 +216,8 @@ fn a_folded_answer_stays_folded_whether_a_callout_or_bare_details() {
     let (_dir, course, id) = no_map();
     let answers = "# Answers\n\n> [!success]- Answer\n> It prints **6**.\n\n> [!info] Read first\n> Plain note.\n\n\
                    > > [!tip]- Hint\n> > Look at `double`.\n\n\
-                   <details><summary>Answer</summary>\n\nIt prints 7.\n\n</details>\n\n<details open onclick=x>Shown</details>\n";
+                   <details><summary>Answer</summary>\n\nIt prints 7.\n\n</details>\n\n<details open onclick=x>Shown</details>\n\n\
+                   > [!success]- Answer\n> <span title=\"</details>\">x</span> secret\n";
     let mut docs = documents("", "");
     docs.insert("answers".to_string(), answers.to_string());
     let page = html(page::build_package(
@@ -237,6 +238,10 @@ fn a_folded_answer_stays_folded_whether_a_callout_or_bare_details() {
     assert!(
         page.contains("<details><summary>Answer</summary>\n<p>It prints 7.</p>\n</details>"),
         "{page}"
+    );
+    assert!(
+        page.contains("&lt;span title=&quot;&lt;/details&gt;"),
+        "a fold tag inside another tag stays text: {page}"
     );
     assert!(
         page.contains("&lt;details open onclick=x&gt;Shown"),
@@ -359,6 +364,60 @@ fn a_run_the_page_cant_pick_or_show_exactly_is_a_finding() {
         [
             "visualization 1 in the theory document names recording code/main.py, which the package recorded 2 times, so the page can't tell which run it means",
             "recording code/big.py holds the whole number 9007199254740993, which the page can't show exactly; keep numbers past 9007199254740991 out of the run a picture reads",
+        ]
+    );
+}
+
+#[test]
+fn a_fixed_capacity_still_needs_its_count_recorded_and_written_as_text() {
+    let (_dir, course, id) = no_map();
+    let theory = [
+        json!({"type": "P04", "recording": "code/main.py", "values": {"capacity": "3", "used": "3"}}),
+        json!({"type": "P04", "recording": "code/main.py", "values": {"capacity": 3, "used": "in_use"}}),
+        json!({"type": "P04", "recording": "code/main.py", "values": {"capacity": "3", "used": "in_use"}}),
+    ]
+    .iter()
+    .map(block)
+    .collect::<String>();
+    let found = findings(page::build_package(
+        &course,
+        Some(&id),
+        &documents(&theory, ""),
+        &runs(json!({"in_use": 1})),
+    ));
+    assert_eq!(
+        found,
+        [
+            "visualization 1 in the theory document reads 3, which recording code/main.py never records",
+            "visualization 2 in the theory document's capacity must be text: a recorded value's name, or a fixed number written as text, such as \"3\"",
+        ]
+    );
+}
+
+#[test]
+fn a_whole_number_past_what_a_double_holds_is_read_from_the_runs_text() {
+    let (_dir, course, id) = no_map();
+    let raw = format!(
+        "{{\"schema\": 1, \"recording_id\": \"{a}\", \"code_file\": \"code/main.py\", \"code_hash\": \"{b}\", \
+         \"entry\": \"code/main.py\", \"image_digest\": \"sha256:{c}\", \"output\": \"1e30 -5\\n\", \"exit_code\": 0, \
+         \"truncated\": false, \"steps\": [{{\"event\": \"line\", \"line\": 1, \"function\": \"f\", \
+         \"values\": {{\"huge\": 100000000000000000001, \"small\": -5, \"real\": 1e30, \"word\": \"99999999999999999999\"}}}}]}}",
+        a = "a".repeat(64),
+        b = "b".repeat(64),
+        c = "c".repeat(64)
+    );
+    let runs = BTreeMap::from([("runs/a.json".to_string(), raw.into_bytes())]);
+    let theory = block(&json!({"type": "P26", "recording": "code/main.py"}));
+    let found = findings(page::build_package(
+        &course,
+        Some(&id),
+        &documents(&theory, ""),
+        &runs,
+    ));
+    assert_eq!(
+        found,
+        [
+            "recording code/main.py holds the whole number 100000000000000000001, which the page can't show exactly; keep numbers past 9007199254740991 out of the run a picture reads"
         ]
     );
 }

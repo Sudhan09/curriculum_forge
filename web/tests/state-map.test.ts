@@ -61,4 +61,15 @@ describe("state map", () => {
     expect(map.moves).toEqual([]);
     expect(stateModel(mixed, { state: "state", function: "helper" }).states).toEqual(["unrelated"]);
   });
+
+  it("a guard that stops being yes or no is cleared, and inherited names are no values", () => {
+    const map = stateModel(run([at({ state: "closed", ok: true }), at({ state: "open", ok: null })]), {
+      state: "state",
+      guard: "ok",
+    });
+    expect(map.frames[1]?.guard).toBeUndefined();
+    expect(stateMarkup(map, 1, day)).not.toContain("guard: true");
+    const inherited = stateModel(run([at({ other: 1 })]), { state: "constructor" });
+    expect(inherited.states).toEqual([]);
+  });
 });

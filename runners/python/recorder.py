@@ -26,7 +26,7 @@ TEXT = 200
 YIELDS = {dis.opmap[name] for name in ("YIELD_VALUE",) if name in dis.opmap}
 RETURNS = {dis.opmap[name] for name in ("RETURN_VALUE", "RETURN_CONST") if name in dis.opmap}
 RESUME = dis.opmap["RESUME"]
-PAUSABLE = inspect.CO_GENERATOR | inspect.CO_COROUTINE | inspect.CO_ASYNC_GENERATOR | inspect.CO_ITERABLE_COROUTINE
+SENDS = {dis.opmap[name] for name in ("SEND", "END_SEND") if name in dis.opmap}
 MACHINERY = ("StopIteration", "StopAsyncIteration")
 
 
@@ -80,6 +80,13 @@ def safe(value: Any, depth: int = 0) -> Any:
     return text(value)
 
 
+def name_of(code: CodeType) -> str:
+    """A function's qualified name, with its first line when the name can't tell it apart, as for a lambda."""
+    if code.co_name.startswith("<") and code.co_name != "<module>":
+        return f"{code.co_qualname}@{code.co_firstlineno}"
+    return code.co_qualname
+
+
 def local_values(frame: FrameType) -> dict[str, Any]:
     """The frame's own names and their values; modules, functions and classes are left out."""
     return {
@@ -127,6 +134,13 @@ class Recorder:
         self.raised: dict[int, str] = {}
         self.tasks: weakref.WeakKeyDictionary[asyncio.Task[Any], int] = weakref.WeakKeyDictionary()
         self.next_task = 0
+        self.pending: tuple[int, dict[str, Any]] | None = None
+
+    def flush(self) -> None:
+        """Writes an unwind step still waiting for monitoring to name the exception that left its frame."""
+        if self.pending is not None:
+            self.sink.write(self.pending[1])
+            self.pending = None
 
     def file_of(self, filename: str) -> str | None:
         if not os.path.isabs(filename):
@@ -155,12 +169,13 @@ class Recorder:
         file = self.file_of(frame.f_code.co_filename)
         if file is None:
             return None
-        if event == "exception" and frame.f_code.co_flags & PAUSABLE and arg[0].__name__ in MACHINERY:
-            return self.trace
+        self.flush()
         key = id(frame)
         code = frame.f_code.co_code
         at = frame.f_lasti
         op = code[at] if 0 <= at < len(code) else None
+        if event == "exception" and op in SENDS and arg[0].__name__ in MACHINERY:
+            return self.trace
         if event == "call":
             resumed = op == RESUME and at + 1 < len(code) and code[at + 1] & 3 != 0
             if resumed and key in self.calls:
@@ -175,7 +190,7 @@ class Recorder:
             "event": event,
             "file": file,
             "line": frame.f_lineno,
-            "function": frame.f_code.co_qualname,
+            "function": name_of(frame.f_code),
             "call": self.calls[key],
             "time": self.clock(),
         }
@@ -189,7 +204,10 @@ class Recorder:
         values = local_values(frame)
         if values:
             step["values"] = values
-        self.sink.write(step)
+        if event == "unwind":
+            self.pending = (key, step)
+        else:
+            self.sink.write(step)
         if event in ("return", "unwind"):
             self.calls.pop(key, None)
             self.raised.pop(key, None)
@@ -197,14 +215,19 @@ class Recorder:
 
     def task_event(self, kind: str, local: bool) -> Any:
         def seen(code: CodeType, offset: int, *rest: Any) -> Any:
+            thrown = rest[0] if rest and isinstance(rest[0], BaseException) else None
+            leaving = self.pending is not None and self.pending[0] == id(sys._getframe(1))
+            if kind == "task_end" and thrown is not None and self.pending is not None and leaving:
+                self.pending[1]["exception"] = type(thrown).__name__
+            self.flush()
             file = self.file_of(code.co_filename)
             if file is None or not code.co_flags & inspect.CO_COROUTINE:
                 return sys.monitoring.DISABLE if local else None
             line = next((n for start, end, n in code.co_lines() if start <= offset < end and n), code.co_firstlineno)
-            step: dict[str, Any] = {"event": kind, "file": file, "line": line, "function": code.co_qualname}
+            step: dict[str, Any] = {"event": kind, "file": file, "line": line, "function": name_of(code)}
             self.task(step)
-            if not local and rest and isinstance(rest[0], BaseException):
-                step["exception"] = type(rest[0]).__name__
+            if kind == "task_end" and thrown is not None:
+                step["exception"] = type(thrown).__name__
             step["time"] = self.clock()
             self.sink.write(step)
             return None
@@ -220,18 +243,21 @@ class Recorder:
             (events.PY_START, "task_start"),
             (events.PY_YIELD, "task_wait"),
             (events.PY_RESUME, "task_resume"),
+            (events.PY_THROW, "task_resume"),
             (events.PY_RETURN, "task_end"),
             (events.PY_UNWIND, "task_end"),
         ]
         mask = 0
         for event, kind in kinds:
-            monitoring.register_callback(tool, event, self.task_event(kind, event != events.PY_UNWIND))
+            local = event not in (events.PY_UNWIND, events.PY_THROW)
+            monitoring.register_callback(tool, event, self.task_event(kind, local))
             mask |= event
         monitoring.set_events(tool, mask)
         sys.settrace(self.trace)
 
     def stop(self) -> None:
         sys.settrace(None)
+        self.flush()
         sys.monitoring.set_events(sys.monitoring.PROFILER_ID, 0)
         sys.monitoring.free_tool_id(sys.monitoring.PROFILER_ID)
 
