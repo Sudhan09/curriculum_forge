@@ -1,3 +1,4 @@
 //! Hand-run tools that turn the repo engine's data into course data; the engine never runs them.
 
 pub mod import;
+pub mod prior;

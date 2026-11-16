@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Contract, Course, CourseError, DOCUMENT_KINDS, PackageId, data_error, read_json};
+use crate::{Contract, Course, CourseError, PackageId, data_error, read_json};
 
 /// Where a test course keeps its earlier weeks' real work.
 const PRIOR: &str = "design/prior";
@@ -14,6 +14,8 @@ const PRIOR: &str = "design/prior";
 const TOPICS: &str = "topics.json";
 /// A prior week's contracts file.
 const CONTRACTS: &str = "contracts.json";
+/// The documents a prior week may hold; a capstone week has a guide instead of a Theory and a Practical.
+const PRIOR_DOCUMENTS: [&str; 4] = ["theory", "practical", "answers", "capstone"];
 
 /// A term and the week that first teaches it.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -127,7 +129,7 @@ impl Course {
                 id: (*week).to_string(),
                 ..PriorWeek::default()
             };
-            for kind in DOCUMENT_KINDS {
+            for kind in PRIOR_DOCUMENTS {
                 let file = week_dir.join(format!("{kind}.md"));
                 if file.exists() {
                     found

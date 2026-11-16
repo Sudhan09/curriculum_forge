@@ -848,7 +848,7 @@ Status: Now
 | Check | `cargo test -p forge-tools -p course --locked` passes |
 | Bar comes from | Brief N6, N11; design, Data |
 | Depends on | M3.4 |
-| Status | Now |
+| Status | Done |
 
 ### M4. Real agents
 
@@ -870,7 +870,7 @@ Status: Waiting
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Brief N6 |
 | Depends on | M3.5 |
-| Status | Waiting |
+| Status | Now |
 
 #### M4.2. Write every job's brief and reply schema
 
@@ -1955,6 +1955,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:55 | M3.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:56 | M3.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:01 | M3.4 | Done in 1 attempt(s) | commit |
+| 2026-11-16 19:04 | M3.5 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
