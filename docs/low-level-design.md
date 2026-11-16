@@ -364,6 +364,7 @@ stateDiagram-v2
     SelfVerified --> Closed : the check passes, or the Reviewer says FIXED with the line
     SelfVerified --> Open : the Reviewer says STILL OPEN (tries + 1)
     Open --> Rewrite : still open after its third try, or after the order's round 12
+    Edited --> Rewrite : still edited after the order's round 12
     Open --> Proposed : the Reviewer retracts its own condition, with a reason
     Proposed --> Withdrawn : a second fresh Reviewer session agrees
     Proposed --> Open : the second session disagrees

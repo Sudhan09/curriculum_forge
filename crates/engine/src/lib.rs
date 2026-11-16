@@ -584,13 +584,7 @@ fn review_request<D: JobDesk, L: Lab>(
 ) -> AgentRequest {
     let mut files = judged(package);
     files.insert(package::REPORT.to_string(), report.to_vec());
-    files.extend(committed(package, "brief.json"));
-    files.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
-    let read = CheckInputs::for_package(ctx.course, package.id(), BTreeMap::new());
-    files.insert(
-        "check-context.json".to_string(),
-        serde_json::to_vec_pretty(&checks::context(&read)).unwrap_or_default(),
-    );
+    files.extend(judging_rules(ctx, package));
     let curriculum = ctx.course.curriculum();
     let previous = curriculum
         .iter()
@@ -607,11 +601,35 @@ fn review_request<D: JobDesk, L: Lab>(
         }
     }
     let mut request = job_request(ctx, package, AgentJob::Review, files);
-    request.rules = checks::shadow_rules()
+    request.rules = unjudged_rules();
+    request
+}
+
+/// What a Reviewer judges by: the week's brief, the tone, what the checks read and each document's template.
+fn judging_rules<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    package: &Package,
+) -> BTreeMap<String, Vec<u8>> {
+    let mut files = committed(package, "brief.json");
+    files.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
+    let read = CheckInputs::for_package(ctx.course, package.id(), BTreeMap::new());
+    files.insert(
+        "check-context.json".to_string(),
+        serde_json::to_vec_pretty(&checks::context(&read)).unwrap_or_default(),
+    );
+    for kind in package::DOCUMENTS {
+        let template = ctx.course.template(kind).unwrap_or_default();
+        files.insert(format!("templates/{kind}.md"), template.as_bytes().to_vec());
+    }
+    files
+}
+
+/// Every rule no check judges yet, which a Reviewer judges instead.
+fn unjudged_rules() -> Vec<(String, String)> {
+    checks::shadow_rules()
         .into_iter()
         .map(|r| (r.check.to_string(), r.rule.to_string()))
-        .collect();
-    request
+        .collect()
 }
 
 /// Posts one agent job and waits for its reply.
@@ -956,7 +974,21 @@ fn step<D: JobDesk, L: Lab>(
             let mut draft = done.files.get(&path).cloned();
             while request.resume < MAX_RESUMES {
                 let Some(text) = draft.clone() else { break };
-                let failures = hand_in_failures(ctx, package, kind, &text)?;
+                let failures = match hand_in_failures(ctx, package, kind, &text) {
+                    Ok(failures) => failures,
+                    Err(error) => {
+                        let (code, reason_hash, reason_bytes) = described(&error);
+                        tracing::warn!(
+                            event = "hand_in_unjudged",
+                            package = package.id().as_str(),
+                            document = kind,
+                            error = code,
+                            reason_hash,
+                            reason_bytes
+                        );
+                        break;
+                    }
+                };
                 if failures.is_empty() {
                     break;
                 }
@@ -1058,7 +1090,9 @@ fn step<D: JobDesk, L: Lab>(
                         }
                     }
                 }
+                inputs.extend(judging_rules(ctx, package));
                 let mut request = job_request(ctx, package, AgentJob::Close, inputs);
+                request.rules = unjudged_rules();
                 request.continue_helper = package.reviewer_session();
                 let review = run_job(ctx, &request)?;
                 let verdicts = review.reply["verdicts"]

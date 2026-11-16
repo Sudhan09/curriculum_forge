@@ -99,6 +99,9 @@ fn the_reviewer_gets_the_plan_the_tone_the_checks_context_and_last_week() {
         "replay/report.json",
         "drafts/theory.md",
         "code/double.py",
+        "templates/theory.md",
+        "templates/practical.md",
+        "templates/answers.md",
     ] {
         assert!(
             review.inputs.contains_key(input),

@@ -183,6 +183,7 @@ impl Condition {
                 | (SelfVerified, Closed, Engine)
                 | (SelfVerified, Open, Engine)
                 | (Open, Rewrite, Engine)
+                | (Edited, Rewrite, Engine)
                 | (Open, WithdrawalProposed, Reviewer)
                 | (WithdrawalProposed, Withdrawn, SecondReviewer)
                 | (WithdrawalProposed, Open, SecondReviewer)

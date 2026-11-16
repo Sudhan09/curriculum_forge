@@ -18,6 +18,9 @@ pub const MAX_ROUNDS: u32 = 12;
 /// Sessions each writing action (the code, each document) may use in one order.
 pub const MAX_SESSIONS: u32 = 3;
 
+/// Where a recording the lab couldn't make is kept, in place of the runs.
+pub const BAD_RECORDING: &str = "runs/bad-recording.json";
+
 /// The part that names the code in an order's sessions and rewrites.
 pub const CODE: &str = "code";
 
@@ -74,13 +77,13 @@ pub(crate) fn dropped(path: &str, parts: &BTreeSet<String>) -> bool {
     judged || rewritten
 }
 
-/// Moves every open condition to Rewrite once it used its tries or the order used its rounds.
+/// Moves every open or edited condition to Rewrite once it used its tries or the order used its rounds.
 pub(crate) fn cap(conditions: &mut [Condition], rounds: u32) {
     for c in conditions.iter_mut() {
-        if c.status != ConditionStatus::Open {
+        if !matches!(c.status, ConditionStatus::Open | ConditionStatus::Edited) {
             continue;
         }
-        let why = if c.tries >= MAX_TRIES {
+        let why = if c.status == ConditionStatus::Open && c.tries >= MAX_TRIES {
             format!("still open after try {}", c.tries)
         } else if rounds >= MAX_ROUNDS {
             format!("still open after round {rounds}")
@@ -120,6 +123,11 @@ impl Package {
             })
     }
 
+    /// Whether the last recording found code it couldn't run at all, such as one with no entry.
+    pub(crate) fn bad_recording(&self) -> bool {
+        self.state.index.contains_key(BAD_RECORDING)
+    }
+
     pub(crate) fn has_document(&self) -> bool {
         DOCUMENTS
             .iter()
@@ -137,7 +145,9 @@ impl Package {
             .filter_map(|c| part_of(&c.finding.document))
             .collect();
         let code_stuck = !has_prefix("code/")
-            || (has_prefix("runs/") && self.runs_failed() && !self.has_document());
+            || (has_prefix("runs/")
+                && self.runs_failed()
+                && (!self.has_document() || self.bad_recording()));
         if self.sessions_used(CODE) >= MAX_SESSIONS && code_stuck {
             parts.insert(CODE.to_string());
         }

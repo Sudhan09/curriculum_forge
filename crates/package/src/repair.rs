@@ -508,7 +508,7 @@ impl Package {
             };
             let refreshed = c.finding.source == DEPENDENCY
                 && handed.contains(&document_file(&c.finding.document));
-            if changed.is_empty() && !refreshed {
+            if changed.is_empty() && !refreshed && c.status != ConditionStatus::Edited {
                 continue;
             }
             let how = if changed.is_empty() {

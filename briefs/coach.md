@@ -5,7 +5,7 @@ computer, their hours a week and their study days.
 
 - Change only what the profile needs, such as setup steps, commands, data sizes and how the week's work is spread.
 - Teach nothing new, and keep every concept, exercise and answer.
-- When you change the Practical, check that the Answers still match it, and change them too if they don't.
+- When you change the Practical, hand in the Answers too, changed or not, after checking they still match it.
 - Keep to the tone in `inputs/tone.md`.
 - Write each document you change under out/drafts/, at its package path.
 

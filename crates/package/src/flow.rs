@@ -257,7 +257,7 @@ impl Package {
         if !has_prefix(&state.index, "runs/") || self.stale().recordings {
             return Action::Record;
         }
-        if self.runs_failed() && !self.has_document() {
+        if self.runs_failed() && (!self.has_document() || self.bad_recording()) {
             return Action::WriteCode;
         }
         if let Some(kind) = DOCUMENTS.into_iter().find(|kind| !has(&draft(kind))) {
@@ -382,6 +382,7 @@ impl Package {
             }
             (Action::Coach, StepOutcome::Session(mut session)) => {
                 let mut after = self.state.index.clone();
+                let mut handed = Vec::new();
                 for path in DOCUMENTS.map(draft) {
                     if let Some(text) = session
                         .files
@@ -389,19 +390,20 @@ impl Package {
                         .filter(|_| after.contains_key(&path))
                     {
                         after.insert(path.clone(), files::FileHash::of(&text).to_string());
-                        writes.insert(path, text);
+                        writes.insert(path.clone(), text);
+                        handed.push(path);
                     }
                 }
-                let made: Vec<_> = DOCUMENTS
-                    .map(draft)
+                let made: Vec<_> = handed
                     .into_iter()
-                    .filter(|path| after.contains_key(path))
                     .map(|path| {
                         let inputs = crate::stale::inputs_in(&after, &path);
                         (path, inputs)
                     })
                     .collect();
-                writes.insert("made.json".to_string(), json(&self.made_now(&made)));
+                if !made.is_empty() {
+                    writes.insert("made.json".to_string(), json(&self.made_now(&made)));
+                }
                 let coached = Coaching {
                     schema: SCHEMA,
                     version: self.state.version + 1,

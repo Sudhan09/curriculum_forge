@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::AtomicU32;
 
 use engine::Outcome;
-use package::{ConditionStatus, Package};
+use package::{Action, ConditionStatus, Package, Recordings, SessionOutcome, StepOutcome};
 use serde_json::{Value, json};
 use testkit::FakeLab;
 
@@ -128,5 +128,48 @@ fn a_bad_recording_sends_the_code_back_to_its_writer() {
         again["failures.json"].contains("the recorder left no steps"),
         "{}",
         again["failures.json"]
+    );
+}
+
+#[test]
+fn a_writer_draft_is_kept_when_its_checks_cannot_run() {
+    let f = fixture();
+    let mut package = Package::open(&f.course, &f.id).expect("open P01");
+    package
+        .apply(StepOutcome::Planned {
+            brief: b"{}".to_vec(),
+        })
+        .expect("plan");
+    let (_, code) = testkit::canned("write-code");
+    package
+        .apply(StepOutcome::Session(SessionOutcome { files: code }))
+        .expect("the code");
+    package
+        .apply(StepOutcome::Recorded(Recordings {
+            runs: BTreeMap::from([("a".repeat(64), br#"{"exit_code": 0}"#.to_vec())]),
+        }))
+        .expect("a run");
+    assert_eq!(package.next_action(), Action::WriteDocument("theory"));
+    drop(package);
+    let lab = FakeLab {
+        silent: AtomicU32::new(2),
+        ..FakeLab::default()
+    };
+    let _ended = run(&f, lab);
+    let seen: Vec<Posted> = f.desk.seen.lock().expect("the watch list").clone();
+    let review = seen
+        .iter()
+        .position(|p| p.ticket.role == "review")
+        .expect("Examine ran");
+    let before = seen[..review]
+        .iter()
+        .filter(|p| p.ticket.role == "write-theory")
+        .count();
+    assert_eq!(before, 1, "the hand-in wasn't lost and asked for again");
+    let (_, canned) = testkit::canned("write-theory");
+    let theory = String::from_utf8(canned["drafts/theory.md"].clone()).expect("UTF-8");
+    assert_eq!(
+        seen[review].inputs["drafts/theory.md"], theory,
+        "the hand-in was kept for Examine to judge"
     );
 }

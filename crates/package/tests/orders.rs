@@ -5,9 +5,10 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{merged, open, repair_all, reviewer_finding, session, verdict};
+use common::{merged, open, repair_all, reviewer_finding, session, verdict, written_until};
 use package::{
-    Action, Closure, ConditionStatus, MAX_ROUNDS, Package, Phase, Recordings, StepOutcome, Verdict,
+    Action, Closure, ConditionStatus, MAX_ROUNDS, Package, Phase, Recordings, Repair, RepairMark,
+    StepOutcome, Verdict,
 };
 
 fn plan(package: &mut Package) {
@@ -233,4 +234,114 @@ fn a_new_order_coaches_its_rewritten_drafts_again() {
         )])))
         .expect("the rewritten theory");
     assert_eq!(package.next_action(), Action::Coach);
+}
+
+fn mark(package: &mut Package, files: &[(&str, &str)], evidence: &str) {
+    package
+        .apply(StepOutcome::Repaired(Repair {
+            files: session(files).files,
+            marks: vec![RepairMark {
+                number: 1,
+                evidence: evidence.to_string(),
+            }],
+        }))
+        .expect("repair");
+}
+
+#[test]
+fn an_edited_condition_self_verifies_on_evidence_alone() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    mark(
+        &mut package,
+        &[("drafts/theory.md", "# theory\nfixed\n")],
+        "",
+    );
+    assert_eq!(package.conditions()[0].status, ConditionStatus::Edited);
+    mark(&mut package, &[], "line 2 now says fixed");
+    assert_eq!(
+        package.conditions()[0].status,
+        ConditionStatus::SelfVerified
+    );
+    assert_eq!(package.next_action(), Action::Close);
+}
+
+#[test]
+fn round_twelve_ends_an_order_with_a_condition_still_edited() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    for round in 1..=MAX_ROUNDS {
+        assert_eq!(package.next_action(), Action::Repair, "round {round}");
+        let text = format!("# theory\nround {round}\n");
+        mark(&mut package, &[("drafts/theory.md", &text)], "");
+    }
+    assert_eq!(package.conditions()[0].status, ConditionStatus::Rewrite);
+    assert_eq!(package.next_action(), Action::Plan);
+}
+
+fn bad_recording(package: &mut Package) {
+    package
+        .apply(StepOutcome::Recorded(Recordings {
+            runs: BTreeMap::from([(
+                "bad-recording".to_string(),
+                br#"{"bad_recording": "the code has no entry"}"#.to_vec(),
+            )]),
+        }))
+        .expect("a bad recording");
+}
+
+#[test]
+fn a_bad_recording_sends_the_code_back_even_with_drafts_and_ends_the_order_when_out_of_sessions() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    mark(
+        &mut package,
+        &[("code/double.py", "x = 1\n")],
+        "changed the code",
+    );
+    assert_eq!(package.next_action(), Action::Record);
+    bad_recording(&mut package);
+    for _ in 0..MAX_ROUNDS {
+        if package.next_action() != Action::WriteCode {
+            break;
+        }
+        package
+            .apply(StepOutcome::Session(session(&[(
+                "code/double.py",
+                "x = 2\n",
+            )])))
+            .expect("the code again");
+        bad_recording(&mut package);
+    }
+    assert_eq!(
+        package.next_action(),
+        Action::Plan,
+        "the code ran out of sessions"
+    );
+    assert!(
+        package
+            .order_end()
+            .is_some_and(|parts| parts.contains("code"))
+    );
+}
+
+#[test]
+fn the_coach_refreshes_only_the_drafts_it_hands_in() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    written_until(&mut package, &Action::Coach);
+    package
+        .apply(StepOutcome::Session(session(&[(
+            "drafts/practical.md",
+            "# practical\nfor a 4-core laptop\n",
+        )])))
+        .expect("the Coach");
+    assert_eq!(
+        package.stale().documents,
+        vec!["answers"],
+        "the Answers show the older Practical"
+    );
 }

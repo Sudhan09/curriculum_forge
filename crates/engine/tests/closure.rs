@@ -72,6 +72,28 @@ fn closure_continues_the_same_reviewer_helper_or_gives_a_fresh_one_the_frozen_fi
             conditions[0]["finding"]["what"], "the sum is wrong",
             "a fresh Reviewer gets the frozen finding"
         );
+        for input in [
+            "brief.json",
+            "tone.md",
+            "check-context.json",
+            "templates/theory.md",
+            "templates/practical.md",
+            "templates/answers.md",
+        ] {
+            assert!(
+                closure.inputs.contains_key(input),
+                "a regression is judged by {input}"
+            );
+        }
+        for rule in checks::shadow_rules() {
+            assert!(
+                closure
+                    .brief
+                    .contains(&format!("- {}: {}", rule.check, rule.rule)),
+                "{} is missing from the closure's brief",
+                rule.check
+            );
+        }
     }
     for repair in jobs(&f, "repair") {
         for input in [

@@ -29,7 +29,12 @@ pub fn open() -> (testkit::TempDir, Course, PackageId) {
 
 /// Applies clean outcomes until the package's next action is Examine.
 pub fn written(package: &mut Package) {
-    while package.next_action() != Action::Examine {
+    written_until(package, &Action::Examine);
+}
+
+/// Applies clean outcomes until the package's next action is this one.
+pub fn written_until(package: &mut Package, stop: &Action) {
+    while package.next_action() != *stop {
         let outcome = match package.next_action() {
             Action::Plan => StepOutcome::Planned {
                 brief: b"{}".to_vec(),
