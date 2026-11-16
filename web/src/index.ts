@@ -1,22 +1,18 @@
-import type { Draw } from "./draw";
+import type { Draw, ManifestEntry } from "./draw";
 import type { RecordedRun } from "./recording";
 import { Stepper } from "./stepper";
 import { flowMap } from "./types/flow-map";
+import { resourceBoxes } from "./types/resource-boxes";
 import { timeLanesType } from "./types/time-lanes";
 
 export { day, fonts, night, themePalette, valueColour } from "./colours";
-export type { Draw } from "./draw";
+export type { Draw, ManifestEntry } from "./draw";
 export { Stepper } from "./stepper";
-
-/** One manifest entry: the visualization type to draw and the recording that feeds it. */
-export interface ManifestEntry {
-  type: string;
-  recording: string;
-}
 
 const types = new Map<string, Draw>([
   ["P26", flowMap],
   ["P03", timeLanesType],
+  ["P04", resourceBoxes],
 ]);
 
 /** Draws a manifest entry from its recording and returns the stepper the page's controls drive. */
@@ -34,6 +30,6 @@ export function draw(
     throw new Error(`Unknown visualization type: ${entry.type}`);
   }
   const stepper = new Stepper(run);
-  drawType(container, run, stepper);
+  drawType(container, run, stepper, entry);
   return stepper;
 }

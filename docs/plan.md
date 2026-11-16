@@ -1394,7 +1394,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | pictures.md, P04 row |
 | Depends on | M8.3 |
-| Status | Now |
+| Status | Done |
 
 #### M8.5. Draw P02, the state and transition map
 
@@ -1408,7 +1408,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | pictures.md, P02 row |
 | Depends on | M8.4 |
-| Status | Waiting |
+| Status | Now |
 
 #### M8.6. Draw P19, vector neighbours
 
@@ -2138,6 +2138,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:32 | M8.2 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:39 | M7 fix | Sol's first review of M7 handled: edited conditions verify on evidence and end at round 12, a bad recording sends the code back, the Coach refreshes only what it hands in, a writer's draft survives a lab error, and closures and the Reviewer get the rules they judge by | commit, push |
 | 2026-11-17 01:42 | M8.3 | Done in 1 attempt(s) | commit |
+| 2026-11-17 01:45 | M8.4 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

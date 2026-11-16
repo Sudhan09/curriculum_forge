@@ -281,6 +281,97 @@ var forgeVisualizations = (() => {
     show();
   };
 
+  // src/types/resource-boxes.ts
+  function resourceModel(run, values) {
+    const names = [values.capacity, values.used, values.free].filter((n) => n !== void 0);
+    const latest = /* @__PURE__ */ new Map();
+    const fixed = Number(values.capacity);
+    const frames = [];
+    let before = { capacity: void 0, used: void 0, event: void 0 };
+    for (const step of run.steps) {
+      for (const [name, value] of Object.entries(step.values ?? {})) {
+        if (names.includes(name) && typeof value === "number") {
+          latest.set(name, value);
+        }
+      }
+      const capacity = Number.isFinite(fixed) ? fixed : latest.get(values.capacity);
+      const free = values.free === void 0 ? void 0 : latest.get(values.free);
+      let used = values.used === void 0 ? void 0 : latest.get(values.used);
+      if (used === void 0 && free !== void 0 && capacity !== void 0) {
+        used = capacity - free;
+      }
+      let event;
+      if (used !== void 0 && before.used !== void 0 && used !== before.used) {
+        const moved = Math.abs(used - before.used);
+        if (values.used === void 0) {
+          event = used > before.used ? `take ${moved}` : `refill +${moved}`;
+        } else {
+          event = used > before.used ? `reserve ${moved}` : `release ${moved}`;
+        }
+      }
+      const frame = { capacity, used, event };
+      frames.push(frame);
+      before = frame;
+    }
+    return frames;
+  }
+  var UNIT = 34;
+  var GAP2 = 8;
+  var PAD2 = 16;
+  var MOST_BOXES = 40;
+  function label(x, y, fill, size, body) {
+    return `<text x="${x}" y="${y}" fill="${fill}" font-family="${escapeMarkup(fonts.mono)}" font-size="${size}">${escapeMarkup(body)}</text>`;
+  }
+  function resourceMarkup(frames, at, p) {
+    const frame = frames[at];
+    const most = Math.max(1, ...frames.map((f) => f.capacity ?? 0));
+    const boxes = most <= MOST_BOXES;
+    const width = PAD2 * 2 + (boxes ? most * (UNIT + GAP2) : 480);
+    const height = PAD2 * 2 + UNIT + 56;
+    const parts = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Resource boxes">`,
+      `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
+    ];
+    if (frame?.capacity === void 0 || frame.used === void 0) {
+      parts.push(label(PAD2, PAD2 + 20, p.muted, 13, "no recorded value yet"), "</svg>");
+      return parts.join("");
+    }
+    const { capacity, used } = frame;
+    if (boxes) {
+      for (let n = 0; n < capacity; n++) {
+        const taken = n < used;
+        parts.push(
+          `<rect class="unit ${taken ? "used" : "free"}" x="${PAD2 + n * (UNIT + GAP2)}" y="${PAD2}" width="${UNIT}" height="${UNIT}" rx="4" fill="${taken ? p.accent : p.surface}" stroke="${taken ? p.accent : p.muted}" stroke-width="2"/>`
+        );
+      }
+    } else {
+      const share = capacity > 0 ? Math.min(1, Math.max(0, used / capacity)) : 0;
+      parts.push(
+        `<rect class="bar free" x="${PAD2}" y="${PAD2}" width="480" height="${UNIT}" fill="${p.surface}" stroke="${p.muted}"/>`,
+        `<rect class="bar used" x="${PAD2}" y="${PAD2}" width="${480 * share}" height="${UNIT}" fill="${p.accent}"/>`
+      );
+    }
+    const full = used >= capacity ? " \xB7 full: work waits" : "";
+    parts.push(label(PAD2, PAD2 + UNIT + 22, p.ink, 13, `used ${used} of ${capacity} \xB7 free ${capacity - used}${full}`));
+    if (frame.event !== void 0) {
+      parts.push(label(PAD2, PAD2 + UNIT + 44, p.accent, 13, frame.event));
+    }
+    parts.push("</svg>");
+    return parts.join("");
+  }
+  var resourceBoxes = (container, run, stepper, entry) => {
+    const frames = resourceModel(run, {
+      capacity: entry.values?.capacity ?? "capacity",
+      ...entry.values?.used === void 0 ? {} : { used: entry.values.used },
+      ...entry.values?.free === void 0 ? {} : { free: entry.values.free }
+    });
+    const show = () => {
+      container.innerHTML = resourceMarkup(frames, stepper.at, themePalette());
+    };
+    stepper.onChange(show);
+    show();
+  };
+
   // src/types/time-lanes.ts
   function laneOf(task) {
     return task ?? "main";
@@ -343,23 +434,23 @@ var forgeVisualizations = (() => {
   var LABEL = 120;
   var ROW = 40;
   var TRACK = 640;
-  var PAD2 = 16;
+  var PAD3 = 16;
   function laneMarkup(model, at, p) {
     const frame = model.frames[at];
-    const width = PAD2 * 2 + LABEL + TRACK;
-    const height = PAD2 * 2 + Math.max(1, model.lanes.length) * ROW + 24;
+    const width = PAD3 * 2 + LABEL + TRACK;
+    const height = PAD3 * 2 + Math.max(1, model.lanes.length) * ROW + 24;
     const scale = model.last > 0 ? TRACK / model.last : 0;
-    const x = (time) => PAD2 + LABEL + time * scale;
+    const x = (time) => PAD3 + LABEL + time * scale;
     const parts = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Time lanes">`,
       `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
     ];
     model.lanes.forEach((name, row) => {
-      const y = PAD2 + row * ROW;
+      const y = PAD3 + row * ROW;
       const lane = frame?.lanes.get(name);
       parts.push(
         `<g class="lane" data-lane="${escapeMarkup(name)}">`,
-        `<text x="${PAD2}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(name)}</text>`
+        `<text x="${PAD3}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(name)}</text>`
       );
       for (const segment of lane?.segments ?? []) {
         const fill = segment.spell === "running" ? p.accent : p.surface;
@@ -381,7 +472,7 @@ var forgeVisualizations = (() => {
     });
     const now = x(frame?.time ?? 0);
     parts.push(
-      `<line class="now" x1="${now}" y1="${PAD2}" x2="${now}" y2="${height - 20}" stroke="${p.lamp}" stroke-width="2"/>`,
+      `<line class="now" x1="${now}" y1="${PAD3}" x2="${now}" y2="${height - 20}" stroke="${p.lamp}" stroke-width="2"/>`,
       `<text x="${now}" y="${height - 6}" fill="${p.muted}" font-family="${escapeMarkup(fonts.mono)}" font-size="12">${(frame?.time ?? 0).toFixed(3)} s</text>`,
       "</svg>"
     );
@@ -399,7 +490,8 @@ var forgeVisualizations = (() => {
   // src/index.ts
   var types = /* @__PURE__ */ new Map([
     ["P26", flowMap],
-    ["P03", timeLanesType]
+    ["P03", timeLanesType],
+    ["P04", resourceBoxes]
   ]);
   function draw(entry, container, recordings) {
     const run = recordings.get(entry.recording);
@@ -411,7 +503,7 @@ var forgeVisualizations = (() => {
       throw new Error(`Unknown visualization type: ${entry.type}`);
     }
     const stepper = new Stepper(run);
-    drawType(container, run, stepper);
+    drawType(container, run, stepper, entry);
     return stepper;
   }
   return __toCommonJS(index_exports);

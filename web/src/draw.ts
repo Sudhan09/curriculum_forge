@@ -1,8 +1,15 @@
 import type { RecordedRun } from "./recording";
 import type { Stepper } from "./stepper";
 
+/** One manifest entry: the visualization type, the recording that feeds it, and the recorded values it reads. */
+export interface ManifestEntry {
+  type: string;
+  recording: string;
+  values?: Record<string, string>;
+}
+
 /** One visualization type: draws a recorded run into a container and redraws as its stepper moves. */
-export type Draw = (container: HTMLElement, run: RecordedRun, stepper: Stepper) => void;
+export type Draw = (container: HTMLElement, run: RecordedRun, stepper: Stepper, entry: ManifestEntry) => void;
 
 /** Text made safe to place inside markup. */
 export function escapeMarkup(text: string): string {
