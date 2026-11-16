@@ -352,6 +352,49 @@ fn proof_report_holds_a_week_to_its_certificate_conditions_and_leak_scan() {
 }
 
 #[test]
+fn proof_report_fails_a_week_whose_evidence_is_missing_or_changed() {
+    let (dir, course, id) = proof_course(true);
+    let folder = dir.path().join("packages/P01");
+    let mut week = Week::delivered(dir.path());
+    week.write();
+    assert_eq!(
+        report(&course, &id).failures(),
+        ["its leak scan didn't pass: no job's inputs were scanned"],
+        "a delivered week ran jobs"
+    );
+
+    week.job(
+        "P01-v1-0002-write-code-a1",
+        "write-code",
+        [(Whose::Helper, 10, KNOWN), (Whose::Window, 1, KNOWN)],
+        "P01",
+    );
+    week.write();
+    assert!(report(&course, &id).failures().is_empty());
+
+    fs::remove_file(folder.join("conditions.json")).expect("remove");
+    assert_eq!(
+        report(&course, &id).failures(),
+        ["conditions.json is missing or changed since it was committed"]
+    );
+    week.write();
+
+    fs::write(folder.join("usage.json"), "{}").expect("write");
+    assert_eq!(
+        report(&course, &id).failures()[0],
+        "usage.json is missing or changed since it was committed"
+    );
+    week.write();
+
+    fs::remove_dir_all(folder.join("sessions")).expect("remove");
+    assert_eq!(
+        report(&course, &id).failures(),
+        ["its leak scan didn't pass: no passing scan for P01 in P01-v1-0002-write-code-a1"],
+        "each job the ledger names needs its scanned manifest"
+    );
+}
+
+#[test]
 fn proof_report_command_exits_with_a_failure_unless_every_week_passes() {
     let (dir, _course, _id) = proof_course(true);
     let mut week = Week::delivered(dir.path());

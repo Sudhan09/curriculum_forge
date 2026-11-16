@@ -340,6 +340,18 @@ fn an_accepted_code_line_is_no_leak_but_its_comment_prose_is() {
 }
 
 #[test]
+fn an_accepted_sentence_with_an_escaped_apostrophe_is_still_found() {
+    let design = design();
+    let code = "def fetch():\n    \"\"\"Don\\'t retry a request that the server has already refused.\"\"\"\n";
+    let run = run(proof_guard(&design), &request(&[("code/fetch.py", code)]));
+    assert!(
+        matches!(&run.result, Err(AgentError::LeakFound { input, .. }) if input == "code/fetch.py"),
+        "{:?}",
+        run.result
+    );
+}
+
+#[test]
 fn a_posted_proof_job_records_its_leak_scan_in_its_manifest() {
     let design = design();
     let course = testkit::fixture_course("course-mini").expect("copy the fixture course");

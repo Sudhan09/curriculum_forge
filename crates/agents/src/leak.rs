@@ -78,6 +78,8 @@ pub struct LeakGuard {
 /// How many of a piece's words are prose: a word joined to others by a code mark, as in `retry_if_exception`, is a code name.
 fn prose_words(piece: &str) -> usize {
     piece
+        .replace("\\'", "'")
+        .replace("\\\"", "\"")
         .split_whitespace()
         .map(|token| token.trim_matches(|c: char| c.is_ascii_punctuation()))
         .filter(|token| {

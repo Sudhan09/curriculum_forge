@@ -75,6 +75,8 @@ pub struct WeekReport {
     /// None when the delivered files match their certificate, else why not.
     pub certificate: Option<String>,
     pub open_conditions: Vec<String>,
+    /// The indexed records that are missing, changed since their commit, or unreadable.
+    pub damaged: Vec<String>,
     /// The jobs scanned, or why the scan didn't pass.
     pub leak_scan: Result<usize, String>,
     pub tokens: u64,
@@ -100,6 +102,20 @@ impl Committed {
     fn json<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Option<T> {
         serde_json::from_slice(&self.read(path)?).ok()
     }
+
+    /// A record state.json indexes, read whole, or why it can't be; None when the week has no such record.
+    fn record<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<Option<T>, String> {
+        if !self
+            .state
+            .as_ref()
+            .is_some_and(|s| s.index.contains_key(path))
+        {
+            return Ok(None);
+        }
+        self.json(path)
+            .map(Some)
+            .ok_or_else(|| format!("{path} is missing or changed since it was committed"))
+    }
 }
 
 /// Reads one week's report from the course, holding no lock and writing nothing.
@@ -112,8 +128,13 @@ pub fn report(course: &Course, week: &PackageId) -> WeekReport {
         (s.phase.clone(), s.version)
     });
     let files = Committed { dir, state };
+    let mut damaged = Vec::new();
     let open_conditions = files
-        .json::<Conditions>("conditions.json")
+        .record::<Conditions>("conditions.json")
+        .unwrap_or_else(|why| {
+            damaged.push(why);
+            None
+        })
         .map(|c| c.conditions)
         .unwrap_or_default()
         .into_iter()
@@ -121,7 +142,11 @@ pub fn report(course: &Course, week: &PackageId) -> WeekReport {
         .map(|c| format!("C{}", c.number))
         .collect();
     let ledger = files
-        .json::<Ledger>("usage.json")
+        .record::<Ledger>("usage.json")
+        .unwrap_or_else(|why| {
+            damaged.push(why);
+            None
+        })
         .map(|l| l.entries)
         .unwrap_or_default();
     let tokens = |e: &Entry| e.input_tokens + e.cached_input_tokens + e.output_tokens;
@@ -154,10 +179,15 @@ pub fn report(course: &Course, week: &PackageId) -> WeekReport {
     WeekReport {
         week: week.to_string(),
         certificate: certificate(&files, week, version),
-        leak_scan: leak_scan(course, week),
+        leak_scan: leak_scan(
+            course,
+            week,
+            &ledger.iter().map(|e| e.session_id.clone()).collect(),
+        ),
         phase,
         version,
         open_conditions,
+        damaged,
         tokens: ledger.iter().map(tokens).sum(),
         helper_tokens: ledger
             .iter()
@@ -209,13 +239,13 @@ fn certificate(files: &Committed, week: &PackageId, version: u32) -> Option<Stri
     })
 }
 
-/// The jobs whose inputs passed the leak scan for this week, or why the scan didn't pass.
-fn leak_scan(course: &Course, week: &PackageId) -> Result<usize, String> {
+/// The jobs whose inputs passed the leak scan for this week, or why the scan didn't pass; each job the usage ledger names needs one.
+fn leak_scan(course: &Course, week: &PackageId, jobs: &BTreeSet<String>) -> Result<usize, String> {
     if !course.settings().proof {
         return Err("the course isn't a proof course, so no job was scanned".to_string());
     }
     let manifests = agents::session_manifests(course.dir(), week.as_str());
-    let unscanned: Vec<&str> = manifests
+    let unscanned: BTreeSet<&str> = manifests
         .iter()
         .filter(|(_, bytes)| {
             serde_json::from_slice::<agents::InputManifest>(bytes)
@@ -224,15 +254,23 @@ fn leak_scan(course: &Course, week: &PackageId) -> Result<usize, String> {
                 .is_none_or(|scan| !scan.week.eq_ignore_ascii_case(week.as_str()))
         })
         .map(|(job, _)| job.as_str())
+        .chain(
+            jobs.iter()
+                .filter(|job| !manifests.contains_key(*job))
+                .map(String::as_str),
+        )
         .collect();
-    if unscanned.is_empty() {
-        Ok(manifests.len())
-    } else {
-        Err(format!(
+    if !unscanned.is_empty() {
+        let unscanned: Vec<&str> = unscanned.into_iter().collect();
+        return Err(format!(
             "no passing scan for {week} in {}",
             unscanned.join(", ")
-        ))
+        ));
     }
+    if manifests.is_empty() {
+        return Err("no job's inputs were scanned".to_string());
+    }
+    Ok(manifests.len())
 }
 
 /// A token count with thousands separators.
@@ -256,6 +294,7 @@ impl WeekReport {
             failures.push(format!("it is {}, not delivered", self.phase));
         }
         failures.extend(self.certificate.clone());
+        failures.extend(self.damaged.clone());
         if !self.open_conditions.is_empty() {
             failures.push(format!(
                 "conditions are still open: {}",

@@ -4,7 +4,7 @@
 use std::fs;
 
 use course::{Course, PackageId};
-use forge_tools::lab::{pin, recipe};
+use forge_tools::lab::{build, pin, recipe};
 use serde_json::Value;
 
 /// The fixture course with a second week, P02, whose plan lists these tools.
@@ -57,6 +57,20 @@ fn the_lab_image_holds_the_weeks_tools_and_refuses_a_clash() {
         "{error}"
     );
 
+    for loose in [
+        "numpy",
+        "numpy==2.5.3;true",
+        "--index-url==x",
+        "numpy==2.5.3 && true",
+    ] {
+        let (_dir, course) = two_weeks(&[loose]);
+        let p02 = PackageId::parse(&course, "P02").expect("P02");
+        let error = recipe(&course, &p02).expect_err(loose).to_string();
+        assert!(
+            error.contains("isn't pinned to one version"),
+            "{loose}: {error}"
+        );
+    }
     let (_dir, loose) = two_weeks(&["numpy"]);
     let p02 = PackageId::parse(&loose, "P02").expect("P02");
     let error = recipe(&loose, &p02)
@@ -82,4 +96,33 @@ fn pinning_the_built_image_changes_only_the_labs_python_image() {
     assert_eq!(after.services.len(), before.services.len());
     assert_eq!(after.run_seconds, before.run_seconds);
     assert_eq!(after.network, before.network);
+}
+
+#[test]
+fn a_build_pins_the_digest_of_its_own_image_not_whatever_the_tag_names_now() {
+    let (dir, course) = two_weeks(&[]);
+    let p02 = PackageId::parse(&course, "P02").expect("P02");
+    let own = "e".repeat(64);
+    let tool = dir.path().join("fake-podman");
+    fs::write(
+        &tool,
+        format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = build ]; then\n  cat > /dev/null\n  \
+             while [ $# -gt 0 ]; do [ \"$1\" = --iidfile ] && echo sha256:{id} > \"$2\"; shift; done\n  exit 0\nfi\n\
+             for last; do :; done\n\
+             case \"$last\" in sha256:{id}) echo sha256:{own};; *) echo sha256:{other};; esac\n",
+            id = "b".repeat(64),
+            other = "f".repeat(64),
+        ),
+    )
+    .expect("the fake container tool");
+    let mut permissions = fs::metadata(&tool).expect("its metadata").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    fs::set_permissions(&tool, permissions).expect("make it runnable");
+
+    let image = build(&course, &p02, &tool.to_string_lossy()).expect("the lab is built");
+    assert_eq!(image, format!("localhost/forge-lab:p02@sha256:{own}"));
+    let after = Course::open(dir.path()).expect("the course loads");
+    assert_eq!(after.lab().images["python"], image);
 }

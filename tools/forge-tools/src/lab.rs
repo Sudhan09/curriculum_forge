@@ -33,6 +33,19 @@ fn library(pin: &str) -> String {
         .replace('_', "-")
 }
 
+/// Whether a tool is one library pinned to one version, in characters a shell and pip read as one plain word.
+fn pinned(pin: &str) -> bool {
+    pin.split_once("==").is_some_and(|(name, version)| {
+        let word = |text: &str| {
+            !text.is_empty()
+                && text
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".+_-".contains(c))
+        };
+        name.starts_with(|c: char| c.is_ascii_alphanumeric()) && word(name) && word(version)
+    })
+}
+
 /// The Containerfile: the course's Python image with the test tools and the tools of each week up to `through`.
 pub fn recipe(course: &Course, through: &PackageId) -> Result<String, LabError> {
     let base = course
@@ -52,12 +65,7 @@ pub fn recipe(course: &Course, through: &PackageId) -> Result<String, LabError> 
             .unwrap_or_default();
         for tool in tools {
             let pin = tool.replace(' ', "");
-            let exact = pin.split_once("==").is_some_and(|(name, version)| {
-                !name.is_empty()
-                    && !version.is_empty()
-                    && !version.contains(['=', '<', '>', ',', '*'])
-            });
-            if !exact {
+            if !pinned(&pin) {
                 return Err(LabError(format!(
                     "{week}'s tool {tool} isn't pinned to one version, such as {tool}==1.0"
                 )));
@@ -103,8 +111,24 @@ pub fn pin(course_dir: &Path, image: &str) -> Result<(), LabError> {
 pub fn build(course: &Course, through: &PackageId, tool: &str) -> Result<String, LabError> {
     let recipe = recipe(course, through)?;
     let tag = format!("localhost/forge-lab:{}", through.as_str().to_lowercase());
+    let iid = std::env::temp_dir().join(format!(
+        "forge-lab-{}-{}.iid",
+        std::process::id(),
+        through.as_str().to_lowercase()
+    ));
+    let iid_arg = iid.to_string_lossy().to_string();
     let mut child = Command::new(tool)
-        .args(["build", "--pull=never", "-t", &tag, "-f", "-", "."])
+        .args([
+            "build",
+            "--pull=never",
+            "--iidfile",
+            &iid_arg,
+            "-t",
+            &tag,
+            "-f",
+            "-",
+            ".",
+        ])
         .current_dir(course.dir())
         .stdin(Stdio::piped())
         .spawn()
@@ -116,11 +140,14 @@ pub fn build(course: &Course, through: &PackageId, tool: &str) -> Result<String,
     let built = child
         .wait()
         .map_err(|e| LabError(format!("{tool} build: {e}")))?;
-    if !built.success() {
+    let id = std::fs::read_to_string(&iid).unwrap_or_default();
+    let _removed = std::fs::remove_file(&iid);
+    let id = id.trim();
+    if !built.success() || id.is_empty() {
         return Err(LabError(format!("{tool} build failed for {tag}")));
     }
     let inspected = Command::new(tool)
-        .args(["image", "inspect", "--format", "{{.Digest}}", &tag])
+        .args(["image", "inspect", "--format", "{{.Digest}}", id])
         .output()
         .map_err(|e| LabError(format!("{tool} image inspect: {e}")))?;
     let digest = String::from_utf8_lossy(&inspected.stdout)
