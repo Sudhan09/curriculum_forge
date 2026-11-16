@@ -40,9 +40,7 @@ fn outcome_for(action: &Action) -> StepOutcome {
         Action::Examine => StepOutcome::Examined(Examination::default()),
         Action::Merge => StepOutcome::Merged,
         Action::Accept => StepOutcome::Accepted,
-        Action::Certify => StepOutcome::Certified {
-            page: b"<html></html>".to_vec(),
-        },
+        Action::Certify => StepOutcome::Certified { page: page() },
         Action::Admit => StepOutcome::Admission(ALL_FACTS),
         Action::Commit => StepOutcome::Committed {
             at_unix: 1_000,
@@ -53,6 +51,16 @@ fn outcome_for(action: &Action) -> StepOutcome {
             panic!("{action:?} is not on the clean path")
         }
     }
+}
+
+/// A real verified page: package takes no other.
+fn page() -> package::VerifiedPage {
+    let (_dir, course, _id) = open();
+    let documents = package::DOCUMENTS
+        .iter()
+        .map(|kind| ((*kind).to_string(), format!("# {kind}\n")))
+        .collect();
+    page::build(&course, &documents).expect("the page verifies")
 }
 
 fn open() -> (testkit::TempDir, Course, PackageId) {

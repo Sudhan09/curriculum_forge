@@ -483,6 +483,29 @@ fn source_files(folder: &Path, files: &mut Vec<PathBuf>) {
 }
 
 #[test]
+fn only_page_seals_a_verified_page() {
+    let root = repo_root();
+    let mut files = Vec::new();
+    source_files(&root, &mut files);
+    let sealing = concat!("sealed_by_page", "(");
+    let allowed = [
+        root.join("crates/page/src"),
+        root.join("crates/package/src"),
+    ];
+    let broken: Vec<String> = files
+        .iter()
+        .filter(|f| f.extension().is_some_and(|e| e == "rs"))
+        .filter(|f| !allowed.iter().any(|a| f.starts_with(a)))
+        .filter(|f| std::fs::read_to_string(f).is_ok_and(|t| t.contains(sealing)))
+        .map(|f| f.display().to_string())
+        .collect();
+    assert!(
+        broken.is_empty(),
+        "only page::build may make a VerifiedPage, but these files do: {broken:?}"
+    );
+}
+
+#[test]
 fn every_function_and_type_comment_is_at_most_two_lines() {
     let root = repo_root();
     let mut files = Vec::new();

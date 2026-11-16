@@ -1,9 +1,9 @@
 //! Loads and checks a course once: profile, week plans, templates, tone rules, visualization map, lab and prior work.
 
+mod store;
+
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -134,19 +134,15 @@ pub struct Course {
     lab: LabSetup,
 }
 
-fn data_error(file: &Path, reason: impl Into<String>) -> CourseError {
+pub(crate) fn data_error(file: &Path, reason: impl Into<String>) -> CourseError {
     CourseError::Data {
         file: file.to_path_buf(),
         reason: reason.into(),
     }
 }
 
-fn read_text(file: &Path) -> Result<String, CourseError> {
-    fs::read_to_string(file).map_err(|e: io::Error| data_error(file, e.to_string()))
-}
-
 fn read_json<T: DeserializeOwned>(file: &Path) -> Result<T, CourseError> {
-    serde_json::from_str(&read_text(file)?).map_err(|e| data_error(file, e.to_string()))
+    serde_json::from_str(&store::read_text(file)?).map_err(|e| data_error(file, e.to_string()))
 }
 
 fn check_schema(file: &Path, schema: u32) -> Result<(), CourseError> {
@@ -230,7 +226,7 @@ impl Course {
         let mut templates = BTreeMap::new();
         for kind in DOCUMENT_KINDS {
             let file = dir.join(format!("design/templates/{kind}.md"));
-            let text = read_text(&file)?;
+            let text = store::read_text(&file)?;
             if text.trim().is_empty() {
                 return Err(data_error(&file, "the template is empty"));
             }
@@ -238,7 +234,7 @@ impl Course {
         }
 
         let tone_file = dir.join("design/tone/rules.md");
-        let tone = read_text(&tone_file)?;
+        let tone = store::read_text(&tone_file)?;
         if tone.trim().is_empty() {
             return Err(data_error(&tone_file, "the tone rules are empty"));
         }

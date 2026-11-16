@@ -18,23 +18,7 @@ pre{overflow-x:auto;padding:.75rem;background:#f4f4f4}section{margin-bottom:3rem
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageFinding(pub String);
 
-/// A page that passed verification; only build makes one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct VerifiedPage {
-    bytes: Vec<u8>,
-}
-
-impl VerifiedPage {
-    /// The page's HTML bytes.
-    pub fn bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-
-    /// Takes the page's HTML bytes.
-    pub fn into_bytes(self) -> Vec<u8> {
-        self.bytes
-    }
-}
+pub use package::VerifiedPage;
 
 fn sha256_base64(text: &str) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -122,9 +106,7 @@ pub fn build(
     );
     let findings = verify(&page, documents);
     if findings.is_empty() {
-        Ok(VerifiedPage {
-            bytes: page.into_bytes(),
-        })
+        Ok(VerifiedPage::sealed_by_page(page.into_bytes()))
     } else {
         Err(findings)
     }
@@ -157,7 +139,14 @@ pub fn verify(page: &str, documents: &BTreeMap<String, String>) -> Vec<PageFindi
             )));
         }
     }
-    if lower.contains("url(") || lower.contains("@import") {
+    let styles = lower
+        .split("<style")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("</style>").map(|(style, _)| style));
+    if styles
+        .into_iter()
+        .any(|style| style.contains("url(") || style.contains("@import"))
+    {
         findings.push(PageFinding(
             "the page's styles load something from outside".to_string(),
         ));

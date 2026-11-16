@@ -102,9 +102,15 @@ fn a_committed_package_delivers_without_making_the_agents_or_the_lab() {
             Action::Examine => StepOutcome::Examined(Examination::default()),
             Action::Merge => StepOutcome::Merged,
             Action::Accept => StepOutcome::Accepted,
-            Action::Certify => StepOutcome::Certified {
-                page: b"<html></html>".to_vec(),
-            },
+            Action::Certify => {
+                let documents = package::DOCUMENTS
+                    .iter()
+                    .map(|kind| ((*kind).to_string(), "# Text\n".to_string()))
+                    .collect();
+                StepOutcome::Certified {
+                    page: page::build(&course, &documents).expect("the page verifies"),
+                }
+            }
             Action::Admit => StepOutcome::Admission(AdmissionFacts {
                 lab_images_present: true,
                 runs_replay: true,

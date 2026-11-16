@@ -15,6 +15,7 @@ use crate::{PackageError, State};
 pub enum CommitStage {
     TempFilesWritten,
     JournalWritten,
+    FirstFileRenamed,
     FilesRenamed,
     StateWritten,
     Done,
@@ -134,6 +135,9 @@ fn finish(dir: &Path, journal: &Journal, stop_after: CommitStage) -> Result<(), 
             if let Some(folder) = target.parent() {
                 sync_folder(folder)?;
             }
+            if stop_after == CommitStage::FirstFileRenamed {
+                return Ok(());
+            }
         } else if files::hash_file(&target)
             .ok()
             .map(|h| h.to_string())
@@ -155,6 +159,33 @@ fn finish(dir: &Path, journal: &Journal, stop_after: CommitStage) -> Result<(), 
     }
     let path = dir.join(journal_name(journal.step));
     fs::remove_file(&path).map_err(|e| std_io(&path, e))
+}
+
+const REQUEST_FILE: &str = "start.request";
+
+pub(crate) fn make_folder(dir: &Path) -> Result<(), PackageError> {
+    fs::create_dir_all(dir).map_err(|e| std_io(dir, e))
+}
+
+pub(crate) fn read_file(dir: &Path, relative: &str) -> Option<Vec<u8>> {
+    fs::read(dir.join(relative)).ok()
+}
+
+pub(crate) fn leave_request(dir: &Path) -> Result<(), PackageError> {
+    make_folder(dir)?;
+    files::write_atomic(&dir.join(REQUEST_FILE), b"start\n").map_err(io)
+}
+
+pub(crate) fn request_waits(dir: &Path) -> bool {
+    dir.join(REQUEST_FILE).is_file()
+}
+
+pub(crate) fn take_request(dir: &Path) -> Result<(), PackageError> {
+    let path = dir.join(REQUEST_FILE);
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(std_io(&path, e)),
+        _ => Ok(()),
+    }
 }
 
 pub(crate) fn write_state(dir: &Path, state: &State) -> Result<(), PackageError> {

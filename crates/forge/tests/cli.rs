@@ -1,12 +1,16 @@
 //! The command line: settings are checked at start, and start-package hands off to a background job.
 #![allow(clippy::expect_used, reason = "tests may unwrap")]
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use course::{Course, PackageId};
+use files::CourseLock;
+use package::{CommitStage, Package};
 use serde_json::Value;
 
 fn forge(config: &Path, desk: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
@@ -171,6 +175,47 @@ fn start_package_requests_and_starts_the_background_job() {
         status(&s)["step"].as_u64().expect("a step") >= 1,
         "the plan step was committed"
     );
+}
+
+#[test]
+fn start_package_never_touches_a_package_while_a_job_holds_the_lock() {
+    let s = setup();
+    let course = Course::open(s.course.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    let mut package = Package::open(&course, &id).expect("open P01");
+    let next = package.state().clone();
+    let writes = BTreeMap::from([("drafts/theory.md".to_string(), b"mid-commit".to_vec())]);
+    package
+        .commit_until(&writes, next, CommitStage::JournalWritten)
+        .expect("a commit the running job hasn't finished");
+    drop(package);
+    let journal = s.course.path().join("packages/P01/commit-1.json");
+    let lock = CourseLock::take(s.course.path()).expect("the running job's lock");
+    let path = s.course.path().to_string_lossy().to_string();
+    let out = forge(
+        s.config.path(),
+        s.desk.path(),
+        &["start-package", "P01", "--course", &path],
+        &[],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        journal.exists(),
+        "start-package replayed the running job's journal"
+    );
+    assert_eq!(status(&s)["requested"], true, "the waiting request shows");
+    drop(lock);
+    let package = Package::open(&course, &id).expect("the job opens P01");
+    assert!(
+        package.status().requested,
+        "the job takes the waiting request"
+    );
+    assert!(!Package::asked(&course, &id));
+    assert!(!journal.exists(), "the job finishes its own commit");
 }
 
 #[test]

@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 course = { path = "../course" }
+package = { path = "../package" }
 pulldown-cmark.workspace = true
 sha2.workspace = true
 

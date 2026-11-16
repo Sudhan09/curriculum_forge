@@ -129,7 +129,7 @@ impl Api {
         Course::open(&dir).map_err(ApiError::Course)
     }
 
-    /// Sets the request and starts the background job, returning at once; repeating it changes nothing.
+    /// Leaves the request and starts the background job unless one runs, returning at once; repeating it changes nothing.
     pub fn start_package(
         &self,
         course: Option<&Path>,
@@ -141,10 +141,7 @@ impl Api {
         }
         let course = self.course(course)?;
         let id = PackageId::parse(&course, package).map_err(ApiError::Course)?;
-        Package::open(&course, &id)
-            .map_err(ApiError::Package)?
-            .request()
-            .map_err(ApiError::Package)?;
+        Package::ask(&course, &id).map_err(ApiError::Package)?;
         let free = match CourseLock::take(course.dir()) {
             Ok(lock) => {
                 drop(lock);
@@ -175,6 +172,7 @@ impl Api {
             .map_or((Phase::Preparing, false, 0, 0), |s| {
                 (s.phase, s.requested, s.step, s.version)
             });
+        let requested = requested || Package::asked(&course, &id);
         let page = (phase == Phase::Delivered)
             .then(|| folder.join(format!("delivered/v{version}/page.html")));
         let message = match phase {
@@ -206,10 +204,13 @@ impl Api {
                 .join("packages")
                 .join(&entry.id)
                 .join("state.json");
-            fs::read(file)
-                .ok()
-                .and_then(|b| serde_json::from_slice::<State>(&b).ok())
-                .is_some_and(|s| s.requested && s.phase != Phase::Delivered)
+            let asked =
+                PackageId::parse(course, &entry.id).is_ok_and(|id| Package::asked(course, &id));
+            asked
+                || fs::read(file)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<State>(&b).ok())
+                    .is_some_and(|s| s.requested && s.phase != Phase::Delivered)
         })
     }
 
@@ -279,7 +280,6 @@ impl Api {
     pub fn run_job(&self, course: Option<&Path>, package: &str) -> Result<Outcome, ApiError> {
         let course = self.course(course)?;
         let id = PackageId::parse(&course, package).map_err(ApiError::Course)?;
-        let _lock = CourseLock::take(course.dir()).map_err(ApiError::Files)?;
         let desk_course = course.dir().to_path_buf();
         let agent_settings = AgentSettings {
             desk_dir: self.settings.desk_dir.clone(),
@@ -305,7 +305,20 @@ impl Api {
             clock: &SystemClock,
             tailor_minutes: self.settings.tailor_minutes,
         };
-        engine::run_package(&ctx, &id).map_err(ApiError::Engine)
+        let mut last = None;
+        loop {
+            let lock = match (CourseLock::take(course.dir()), last) {
+                (Ok(lock), _) => lock,
+                (Err(FilesError::Locked { .. }), Some(outcome)) => return Ok(outcome),
+                (Err(e), _) => return Err(ApiError::Files(e)),
+            };
+            let outcome = engine::run_package(&ctx, &id).map_err(ApiError::Engine)?;
+            drop(lock);
+            if !Package::asked(&course, &id) {
+                return Ok(outcome);
+            }
+            last = Some(outcome);
+        }
     }
 }
 

@@ -86,6 +86,46 @@ fn crash_mid_renames_finishes_the_commit() {
 }
 
 #[test]
+fn crash_after_some_renames_finishes_every_file() {
+    let f = fixture();
+    let mut package = Package::open(&f.course, &f.id).expect("open P01");
+    let next = package.state().clone();
+    let writes: BTreeMap<String, Vec<u8>> = ["answers", "practical", "theory"]
+        .iter()
+        .map(|kind| {
+            (
+                format!("drafts/{kind}.md"),
+                format!("new {kind}").into_bytes(),
+            )
+        })
+        .collect();
+    package
+        .commit_until(&writes, next, CommitStage::FirstFileRenamed)
+        .expect("commit runs");
+    let moved = fs::read(package.dir().join("drafts/answers.md")).expect("the first file moved");
+    assert_eq!(moved, b"new answers");
+    assert!(
+        !package.dir().join("drafts/theory.md").exists(),
+        "the crash must leave a later file unmoved"
+    );
+    drop(package);
+    let reopened = Package::open(&f.course, &f.id).expect("reopen P01");
+    assert_eq!(reopened.status().step, 1);
+    for kind in ["answers", "practical", "theory"] {
+        assert_eq!(
+            reopened.read(&format!("drafts/{kind}.md")),
+            Some(format!("new {kind}").into_bytes()),
+            "{kind} after recovery"
+        );
+    }
+    assert!(
+        leftovers(&reopened).is_empty(),
+        "left behind: {:?}",
+        leftovers(&reopened)
+    );
+}
+
+#[test]
 fn crash_after_state_deletes_the_finished_journal() {
     let (_f, package) = step_once(CommitStage::StateWritten);
     assert_eq!(package.status().step, 1);
@@ -144,4 +184,17 @@ fn an_unknown_schema_is_refused() {
     let text = fs::read_to_string(&path).expect("read state");
     fs::write(&path, text.replace("\"schema\": 1", "\"schema\": 9")).expect("change the schema");
     assert!(Package::open(&f.course, &f.id).is_err());
+}
+
+#[test]
+fn a_waiting_start_request_is_taken_at_the_next_open() {
+    let f = fixture();
+    Package::ask(&f.course, &f.id).expect("leave a request");
+    assert!(Package::asked(&f.course, &f.id));
+    let package = Package::open(&f.course, &f.id).expect("open P01");
+    assert!(package.status().requested);
+    assert!(
+        !Package::asked(&f.course, &f.id),
+        "the request is taken once"
+    );
 }

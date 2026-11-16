@@ -83,3 +83,20 @@ fn a_missing_document_fails_the_page() {
     let findings = page::build(&course, &docs).expect_err("the page must not verify");
     assert!(findings.iter().any(|f| f.0.contains("answers")));
 }
+
+#[test]
+fn teaching_text_about_css_never_blocks_the_page() {
+    let (_dir, course) = course();
+    let theory = "# Theory\n\nCSS can load files with `url(x.png)`.\n\n```css\n@import \"base.css\";\nbody { background: url(bg.png); }\n```\n";
+    page::build(&course, &documents(theory)).expect("escaped teaching text is not a style");
+}
+
+#[test]
+fn verify_finds_an_outside_load_inside_a_style_element() {
+    let docs = documents("# Theory\n");
+    let findings = page::verify(
+        "<html><style>@import \"https://cdn.example.com/x.css\";</style></html>",
+        &docs,
+    );
+    assert!(findings.iter().any(|f| f.0.contains("styles load")));
+}

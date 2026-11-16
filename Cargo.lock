@@ -167,6 +167,7 @@ version = "0.1.0"
 dependencies = [
  "course",
  "files",
+ "page",
  "serde",
  "serde_json",
  "testkit",
@@ -177,6 +178,7 @@ name = "page"
 version = "0.1.0"
 dependencies = [
  "course",
+ "package",
  "pulldown-cmark",
  "sha2",
  "testkit",

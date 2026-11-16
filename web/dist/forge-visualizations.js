@@ -23,9 +23,9 @@ var forgeVisualizations = (() => {
   __export(index_exports, {
     draw: () => draw
   });
-  var types = {};
+  var types = /* @__PURE__ */ new Map();
   function draw(type, container, recording) {
-    const drawType = types[type];
+    const drawType = types.get(type);
     if (drawType === void 0) {
       throw new Error(`Unknown visualization type: ${type}`);
     }

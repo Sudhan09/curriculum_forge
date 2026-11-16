@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::conditions::ConditionStatus;
 use crate::repair::{Closure, Repair, SecondOpinion};
-use crate::{Package, PackageError, Phase, SCHEMA};
+use crate::{Package, PackageError, Phase, SCHEMA, VerifiedPage};
 
 /// The three documents of a package, written in this order.
 pub const DOCUMENTS: [&str; 3] = ["theory", "practical", "answers"];
@@ -71,10 +71,26 @@ pub enum StepOutcome {
     Closed(Closure),
     SecondReviewed(Vec<SecondOpinion>),
     Accepted,
-    Certified { page: Vec<u8> },
+    Certified { page: VerifiedPage },
     Admission(AdmissionFacts),
     Committed { at_unix: u64, tailor_minutes: u64 },
     Delivered,
+}
+
+/// examination.json, acceptance.json and admission.json: every committed file's hash when the step ran.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileHashes {
+    pub schema: u32,
+    pub files: BTreeMap<String, String>,
+}
+
+/// review/findings.json: the Reviewer's findings, each as its JSON text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewFindings {
+    pub schema: u32,
+    pub findings: Vec<String>,
 }
 
 /// certificate.json: every committed file's hash at the moment the package was certified.
@@ -99,6 +115,13 @@ fn json<T: Serialize>(value: &T) -> Vec<u8> {
     let mut bytes = serde_json::to_vec_pretty(value).unwrap_or_default();
     bytes.push(b'\n');
     bytes
+}
+
+fn hashes(files: BTreeMap<String, String>) -> FileHashes {
+    FileHashes {
+        schema: SCHEMA,
+        files,
+    }
 }
 
 fn has_prefix(index: &BTreeMap<String, String>, prefix: &str) -> bool {
@@ -203,9 +226,12 @@ impl Package {
                 }
                 writes.insert(
                     "review/findings.json".to_string(),
-                    json(&examination.findings),
+                    json(&ReviewFindings {
+                        schema: SCHEMA,
+                        findings: examination.findings,
+                    }),
                 );
-                writes.insert("examination.json".to_string(), json(&judged));
+                writes.insert("examination.json".to_string(), json(&hashes(judged)));
             }
             (Action::Merge, StepOutcome::Merged) => {
                 writes.insert("conditions.json".to_string(), json(&self.merged()));
@@ -229,15 +255,19 @@ impl Package {
                 );
             }
             (Action::Accept, StepOutcome::Accepted) => {
-                writes.insert("acceptance.json".to_string(), json(&self.state.index));
+                writes.insert(
+                    "acceptance.json".to_string(),
+                    json(&hashes(self.state.index.clone())),
+                );
             }
             (Action::Certify, StepOutcome::Certified { page }) => {
-                writes.insert("page/page.html".to_string(), page.clone());
+                let page = page.into_bytes();
                 let mut files = self.state.index.clone();
                 files.insert(
                     "page/page.html".to_string(),
                     files::FileHash::of(&page).to_string(),
                 );
+                writes.insert("page/page.html".to_string(), page);
                 let certificate = Certificate {
                     schema: SCHEMA,
                     package: next.package.clone(),
@@ -256,7 +286,10 @@ impl Package {
                     next.index
                         .retain(|path, _| path != "certificate.json" && path != "acceptance.json");
                 } else {
-                    writes.insert("admission.json".to_string(), json(&self.state.index));
+                    writes.insert(
+                        "admission.json".to_string(),
+                        json(&hashes(self.state.index.clone())),
+                    );
                 }
             }
             (

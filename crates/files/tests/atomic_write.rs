@@ -2,7 +2,7 @@
 #![allow(clippy::expect_used, reason = "tests may unwrap")]
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,14 +16,22 @@ fn scratch(name: &str) -> PathBuf {
     folder
 }
 
+/// Whether the writer's temporary file exists and has some bytes, so a kill lands mid-write.
+fn temp_has_bytes(folder: &Path) -> bool {
+    fs::read_dir(folder).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            e.file_name().to_string_lossy().contains(".tmp-")
+                && e.metadata().is_ok_and(|m| m.len() > 0)
+        })
+    })
+}
+
 #[test]
 fn child_writes_a_large_file() {
     let Ok(target) = std::env::var("FILES_CHILD_TARGET") else {
         return;
     };
-    let target = PathBuf::from(target);
-    fs::write(target.with_extension("started"), b"").expect("mark the start");
-    files::write_atomic(&target, &vec![b'n'; NEW_SIZE]).expect("write the new file");
+    files::write_atomic(&PathBuf::from(target), &vec![b'n'; NEW_SIZE]).expect("write the new file");
 }
 
 #[test]
@@ -37,14 +45,14 @@ fn atomic_write_killed_midway_leaves_the_old_file() {
         .spawn()
         .expect("start the writer");
     let started = Instant::now();
-    while !target.with_extension("started").exists() {
+    while !temp_has_bytes(&folder) {
         assert!(
             started.elapsed() < Duration::from_secs(30),
-            "the writer never started"
+            "the writer never started writing"
         );
         thread::sleep(Duration::from_millis(1));
     }
-    child.kill().expect("kill the writer");
+    child.kill().expect("kill the writer mid-write");
     let _waited = child.wait();
     let bytes = fs::read(&target).expect("the file is still there");
     assert!(

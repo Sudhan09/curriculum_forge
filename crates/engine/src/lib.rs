@@ -263,9 +263,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
                     })
                     .collect();
                 match page::build(ctx.course, &documents) {
-                    Ok(verified) => StepOutcome::Certified {
-                        page: verified.into_bytes(),
-                    },
+                    Ok(verified) => StepOutcome::Certified { page: verified },
                     Err(findings) => {
                         return Err(EngineError::Page(
                             findings.into_iter().map(|f| f.0).collect(),

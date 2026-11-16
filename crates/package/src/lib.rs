@@ -7,7 +7,6 @@ mod store;
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use course::{Course, PackageId};
@@ -18,8 +17,8 @@ pub use conditions::{
     Actor, ChartError, Condition, ConditionChange, ConditionStatus, Finding, FindingId, MAX_TRIES,
 };
 pub use flow::{
-    Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, Recordings,
-    SessionOutcome, StepOutcome,
+    Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, FileHashes,
+    Recordings, ReviewFindings, SessionOutcome, StepOutcome,
 };
 pub use repair::{
     Closure, ConditionsFile, Repair, RepairMark, ReviewVerdict, SecondOpinion, Verdict,
@@ -89,6 +88,28 @@ pub struct State {
     pub index: BTreeMap<String, String>,
 }
 
+/// A reading page that page::build verified; certification and delivery take nothing else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedPage(Vec<u8>);
+
+impl VerifiedPage {
+    /// Only page::build calls this, after verifying the page; a repository test holds every other crate to it.
+    #[doc(hidden)]
+    pub fn sealed_by_page(bytes: Vec<u8>) -> VerifiedPage {
+        VerifiedPage(bytes)
+    }
+
+    /// The page's bytes.
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// The page's bytes, taken.
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.0
+    }
+}
+
 /// What a package shows to status readers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
@@ -106,15 +127,25 @@ pub struct Package {
 }
 
 impl Package {
-    /// Opens a package, creating its folder on first use and finishing any commit a crash cut short.
+    /// The package's folder inside the course.
+    fn folder(course: &Course, id: &PackageId) -> PathBuf {
+        course.dir().join("packages").join(id.as_str())
+    }
+
+    /// Leaves the learner's start request for the job that holds the course lock; safe without the lock.
+    pub fn ask(course: &Course, id: &PackageId) -> Result<(), PackageError> {
+        store::leave_request(&Package::folder(course, id))
+    }
+
+    /// Whether a start request waits for the job to take it.
+    pub fn asked(course: &Course, id: &PackageId) -> bool {
+        store::request_waits(&Package::folder(course, id))
+    }
+
+    /// Opens a package under the course lock: finishes any cut-short commit, then takes a waiting start request.
     pub fn open(course: &Course, id: &PackageId) -> Result<Package, PackageError> {
-        let dir = course.dir().join("packages").join(id.as_str());
-        fs::create_dir_all(&dir).map_err(|e| {
-            PackageError::Files(FilesError::Io {
-                path: dir.clone(),
-                source: e,
-            })
-        })?;
+        let dir = Package::folder(course, id);
+        store::make_folder(&dir)?;
         let found = store::recover(&dir, store::read_state(&dir)?)?;
         let state = match found {
             Some(state) => state,
@@ -132,11 +163,16 @@ impl Package {
                 state
             }
         };
-        Ok(Package {
+        let mut package = Package {
             id: id.clone(),
             dir,
             state,
-        })
+        };
+        if store::request_waits(&package.dir) {
+            package.request()?;
+            store::take_request(&package.dir)?;
+        }
+        Ok(package)
     }
 
     /// The package's id.
@@ -166,7 +202,7 @@ impl Package {
     /// A committed file's bytes; a file the index doesn't list, or whose hash differs, doesn't exist.
     pub fn read(&self, relative: &str) -> Option<Vec<u8>> {
         let hash = self.state.index.get(relative)?;
-        let bytes = fs::read(self.dir.join(relative)).ok()?;
+        let bytes = store::read_file(&self.dir, relative)?;
         (FileHash::of(&bytes).as_str() == hash).then_some(bytes)
     }
 

@@ -206,9 +206,10 @@ impl Package {
             }
         }
         let judged = judged_files(&self.state.index);
-        let findings: Vec<String> = self
+        let findings = self
             .read("review/findings.json")
-            .and_then(|b| serde_json::from_slice(&b).ok())
+            .and_then(|b| serde_json::from_slice::<crate::ReviewFindings>(&b).ok())
+            .map(|r| r.findings)
             .unwrap_or_default();
         for text in findings {
             freeze(&mut conditions, reviewer_finding(&text, &judged));
