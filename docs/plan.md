@@ -560,7 +560,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, condition chart rows |
 | Depends on | M1.18 |
-| Status | Now |
+| Status | Done |
 
 #### M2.2. Examine, merge and repair
 
@@ -574,7 +574,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, next_action rows |
 | Depends on | M2.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.3. Close conditions on the diff only
 
@@ -1920,6 +1920,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:26 | M1.17 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:29 | M1.18 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:29 | M1 | Main check passed | push |
+| 2026-11-16 17:31 | M2.1 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

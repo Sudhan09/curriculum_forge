@@ -108,3 +108,4 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.17: CI installs cargo-deny with taiki-e/install-action and gitleaks from its release, checked against the published SHA-256; every action is pinned by a full commit hash, which a repository rule checks.
 - M1.18: forge mcp is a small hand-written JSON-RPC loop over standard input and output; next_job long-polls up to 50 seconds and answers done only when every requested package is delivered.
 - M1.18: The end-to-end test runs in about 10 seconds: the job desk polls every 2 seconds and Podman records the script in under a second.
+- M2.1: Condition::move_to is the only way a condition changes; the allowed moves and their actors are one match, so the chart has one home.

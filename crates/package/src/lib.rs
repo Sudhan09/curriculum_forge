@@ -1,5 +1,6 @@
 //! A package's lifecycle and the rules for clean, conditions, closure and invalidation; decides the next action.
 
+mod conditions;
 mod flow;
 mod store;
 
@@ -12,6 +13,9 @@ use course::{Course, PackageId};
 use files::{FileHash, FilesError};
 use serde::{Deserialize, Serialize};
 
+pub use conditions::{
+    Actor, ChartError, Condition, ConditionChange, ConditionStatus, Finding, FindingId, MAX_TRIES,
+};
 pub use flow::{
     Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, Recordings,
     SessionOutcome, StepOutcome,
