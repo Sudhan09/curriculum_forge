@@ -912,7 +912,7 @@ Status: Now
 | Check | `cargo test -p repo-tests --locked` passes |
 | Bar comes from | Design, decision note: agents are fresh helpers inside the learner's open window |
 | Depends on | M4.3 |
-| Status | Now |
+| Status | Done |
 
 #### M4.5. Run a real Codex window on the fixture's jobs
 
@@ -1964,6 +1964,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 19:14 | M4.1 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:22 | M4.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:46 | M4.3 | Done in 1 attempt(s) | commit |
+| 2026-11-16 19:49 | M4.4 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

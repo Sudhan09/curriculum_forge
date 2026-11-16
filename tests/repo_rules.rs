@@ -770,3 +770,21 @@ fn every_action_is_pinned_by_its_full_commit_hash() {
         );
     }
 }
+
+#[test]
+fn the_skill_names_both_job_tools() {
+    let skill = std::fs::read_to_string(repo_root().join("skill/SKILL.md")).unwrap_or_default();
+    for word in [
+        "next_job",
+        "submit_job",
+        "`job`",
+        "`wait`",
+        "`done`",
+        "`accepted`",
+        "`refused`",
+        "`stale`",
+        "continue_helper",
+    ] {
+        assert!(skill.contains(word), "skill/SKILL.md never names {word}");
+    }
+}
