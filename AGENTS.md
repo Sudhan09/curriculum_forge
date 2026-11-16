@@ -78,3 +78,6 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.1: After a quick manifest experiment, run plain `cargo metadata` to refresh Cargo.lock before running with `--locked`.
 - M1.1: Inside the builder sandbox, `git status` lists untracked masked files such as .bashrc, .github and .mcp.json. They are sandbox mounts, not changes from this card, so I left them alone.
 - M1.1: `cargo deny check` downloads the advisory database from github.com on each run.
+- M1.2: M1.2: The comment rule scans every folder except hidden ones (.loop, .cache, .git), target, node_modules, dist and `__pycache__`. Put code samples in Rust tests as `concat!` lines that start with `"`, so the scan doesn't read them as real comments.
+- M1.2: M1.2: The rule counts comment lines that hold words. Lines that are only `///`, `/**`, `*/` or `"""` don't count.
+- M1.2: M1.2: Claude Code won't let a builder session write .pre-commit-config.yaml in don't-ask mode, even when the card allows the path. A card that needs this file has to be done outside the builder session.

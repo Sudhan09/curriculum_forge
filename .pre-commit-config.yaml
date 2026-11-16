@@ -1,0 +1,28 @@
+# Fast checks before each commit, using the tools the repository pins. check.sh runs the full list.
+# Install once with: pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: rustfmt
+        name: rustfmt
+        entry: cargo fmt --all --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: biome
+        name: Biome
+        entry: bash -c 'cd web && node_modules/.bin/biome ci .'
+        language: system
+        files: ^web/
+        pass_filenames: false
+      - id: ruff
+        name: Ruff
+        entry: bash -c 'cd runners/python && uv run --locked ruff format --check && uv run --locked ruff check'
+        language: system
+        files: ^runners/python/
+        pass_filenames: false
+      - id: gitleaks
+        name: gitleaks
+        entry: gitleaks git --pre-commit --staged --redact --no-banner --verbose
+        language: system
+        pass_filenames: false
