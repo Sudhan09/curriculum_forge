@@ -75,6 +75,15 @@ fn opens_brief(text: &str, job_id: &str) -> bool {
         .any(|line| line.trim() == format!("Job {job_id}"))
 }
 
+/// Whether a user message opens another job's brief: a line that is "Job" and a different id.
+fn opens_other_brief(text: &str, job_id: &str) -> bool {
+    text.lines().any(|line| {
+        line.trim()
+            .strip_prefix("Job ")
+            .is_some_and(|id| !id.is_empty() && !id.contains(' ') && id != job_id)
+    })
+}
+
 /// The text of a user message line, from either way Codex logs it.
 fn user_text(line: &Value) -> Option<String> {
     let payload = &line["payload"];
@@ -131,6 +140,7 @@ struct Found {
     helper_turns: BTreeSet<String>,
     ended_turns: BTreeSet<String>,
     window: Option<Tokens>,
+    window_turns: BTreeSet<String>,
 }
 
 /// A log line's time in Unix seconds, from its "timestamp" such as 2026-11-16T10:00:00.000Z.
@@ -188,11 +198,19 @@ fn read_session(text: &str, job_id: &str, since_unix: u64) -> Found {
             models.insert(turn.clone(), model.to_string());
         }
         let recent = unix_seconds(line).is_none_or(|at| at >= since_unix);
-        if recent && user_text(line).is_some_and(|t| opens_brief(&t, job_id)) {
+        let text = recent
+            .then(|| user_text(line))
+            .flatten()
+            .unwrap_or_default();
+        if opens_brief(&text, job_id) {
             found.helper_turns.insert(turn.clone());
             if let Some((_, works_on)) = turns.last_mut() {
                 *works_on = Some(true);
             }
+        } else if opens_other_brief(&text, job_id)
+            && let Some((_, works_on)) = turns.last_mut()
+        {
+            *works_on = Some(false);
         }
         if recent && is_helper && tool_line(line) {
             let text = line.to_string();
@@ -232,6 +250,7 @@ fn read_session(text: &str, job_id: &str, since_unix: u64) -> Found {
                 add(&mut found.helper, &model, &line["payload"]["usage"]);
             } else if since_last_response {
                 add(&mut found.window, &model, &line["payload"]["usage"]);
+                found.window_turns.insert(turn);
             }
             since_last_response = false;
         }
@@ -282,6 +301,7 @@ pub fn read_codex(folders: &[PathBuf], job_id: &str, posted_unix: u64) -> JobUsa
     let (mut helper, mut window) = (None, None);
     let mut helper_seen = false;
     let mut helper_open = false;
+    let mut window_open = false;
     for log in session_logs(folders, posted_unix) {
         let Ok(text) = fs::read_to_string(&log) else {
             continue;
@@ -295,6 +315,10 @@ pub fn read_codex(folders: &[PathBuf], job_id: &str, posted_unix: u64) -> JobUsa
             .helper_turns
             .iter()
             .any(|t| !found.ended_turns.contains(t));
+        window_open |= found
+            .window_turns
+            .iter()
+            .any(|t| !found.ended_turns.contains(t));
         sum(&mut helper, found.helper);
         sum(&mut window, found.window);
     }
@@ -303,7 +327,11 @@ pub fn read_codex(folders: &[PathBuf], job_id: &str, posted_unix: u64) -> JobUsa
         (true, true, _) => Reading::Pending,
         (true, false, tokens) => Reading::Known(tokens.unwrap_or_default()),
     };
-    let window = window.map_or(Reading::Unknown, Reading::Known);
+    let window = match (window, window_open) {
+        (None, _) => Reading::Unknown,
+        (Some(_), true) => Reading::Pending,
+        (Some(tokens), false) => Reading::Known(tokens),
+    };
     JobUsage { helper, window }
 }
 

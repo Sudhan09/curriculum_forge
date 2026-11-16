@@ -277,3 +277,19 @@ fn an_accepted_sentence_wrapped_onto_two_lines_is_still_found() {
     );
     posted_nothing(&run);
 }
+
+#[test]
+fn a_sentence_wrapped_right_under_a_heading_is_still_found() {
+    let design = design();
+    let wrapped = LEAKED.replacen(" while ", "\nwhile ", 1);
+    let leaking = request(&[(
+        "prior/notes.md",
+        &format!("# Notes\n{wrapped}\n- an item\n"),
+    )]);
+    let run = run(proof_guard(&design), &leaking);
+    assert!(
+        matches!(&run.result, Err(AgentError::LeakFound { input, .. }) if input == "prior/notes.md"),
+        "{:?}",
+        run.result
+    );
+}

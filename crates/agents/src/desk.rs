@@ -283,6 +283,14 @@ impl FileDesk {
     }
 }
 
+/// A file's bytes, only when it is a plain file: never a link, a pipe or a device, which could hang or leave the folder.
+fn read_plain(path: &Path) -> Option<Vec<u8>> {
+    fs::symlink_metadata(path)
+        .ok()
+        .filter(|m| m.file_type().is_file())
+        .and_then(|_| fs::read(path).ok())
+}
+
 /// Every file in the job's staging folder with its hash, so a refusal is remembered only for the files it judged.
 fn staged_files(ticket: &JobTicket) -> String {
     let mut found = Vec::new();
@@ -290,10 +298,13 @@ fn staged_files(ticket: &JobTicket) -> String {
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            let kind = fs::symlink_metadata(&path).map(|m| m.file_type());
+            if kind.as_ref().is_ok_and(fs::FileType::is_dir) {
                 stack.push(path);
-            } else if let Ok(bytes) = fs::read(&path) {
+            } else if let Some(bytes) = read_plain(&path) {
                 found.push(format!("{} {}", path.display(), hash(&bytes)));
+            } else {
+                found.push(format!("{} not a plain file", path.display()));
             }
         }
     }
@@ -311,7 +322,7 @@ fn inputs_unchanged(folder: &Path, ticket: &JobTicket) -> Result<(), String> {
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let path = entry.path();
-            if path.is_dir() {
+            if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_dir()) {
                 stack.push(path);
             } else if let Ok(relative) = path.strip_prefix(&inputs) {
                 found.push(relative.to_string_lossy().replace('\\', "/"));
@@ -319,8 +330,8 @@ fn inputs_unchanged(folder: &Path, ticket: &JobTicket) -> Result<(), String> {
         }
     }
     for entry in &manifest.files {
-        let now = fs::read(inputs.join(&entry.path)).map(|b| hash(&b));
-        if now.ok().as_deref() != Some(entry.hash.as_str()) {
+        let now = read_plain(&inputs.join(&entry.path)).map(|b| hash(&b));
+        if now.as_deref() != Some(entry.hash.as_str()) {
             return Err(format!(
                 "the input copy inputs/{} changed; inputs are read-only, so put it back as it was",
                 entry.path
@@ -360,8 +371,9 @@ fn collect_output(ticket: &JobTicket, reply: &Value) -> Result<BTreeMap<String, 
             ));
         }
         let source = ticket.staging_folder.join("out").join(path);
-        let bytes = fs::read(&source)
-            .map_err(|_| format!("{path} is listed but not written under out/"))?;
+        let bytes = read_plain(&source).ok_or_else(|| {
+            format!("{path} is listed but not written under out/ as a plain file")
+        })?;
         output.insert(path.to_string(), bytes);
     }
     Ok(output)

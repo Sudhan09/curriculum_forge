@@ -186,10 +186,8 @@ fn an_engine_fault_pause_retries_after_ten_minutes() {
     assert_eq!(run(&f), Outcome::Delivered(1));
 }
 
-#[test]
-fn every_ended_job_a_window_took_gets_its_usage_entries() {
-    let f = fixture();
-    let job_id = "P01-v1-0001-write-code-a1";
+/// Plants a job folder as a window that took the job and saw it closed would leave it.
+fn plant_ended_job(f: &Fixture, job_id: &str) {
     let folder = f.course.dir().join("packages/P01/sessions").join(job_id);
     std::fs::create_dir_all(&folder).expect("a job folder");
     let ticket = agents::JobTicket {
@@ -214,6 +212,13 @@ fn every_ended_job_a_window_took_gets_its_usage_entries() {
         "closed.json",
         serde_json::json!({"why": "no reply in time"}),
     );
+}
+
+#[test]
+fn every_ended_job_a_window_took_gets_its_usage_entries() {
+    let f = fixture();
+    let job_id = "P01-v1-0001-write-code-a1";
+    plant_ended_job(&f, job_id);
     assert_eq!(run(&f), Outcome::Delivered(1));
     let ledger = Package::open(&f.course, &f.id)
         .expect("open P01")
@@ -241,5 +246,24 @@ fn every_ended_job_a_window_took_gets_its_usage_entries() {
             ),
         ],
         "a stale attempt counts too; this tool's logs aren't read yet"
+    );
+}
+
+#[test]
+fn recording_usage_never_moves_the_step_a_restarted_job_is_named_from() {
+    let f = fixture();
+    let mut package = Package::open(&f.course, &f.id).expect("open P01");
+    package
+        .apply(package::StepOutcome::Planned {
+            brief: b"{}".to_vec(),
+        })
+        .expect("plan");
+    let step = package.state().step;
+    plant_ended_job(&f, "P01-v1-0001-write-code-a1");
+    run(&f);
+    assert_eq!(
+        f.desk.job_ids().first().map(String::as_str),
+        Some(format!("P01-v1-{:04}-write-code-a1", step + 1).as_str()),
+        "the first job after a restart is named from the state it opened with"
     );
 }

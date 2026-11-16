@@ -98,3 +98,24 @@ fn a_helper_found_by_its_brief_keeps_its_correction_turns() {
         "the correction turn still runs"
     );
 }
+
+#[test]
+fn another_jobs_brief_ends_a_reused_helpers_claim() {
+    assert_eq!(
+        read_codex(&logs(), "P03-v1-0003-review-a1", 0).helper,
+        tokens("gpt-6-luna", 100, 0, 0)
+    );
+    assert_eq!(
+        read_codex(&logs(), "P03-v1-0004-close-a1", 0).helper,
+        tokens("gpt-6-luna", 40, 0, 0)
+    );
+}
+
+#[test]
+fn a_window_still_in_its_turn_is_pending() {
+    assert_eq!(
+        read_codex(&logs(), "P03-v1-0005-review-a1", 0).window,
+        Reading::Pending,
+        "the turn that handed the job in may still log tokens for it"
+    );
+}

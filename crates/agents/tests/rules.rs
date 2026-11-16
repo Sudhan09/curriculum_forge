@@ -407,3 +407,25 @@ fn a_restart_keeps_count_of_jobs_refused_twice() {
         other => panic!("expected WrongShape, got {other:?}"),
     }
 }
+
+#[test]
+fn a_pipe_in_the_staging_folder_never_blocks_a_reply() {
+    let s = setup();
+    let ticket = posted(&s, &request());
+    let window = FileDesk::new(s.course.path());
+    window.take("window-1", "codex", 1_000).expect("take");
+    write_theory(&ticket, "# Theory\n");
+    let pipe = ticket.staging_folder.join("out/stuck");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .expect("mkfifo runs");
+    assert!(made.success());
+    assert_eq!(
+        window
+            .submit(&ticket.job_id, &theory_reply())
+            .expect("submit"),
+        Submitted::Accepted,
+        "an unlisted pipe is never opened"
+    );
+}

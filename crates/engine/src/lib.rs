@@ -449,7 +449,6 @@ pub fn run_package<D: JobDesk, L: Lab>(
     let mut flagged = false;
     loop {
         package.use_time(ctx.clock.now_unix());
-        record_job_usage(ctx.course, &mut package).map_err(EngineError::Package)?;
         let action = package.next_action();
         let started = Instant::now();
         let (outcome, finished_job) = match action {
@@ -473,6 +472,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
             continue;
         }
         log_step(&package, &action, started);
+        record_job_usage(ctx.course, &mut package).map_err(EngineError::Package)?;
         if !flagged && package.over_usage(package::USAGE_TARGET_TOKENS) {
             flagged = true;
             tracing::warn!(
@@ -489,6 +489,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
 }
 
 /// Reads the usage of every ended job a window took into the ledger, and fills entries still pending.
+/// It runs only right after a step commits, so its own commits never move the step a restarted job's id is made from.
 fn record_job_usage(course: &Course, package: &mut Package) -> Result<(), PackageError> {
     use package::{UsageEntry, UsageState, Whose};
     for job in agents::taken_jobs(course.dir(), package.id().as_str()) {

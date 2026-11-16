@@ -75,7 +75,7 @@ pub struct LeakGuard {
 }
 
 /// Calls `found` with the hash of each sentence of at least ten words, in lower case without punctuation,
-/// split per line and again per paragraph with its line breaks joined, so rewrapping hides nothing.
+/// split per line and again per Markdown block with its line breaks joined, so rewrapping hides nothing.
 fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
     let mut part = |piece: &str| {
         let plain: String = piece
@@ -112,15 +112,35 @@ fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
         part(&line[start..]);
     };
     let mut paragraph: Vec<&str> = Vec::new();
+    let flush = |paragraph: &mut Vec<&str>, split: &mut dyn FnMut(&str)| {
+        if paragraph.len() > 1 {
+            split(&paragraph.join(" "));
+        }
+        paragraph.clear();
+    };
     for line in text.lines().chain([""]) {
-        if line.trim().is_empty() {
-            if paragraph.len() > 1 {
-                split(&paragraph.join(" "));
-            }
-            paragraph.clear();
+        split(line);
+        let mut body = line.trim();
+        while let Some(rest) = body.strip_prefix('>') {
+            body = rest.trim_start();
+        }
+        let list_item = body.starts_with("- ")
+            || body.starts_with("* ")
+            || body.starts_with("+ ")
+            || body
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        if body.is_empty()
+            || body.starts_with('#')
+            || body.starts_with("```")
+            || body.starts_with('|')
+        {
+            flush(&mut paragraph, &mut split);
         } else {
-            split(line);
-            paragraph.push(line.trim());
+            if list_item {
+                flush(&mut paragraph, &mut split);
+            }
+            paragraph.push(body);
         }
     }
 }
