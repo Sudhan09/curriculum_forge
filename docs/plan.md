@@ -1252,7 +1252,7 @@ Status: Now
 | Check | `cargo test -p checks -p repo-tests --locked` passes with the new records |
 | Bar comes from | Goal 32 |
 | Depends on | M6.11 |
-| Status | Owner |
+| Status | Done |
 
 ### M7. Writer, Reviewer, Coach and fixes
 
@@ -1274,7 +1274,7 @@ Status: Waiting
 | Check | `cargo test -p agents -p engine --locked` passes |
 | Bar comes from | Low-level design 9, Phase: orders row |
 | Depends on | M6.12 |
-| Status | Waiting |
+| Status | Now |
 
 #### M7.2. Run the Reviewer's full review
 
@@ -2109,6 +2109,8 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 23:15 | M6.9 | Done in 1 attempt(s) | commit |
 | 2026-11-16 23:25 | M6.10 | Done in 1 attempt(s) | commit |
 | 2026-11-16 23:28 | M6.11 | Done in 1 attempt(s) | commit |
+| 2026-11-17 00:07 | M6.12 | Calibrated against gpt-6.1-sol at xhigh on 52 hand-marked texts. Judging: banned (33 of 33 right, Sol 25), leaks (9 of 12, Sol 6) and words (30 of 31, Sol 29), each in milliseconds against Sol's minutes. Shadow: answers (33 of 34, Sol 34), links (27 of 28, Sol 28) and replay (16 of 18, Sol 17) lose; flow, shape and taught tie at 10 to 13 texts; accepted, coverage and lines have no texts | calibrate |
+| 2026-11-17 00:09 | M6.12 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

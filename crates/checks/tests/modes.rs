@@ -72,5 +72,14 @@ fn an_uncalibrated_check_is_shadow_and_its_rule_goes_to_the_reviewer() {
     let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
     let course = Course::open(dir.path()).expect("the fixture course loads");
     let reports = run_all(&CheckInputs::new(&course, BTreeMap::new()));
-    assert!(reports.iter().all(|r| r.mode == Mode::Shadow));
+    for report in &reports {
+        let record = records
+            .iter()
+            .find(|r| r.check == report.check)
+            .expect("every check has a record");
+        assert_eq!(report.mode, record.mode, "{}", report.check);
+        if record.texts == 0 {
+            assert_eq!(report.mode, Mode::Shadow, "{}", report.check);
+        }
+    }
 }
