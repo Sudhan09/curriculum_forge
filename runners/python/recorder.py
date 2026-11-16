@@ -33,7 +33,8 @@ def main(argv: list[str]) -> int:
     options = parser.parse_args(argv)
     script = os.path.abspath(options.script)
     sys.argv = [script, *options.args]
-    sys.path.insert(0, os.path.dirname(script))
+    folder = os.path.dirname(script)
+    sys.path[0:0] = [folder, os.path.join(folder, "src")]
     code = 0
     with open(options.out, "w", encoding="utf-8") as out:
         sys.settrace(make_tracer(script, out))

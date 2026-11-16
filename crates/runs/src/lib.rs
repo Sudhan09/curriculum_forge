@@ -303,7 +303,7 @@ impl<L: Lab> Runs<L> {
             }))
     }
 
-    /// Records the package's Python script in the course's pinned image and returns its recorded run.
+    /// Records the package's entry script in the course's pinned image and returns its recorded run.
     pub fn record_package(
         &self,
         course: &Course,
@@ -312,12 +312,9 @@ impl<L: Lab> Runs<L> {
         let image = course.lab().images.get("python").ok_or_else(|| {
             RunError::LabUnavailable("the course's lab names no python image".to_string())
         })?;
-        let entry = code
-            .keys()
-            .find(|path| path.starts_with("code/") && path.ends_with(".py"))
-            .ok_or_else(|| {
-                RunError::LabUnavailable("the package has no Python script".to_string())
-            })?;
+        let entry = entry_script(code).ok_or_else(|| {
+            RunError::LabUnavailable("the package has no Python script".to_string())
+        })?;
         let scratch = Scratch(std::env::temp_dir().join(format!(
             "forge-record-{}-{}",
             std::process::id(),
@@ -403,4 +400,19 @@ impl<L: Lab> Runs<L> {
             runs: BTreeMap::from([(recording_id, run.to_json().into_bytes())]),
         })
     }
+}
+
+/// The script a package runs: code/main.py, else the first source file that is neither an __init__.py nor a test.
+fn entry_script(code: &BTreeMap<String, Vec<u8>>) -> Option<&String> {
+    let main = code.keys().find(|path| *path == "code/main.py");
+    main.or_else(|| {
+        code.keys().find(|path| {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            path.starts_with("code/")
+                && path.ends_with(".py")
+                && name != "__init__.py"
+                && !name.starts_with("test_")
+                && !path.contains("/tests/")
+        })
+    })
 }

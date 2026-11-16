@@ -954,7 +954,7 @@ Status: Now
 | Check | `cargo test -p runs --locked` and `./check.sh containers` pass |
 | Bar comes from | M4.5's first result: P01 delivered with no help from the delegate |
 | Depends on | M4.7 |
-| Status | Now |
+| Status | Done |
 
 #### M4.5. Run a real Codex window on the fixture's jobs
 
@@ -2013,6 +2013,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 19:49 | M4.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 20:11 | M4.6 | Done in 1 attempt(s) | commit |
 | 2026-11-16 20:30 | M4.7 | Done in 1 attempt(s) | commit |
+| 2026-11-16 20:31 | M4.8 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

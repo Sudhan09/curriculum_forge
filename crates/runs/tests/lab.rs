@@ -196,3 +196,73 @@ fn a_recorded_run_replays_on_this_computer() {
             .expect("the replay runs")
     );
 }
+
+/// The script the lab was asked to run for a package's code.
+fn entry_for(code: &[(&str, &str)]) -> String {
+    let (_dir, course) = course();
+    let runs = Runs::new(testkit::FakeLab::default());
+    let code: BTreeMap<String, Vec<u8>> = code
+        .iter()
+        .map(|(path, text)| ((*path).to_string(), text.as_bytes().to_vec()))
+        .collect();
+    runs.record_package(&course, &code).expect("recorded");
+    let spec = runs
+        .lab()
+        .specs
+        .lock()
+        .expect("specs")
+        .first()
+        .cloned()
+        .expect("one spec");
+    spec.command.last().cloned().unwrap_or_default()
+}
+
+#[test]
+fn the_lab_runs_the_codes_main_py() {
+    let package = [
+        ("code/src/tool/__init__.py", "from .core import double\n"),
+        (
+            "code/src/tool/core.py",
+            "def double(x):\n    return x * 2\n",
+        ),
+        ("code/tests/test_core.py", "def test_double():\n    pass\n"),
+    ];
+    let mut with_main = package.to_vec();
+    with_main.push((
+        "code/main.py",
+        "from tool import double\nprint(double(3))\n",
+    ));
+    assert_eq!(entry_for(&with_main), "/code/main.py");
+    assert_eq!(
+        entry_for(&package),
+        "/code/src/tool/core.py",
+        "never an __init__.py or a test"
+    );
+}
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn a_main_py_imports_its_package_from_src() {
+    let (_dir, course) = course();
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
+    let code = BTreeMap::from([
+        (
+            "code/src/tool/__init__.py".to_string(),
+            b"from .core import double\n".to_vec(),
+        ),
+        (
+            "code/src/tool/core.py".to_string(),
+            b"def double(x):\n    return x * 2\n".to_vec(),
+        ),
+        (
+            "code/main.py".to_string(),
+            b"from tool import double\nprint(double(3))\n".to_vec(),
+        ),
+    ]);
+    let run = only_run(
+        &Runs::new(lab)
+            .record_package(&course, &code)
+            .expect("recorded"),
+    );
+    assert_eq!((run.exit_code, run.output.as_str()), (0, "6\n"));
+}
