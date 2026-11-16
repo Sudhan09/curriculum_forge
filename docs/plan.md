@@ -792,7 +792,7 @@ Status: Now
 | Check | `cargo test -p course --locked` passes |
 | Bar comes from | Low-level design 9, the course row |
 | Depends on | M2.16 |
-| Status | Now |
+| Status | Done |
 
 #### M3.2. Load templates, tone rules, the picture map, the lab and the profile
 
@@ -806,7 +806,7 @@ Status: Now
 | Check | `cargo test -p course --locked` passes |
 | Bar comes from | Low-level design 5, LabSetup rule |
 | Depends on | M3.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M3.3. Give each package its prior work
 
@@ -1949,6 +1949,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:43 | M2.15 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:47 | M2.16 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:47 | M2 | Main check passed | push |
+| 2026-11-16 18:51 | M3.1 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

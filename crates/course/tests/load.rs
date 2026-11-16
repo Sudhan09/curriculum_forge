@@ -34,7 +34,7 @@ fn loading_the_fixture_course_checks_every_part() {
     assert_eq!(course.settings().line_targets.answers, 15);
     let p01 = PackageId::parse(&course, "P01").expect("P01 is in the curriculum");
     let plan = course.week_plan(&p01).expect("P01 has a plan");
-    assert_eq!(plan.concepts.len(), 1);
+    assert_eq!(plan.concepts.len(), 3);
     for kind in course::DOCUMENT_KINDS {
         assert!(
             course.template(kind).is_some_and(|t| !t.is_empty()),

@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// The schema number every course JSON file carries in round 1.
 pub const SCHEMA: u32 = 1;
@@ -72,14 +73,148 @@ struct CurriculumFile {
     packages: Vec<CurriculumEntry>,
 }
 
-/// One package's compiled plan; round 1's skeleton reads its objective and concepts.
-#[derive(Clone, Debug, Deserialize)]
+/// A learner-facing string, with the source wording when the learner form differs.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Text {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<String>,
+}
+
+/// A document's word band: its name and the fewest and most words.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Band {
+    pub name: String,
+    pub min: u32,
+    pub max: u32,
+}
+
+/// One entry of a plan's bands: a whole band, or a single word limit such as theory_max.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum BandEntry {
+    Band(Band),
+    Words(u32),
+}
+
+/// One study day of the week, with how its work is verified.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PlanDay {
+    pub day: String,
+    pub weekday: String,
+    pub shape: Option<String>,
+    pub verify: String,
+    pub title: Text,
+}
+
+/// One concept the week covers, on its day, as taught, recalled, replayed or for awareness only.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Concept {
+    pub day: String,
+    pub status: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<String>,
+}
+
+/// A contract a package hands on: the package, the weeks it was built in, and its public face.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Contract {
+    pub package: String,
+    pub built_in: String,
+    pub contract: String,
+}
+
+/// One package's compiled plan from the repo engine, read as it wrote it; the import adds the schema.
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WeekPlan {
     pub schema: u32,
     pub id: String,
-    pub objective: String,
-    pub concepts: Vec<String>,
+    pub kind: String,
+    pub program: String,
+    pub calendar: u32,
+    pub chunk: String,
+    pub objective: Text,
+    pub chains_into: Text,
+    pub bands: BTreeMap<String, BandEntry>,
+    pub tools: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolbox: Option<Vec<Value>>,
+    pub days: Vec<PlanDay>,
+    pub concepts: Vec<Concept>,
+    pub builds: Vec<Value>,
+    pub notes: Vec<Value>,
+    pub bugs: Vec<Value>,
+    pub defense_questions: Vec<Value>,
+    pub measured: Vec<Value>,
+    pub reps: Vec<Value>,
+    pub weekend: Vec<Value>,
+    pub ship: Vec<Value>,
+    pub threads: Vec<Value>,
+    pub ordering: Vec<Value>,
+    pub checkpoint: Value,
+    pub interview: Value,
+    pub continuity: Option<Value>,
+    pub contracts: Vec<Contract>,
+    pub contracts_called: Vec<String>,
+}
+
+/// Plan kinds the repo engine compiles.
+const PLAN_KINDS: [&str; 3] = ["normal", "capstone", "program"];
+/// How a plan may cover a concept.
+const CONCEPT_STATUSES: [&str; 4] = ["taught", "recall", "awareness", "replay"];
+
+impl WeekPlan {
+    /// Why the plan can't be used, if it can't: checked once at load.
+    fn problem(&self) -> Option<String> {
+        if !PLAN_KINDS.contains(&self.kind.as_str()) {
+            return Some(format!(
+                "kind {} is not normal, capstone or program",
+                self.kind
+            ));
+        }
+        if self.objective.text.trim().is_empty() {
+            return Some("the plan has no objective".to_string());
+        }
+        if self.days.is_empty() {
+            return Some("the plan has no day".to_string());
+        }
+        let mut days = std::collections::BTreeSet::new();
+        if let Some(twice) = self.days.iter().find(|d| !days.insert(d.day.as_str())) {
+            return Some(format!("day {} is listed twice", twice.day));
+        }
+        if self.concepts.is_empty() {
+            return Some("the plan has no concept".to_string());
+        }
+        for concept in &self.concepts {
+            if !CONCEPT_STATUSES.contains(&concept.status.as_str()) {
+                return Some(format!("concept status {} is unknown", concept.status));
+            }
+            if !days.contains(concept.day.as_str()) {
+                return Some(format!(
+                    "a concept is on day {}, which the plan lacks",
+                    concept.day
+                ));
+            }
+        }
+        if self.bands.is_empty() {
+            return Some("the plan has no word band".to_string());
+        }
+        for (name, entry) in &self.bands {
+            if let BandEntry::Band(band) = entry
+                && !(0 < band.min && band.min <= band.max)
+            {
+                return Some(format!("band {name} needs 0 < min <= max"));
+            }
+        }
+        None
+    }
 }
 
 /// The lab: images pinned by digest, limits, and the network rule.
@@ -214,6 +349,9 @@ impl Course {
                     &plan_file,
                     format!("the plan's id {} differs from {}", plan.id, entry.id),
                 ));
+            }
+            if let Some(problem) = plan.problem() {
+                return Err(data_error(&plan_file, problem));
             }
             if plans.insert(entry.id.clone(), plan).is_some() {
                 return Err(data_error(

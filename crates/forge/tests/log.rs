@@ -107,7 +107,7 @@ fn no_document_text_reaches_the_log() {
         .expect("the package's log");
     let objective = course
         .week_plan(&id)
-        .map(|p| p.objective.clone())
+        .map(|p| p.objective.text.clone())
         .unwrap_or_default();
     for secret in [SECRET_THEORY, SECRET_FINDING, objective.as_str()] {
         assert!(!secret.is_empty());

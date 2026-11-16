@@ -528,7 +528,7 @@ fn step<D: JobDesk, L: Lab>(
             let brief = json!({
                 "schema": 1,
                 "package": id.as_str(),
-                "objective": plan.map(|p| p.objective.clone()),
+                "objective": plan.map(|p| p.objective.text.clone()),
                 "concepts": plan.map(|p| p.concepts.clone()),
                 "line_targets": {
                     "theory": ctx.course.settings().line_targets.theory,
