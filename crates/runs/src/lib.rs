@@ -1,1 +1,343 @@
 //! Runs lesson code and tests in lab containers, records runs and runs the learner's own code.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use course::Course;
+use package::Recordings;
+use recording::{RecordedRun, Step};
+use sha2::{Digest, Sha256};
+
+/// The Python recorder, embedded so every run uses the exact version this forge was built with.
+const RECORDER: &str = include_str!("../../../runners/python/recorder.py");
+
+/// Why a lab run could not happen.
+#[derive(Debug)]
+pub enum RunError {
+    /// Neither Docker nor Podman answers.
+    ContainerToolMissing,
+    /// The lab could not start or its files could not be used.
+    LabUnavailable(String),
+}
+
+impl fmt::Display for RunError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RunError::ContainerToolMissing => write!(f, "Please install or start Docker or Podman"),
+            RunError::LabUnavailable(why) => write!(f, "the lab is unavailable: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for RunError {}
+
+/// One folder shared with the container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mount {
+    pub host: PathBuf,
+    pub container: String,
+    pub read_only: bool,
+}
+
+/// One command in a lab container: never any network, and always limits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunSpec {
+    pub image: String,
+    pub command: Vec<String>,
+    pub mounts: Vec<Mount>,
+    pub workdir: String,
+    pub memory_mb: u32,
+    pub seconds: u32,
+}
+
+/// What one lab run gave back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunResult {
+    pub exit_code: i32,
+    pub stdout: String,
+    pub stderr: String,
+    pub timed_out: bool,
+}
+
+/// The port that ContainerLab and testkit's FakeLab fill: run one command in a lab container.
+pub trait Lab {
+    /// Runs the spec and waits for it, within its time limit.
+    fn run(&self, spec: &RunSpec) -> Result<RunResult, RunError>;
+}
+
+/// Docker or Podman, called the same way.
+#[derive(Clone, Debug)]
+pub struct ContainerLab {
+    tool: String,
+}
+
+static RUN_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+impl ContainerLab {
+    /// Uses the named tool, or finds Podman then Docker when the setting is auto.
+    pub fn detect(setting: &str) -> Result<ContainerLab, RunError> {
+        let candidates: &[&str] = match setting {
+            "podman" => &["podman"],
+            "docker" => &["docker"],
+            _ => &["podman", "docker"],
+        };
+        candidates
+            .iter()
+            .find(|tool| {
+                Command::new(tool)
+                    .arg("--version")
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success())
+            })
+            .map(|tool| ContainerLab {
+                tool: (*tool).to_string(),
+            })
+            .ok_or(RunError::ContainerToolMissing)
+    }
+
+    /// The command line for a spec: no network, read-only root, no capabilities, and the spec's limits.
+    pub fn arguments(&self, spec: &RunSpec, name: &str) -> Vec<String> {
+        let mut args: Vec<String> = [
+            "run",
+            "--rm",
+            "--name",
+            name,
+            "--network",
+            "none",
+            "--read-only",
+            "--tmpfs",
+            "/tmp",
+            "--cap-drop",
+            "all",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "256",
+            "-e",
+            "PYTHONDONTWRITEBYTECODE=1",
+        ]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+        args.push("--memory".to_string());
+        args.push(format!("{}m", spec.memory_mb));
+        for mount in &spec.mounts {
+            let mode = if mount.read_only { "ro" } else { "rw" };
+            args.push("-v".to_string());
+            args.push(format!(
+                "{}:{}:{mode}",
+                mount.host.display(),
+                mount.container
+            ));
+        }
+        args.push("-w".to_string());
+        args.push(spec.workdir.clone());
+        args.push(spec.image.clone());
+        args.extend(spec.command.iter().cloned());
+        args
+    }
+}
+
+impl Lab for ContainerLab {
+    fn run(&self, spec: &RunSpec) -> Result<RunResult, RunError> {
+        let name = format!(
+            "forge-run-{}-{}",
+            std::process::id(),
+            RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
+        );
+        let mut child = Command::new(&self.tool)
+            .args(self.arguments(spec, &name))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+        let stdout = drain(child.stdout.take());
+        let stderr = drain(child.stderr.take());
+        let limit = Duration::from_secs(u64::from(spec.seconds));
+        let started = Instant::now();
+        let mut timed_out = false;
+        let status = loop {
+            if let Some(status) = child
+                .try_wait()
+                .map_err(|e| RunError::LabUnavailable(e.to_string()))?
+            {
+                break Some(status);
+            }
+            if started.elapsed() > limit {
+                timed_out = true;
+                let _stopped = Command::new(&self.tool).args(["rm", "-f", &name]).output();
+                let _killed = child.kill();
+                break child.wait().ok();
+            }
+            thread::sleep(Duration::from_millis(20));
+        };
+        Ok(RunResult {
+            exit_code: status.and_then(|s| s.code()).unwrap_or(-1),
+            stdout: stdout.join().unwrap_or_default(),
+            stderr: stderr.join().unwrap_or_default(),
+            timed_out,
+        })
+    }
+}
+
+/// Reads a child's output on its own thread, so a full pipe never stalls the run.
+fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
+    thread::spawn(move || {
+        let mut text = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _read = pipe.read_to_end(&mut text);
+        }
+        String::from_utf8_lossy(&text).into_owned()
+    })
+}
+
+fn hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// A scratch folder for one run, deleted when dropped.
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _removed = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), RunError> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+    }
+    fs::write(path, bytes).map_err(|e| RunError::LabUnavailable(e.to_string()))
+}
+
+/// Records lesson code in its lab and replays its outputs.
+pub struct Runs<L: Lab> {
+    lab: L,
+}
+
+impl<L: Lab> Runs<L> {
+    /// Makes the runs part over one lab.
+    pub fn new(lab: L) -> Runs<L> {
+        Runs { lab }
+    }
+
+    /// The lab this runs part uses.
+    pub fn lab(&self) -> &L {
+        &self.lab
+    }
+
+    /// Records the package's Python script in the course's pinned image and returns its recorded run.
+    pub fn record_package(
+        &self,
+        course: &Course,
+        code: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<Recordings, RunError> {
+        let image = course.lab().images.get("python").ok_or_else(|| {
+            RunError::LabUnavailable("the course's lab names no python image".to_string())
+        })?;
+        let entry = code
+            .keys()
+            .find(|path| path.starts_with("code/") && path.ends_with(".py"))
+            .ok_or_else(|| {
+                RunError::LabUnavailable("the package has no Python script".to_string())
+            })?;
+        let scratch = Scratch(std::env::temp_dir().join(format!(
+            "forge-record-{}-{}",
+            std::process::id(),
+            RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
+        )));
+        let mut tree = Sha256::new();
+        for (path, bytes) in code {
+            if let Some(relative) = path.strip_prefix("code/") {
+                write(&scratch.0.join("code").join(relative), bytes)?;
+                tree.update(path.as_bytes());
+                tree.update(hash(bytes).as_bytes());
+            }
+        }
+        write(&scratch.0.join("forge/recorder.py"), RECORDER.as_bytes())?;
+        fs::create_dir_all(scratch.0.join("out"))
+            .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+        let script = entry.trim_start_matches("code/");
+        let spec = RunSpec {
+            image: image.clone(),
+            command: [
+                "python",
+                "/forge/recorder.py",
+                "--out",
+                "/out/steps.jsonl",
+                &format!("/code/{script}"),
+            ]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect(),
+            mounts: vec![
+                Mount {
+                    host: scratch.0.join("code"),
+                    container: "/code".to_string(),
+                    read_only: true,
+                },
+                Mount {
+                    host: scratch.0.join("forge"),
+                    container: "/forge".to_string(),
+                    read_only: true,
+                },
+                Mount {
+                    host: scratch.0.join("out"),
+                    container: "/out".to_string(),
+                    read_only: false,
+                },
+            ],
+            workdir: "/code".to_string(),
+            memory_mb: course.lab().memory_mb,
+            seconds: course.lab().run_seconds,
+        };
+        let result = self.lab.run(&spec)?;
+        let steps_bytes = fs::read(scratch.0.join("out/steps.jsonl")).unwrap_or_default();
+        let steps =
+            Step::parse_lines(&steps_bytes).map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+        let tree_hash: String = tree.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let recording_id = hash(
+            format!(
+                "{tree_hash}\n{entry}\n{image}\n{}",
+                hash(RECORDER.as_bytes())
+            )
+            .as_bytes(),
+        );
+        let run = RecordedRun {
+            schema: recording::SCHEMA,
+            recording_id: recording_id.clone(),
+            code_file: entry.clone(),
+            code_hash: hash(code.get(entry).map(Vec::as_slice).unwrap_or_default()),
+            entry: entry.clone(),
+            image_digest: image
+                .split_once('@')
+                .map(|(_, d)| d.to_string())
+                .unwrap_or_default(),
+            steps,
+            output: result.stdout,
+            exit_code: if result.timed_out {
+                124
+            } else {
+                result.exit_code
+            },
+            truncated: false,
+        };
+        Ok(Recordings {
+            runs: BTreeMap::from([(recording_id, run.to_json().into_bytes())]),
+        })
+    }
+}

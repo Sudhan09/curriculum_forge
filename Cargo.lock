@@ -240,6 +240,13 @@ dependencies = [
 [[package]]
 name = "runs"
 version = "0.1.0"
+dependencies = [
+ "course",
+ "package",
+ "recording",
+ "sha2",
+ "testkit",
+]
 
 [[package]]
 name = "schemars"
@@ -347,6 +354,7 @@ name = "testkit"
 version = "0.1.0"
 dependencies = [
  "agents",
+ "runs",
  "serde_json",
 ]
 

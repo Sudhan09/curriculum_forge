@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one list of checks, in groups. Usage: ./check.sh GROUP... where GROUP is rust, secrets, web, python or all.
+# The one list of checks, in groups. Usage: ./check.sh GROUP... where GROUP is rust, secrets, web, python, containers or all.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,25 +61,33 @@ python() {
     uv run --locked pytest -q
 }
 
+# Tests that need Podman or Docker: the lab runs and the end-to-end test, ignored in the rust group.
+containers() {
+    cd "$ROOT"
+    cargo test -p runs --locked -- --ignored
+    cargo test -p forge --test e2e --locked -- --ignored
+}
+
 all() {
     rust
     secrets
     web
     python
+    containers
 }
 
 if [[ $# -eq 0 ]]; then
-    echo "usage: ./check.sh GROUP...  (groups: rust, secrets, web, python, all)" >&2
+    echo "usage: ./check.sh GROUP...  (groups: rust, secrets, web, python, containers, all)" >&2
     exit 2
 fi
 for group in "$@"; do
     case "$group" in
-        rust | secrets | web | python | all)
+        rust | secrets | web | python | containers | all)
             echo "== check.sh $group"
             "$group"
             ;;
         *)
-            echo "check.sh: unknown group '$group' (groups: rust, secrets, web, python, all)" >&2
+            echo "check.sh: unknown group '$group' (groups: rust, secrets, web, python, containers, all)" >&2
             exit 2
             ;;
     esac

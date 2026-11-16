@@ -99,3 +99,5 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.12: page::verify scans real tags only: document text is escaped, so a < in text never starts a tag, and the shipped script is left out of the scan.
 - M1.13: Job desk tests play the learner's window inside the Timing sleep callback: take, write under out/, submit; no threads needed.
 - M1.13: A helper writes its files under the staging folder's out/ at their package paths, and the reply lists those paths in files.
+- M1.14: Rootless Podman here runs the lab with --network none, --read-only, --cap-drop all and --memory, in about 0.3 seconds a run.
+- M1.14: Lab output pipes are drained on their own threads, so a chatty script never stalls into a false timeout.
