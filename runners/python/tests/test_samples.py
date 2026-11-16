@@ -67,3 +67,10 @@ def test_each_section_runs_in_its_own_folder(tmp_path: Path) -> None:
     results = run(tmp_path, [first, second])
     assert results[1]["output"] == "False\n"
     assert (tmp_path / "0" / "made.txt").exists()
+
+
+def test_the_output_limit_counts_bytes(tmp_path: Path) -> None:
+    wide = {"kind": "script", "code": "print('\\U0001F600' * 300_000)\n"}
+    [done] = run(tmp_path, [[wide]])
+    assert done["cut"] and done["failed"]
+    assert len(done["output"].encode()) <= 1024 * 1024

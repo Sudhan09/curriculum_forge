@@ -491,6 +491,39 @@ fn a_run_that_ends_past_its_folder_limit_is_cut() {
     );
 }
 
+/// A lab whose run leaves a steps file of only blank space.
+struct BlankLab;
+
+impl Lab for BlankLab {
+    fn run(&self, spec: &RunSpec) -> Result<RunResult, RunError> {
+        if let Some(out) = spec.mounts.iter().find(|m| m.container == "/out") {
+            std::fs::write(out.host.join("steps.jsonl"), "\n  \n")
+                .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+        }
+        Ok(RunResult {
+            exit_code: 0,
+            stdout: String::new(),
+            stderr: String::new(),
+            timed_out: false,
+            cut: false,
+        })
+    }
+
+    fn has_image(&self, _image: &str) -> Result<bool, RunError> {
+        Ok(true)
+    }
+}
+
+#[test]
+fn a_steps_file_of_blank_space_is_a_bad_recording() {
+    let (_dir, course) = course();
+    let outcome = Runs::new(BlankLab).record_runs(&course, &code());
+    assert!(
+        matches!(outcome, Err(RunError::BadRecording(_))),
+        "{outcome:?}"
+    );
+}
+
 /// A lab whose run leaves its steps file as a link to a planted file on the host.
 struct LinkingLab(std::path::PathBuf);
 

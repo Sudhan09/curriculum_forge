@@ -78,6 +78,7 @@ def test_records_local_values_as_json_safe_data(tmp_path: Path) -> None:
         "    table = {1: 'one'}\n"
         "    clash = {1: 'int', '1': 'text'}\n"
         "    many = set(range(300))\n"
+        "    alike = {'x' * 250 + str(n) for n in range(300)}\n"
         "    odd = float('nan')\n"
         "    box = Box()\n"
         "    grid = Grid()\n"
@@ -93,6 +94,8 @@ def test_records_local_values_as_json_safe_data(tmp_path: Path) -> None:
     assert last["table"] == {"1": "one"}
     assert last["clash"] == {"1": "int", "1#2": "text"}, "keys that read alike both stay"
     assert last["many"] == sorted(range(300), key=str)[:200], "a big set keeps its smallest items, whatever their order"
+    alike = sorted(("x" * 250 + str(n) for n in range(300)), key=repr)[:200]
+    assert last["alike"] == alike, "items alike in their first 200 characters still sort by all of them"
     assert last["odd"] == "nan"
     assert "0x" not in last["box"] and "Box" in last["box"]
     assert last["grid"] == [[1, 2], [3, 4]]

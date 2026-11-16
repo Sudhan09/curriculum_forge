@@ -13,17 +13,22 @@ LIMIT = 1024 * 1024
 
 
 class Capped(io.StringIO):
-    """One piece's printed output, kept up to LIMIT characters; past it, the piece is cut."""
+    """One piece's printed output, kept up to LIMIT bytes of UTF-8; past it, the piece is cut."""
 
     def __init__(self) -> None:
         super().__init__()
         self.cut = False
+        self.size = 0
 
     def write(self, text: str) -> int:
-        room = max(LIMIT - self.tell(), 0)
-        if len(text) > room:
+        data = text.encode("utf-8", "surrogatepass")
+        room = max(LIMIT - self.size, 0)
+        if len(data) > room:
             self.cut = True
-        super().write(text[:room])
+            data = data[:room]
+        kept = data.decode("utf-8", "ignore")
+        self.size += len(kept.encode("utf-8", "surrogatepass"))
+        super().write(kept)
         return len(text)
 
 

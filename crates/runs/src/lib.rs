@@ -589,6 +589,11 @@ impl<L: Lab> Runs<L> {
             )));
         };
         let steps = match Step::parse_lines(&steps_bytes) {
+            Ok(steps) if steps.is_empty() => {
+                return Ok(Err(recording::BadRecording(
+                    "the recorder left no steps".to_string(),
+                )));
+            }
             Ok(steps) => steps,
             Err(bad) => return Ok(Err(bad)),
         };

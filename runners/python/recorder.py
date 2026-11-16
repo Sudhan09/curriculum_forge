@@ -22,13 +22,18 @@ ITEMS = 200
 TEXT = 200
 
 
-def text(value: Any) -> str:
+def whole_text(value: Any) -> str:
     """A value's repr without memory addresses, so the same run gives the same text."""
     try:
         shown = repr(value)
     except Exception:  # noqa: BLE001 - a broken repr still gets a name
         shown = f"<{type(value).__name__}>"
-    return ADDRESS.sub("", shown)[:TEXT]
+    return ADDRESS.sub("", shown)
+
+
+def text(value: Any) -> str:
+    """A value's text as a step shows it, cut to TEXT characters."""
+    return whole_text(value)[:TEXT]
 
 
 def safe(value: Any, depth: int = 0) -> Any:
@@ -51,7 +56,7 @@ def safe(value: Any, depth: int = 0) -> Any:
     if isinstance(value, (list, tuple)):
         return [safe(v, depth + 1) for v in value[:ITEMS]]
     if isinstance(value, (set, frozenset)):
-        return [safe(v, depth + 1) for v in heapq.nsmallest(ITEMS, value, key=text)]
+        return [safe(v, depth + 1) for v in heapq.nsmallest(ITEMS, value, key=whole_text)]
     tolist = getattr(value, "tolist", None)
     if callable(tolist):
         try:
