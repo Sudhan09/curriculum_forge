@@ -81,3 +81,5 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.2: M1.2: The comment rule scans every folder except hidden ones (.loop, .cache, .git), target, node_modules, dist and `__pycache__`. Put code samples in Rust tests as `concat!` lines that start with `"`, so the scan doesn't read them as real comments.
 - M1.2: M1.2: The rule counts comment lines that hold words. Lines that are only `///`, `/**`, `*/` or `"""` don't count.
 - M1.2: M1.2: Claude Code won't let a builder session write .pre-commit-config.yaml in don't-ask mode, even when the card allows the path. A card that needs this file has to be done outside the builder session.
+- M1.3: dependency-cruiser can't read TypeScript 7 yet, so web/ stays on TypeScript 6 until it can.
+- M1.3: web/dist is checked against the index, not HEAD, so a staged fresh build passes and a stale one fails.

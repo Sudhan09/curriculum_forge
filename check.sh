@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one list of checks, in groups. Usage: ./check.sh GROUP... where GROUP is rust, secrets or all.
+# The one list of checks, in groups. Usage: ./check.sh GROUP... where GROUP is rust, secrets, web or all.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,23 +30,45 @@ secrets() {
     gitleaks git --no-banner --redact --log-level warn .
 }
 
+# The visualization script: format, types, module rules, tests, and a committed build that matches its sources.
+web() {
+    cd "$ROOT/web"
+    local node_major
+    node_major="$(cat .node-version)"
+    if [[ "$(node --version 2>/dev/null)" != "v$node_major."* ]]; then
+        echo "check.sh: Node $node_major is pinned in web/.node-version, but found: $(node --version 2>/dev/null || echo nothing)" >&2
+        exit 1
+    fi
+    npm ci --no-audit --no-fund
+    npx biome ci --colors=off .
+    npx tsc --noEmit -p .
+    npx depcruise src
+    npx vitest run
+    npm run build
+    if ! git diff --quiet -- dist || [[ -n "$(git ls-files --others --exclude-standard -- dist)" ]]; then
+        echo "check.sh: web/dist differs from a fresh build; run npm run build in web/ and commit it" >&2
+        exit 1
+    fi
+}
+
 all() {
     rust
     secrets
+    web
 }
 
 if [[ $# -eq 0 ]]; then
-    echo "usage: ./check.sh GROUP...  (groups: rust, secrets, all)" >&2
+    echo "usage: ./check.sh GROUP...  (groups: rust, secrets, web, all)" >&2
     exit 2
 fi
 for group in "$@"; do
     case "$group" in
-        rust | secrets | all)
+        rust | secrets | web | all)
             echo "== check.sh $group"
             "$group"
             ;;
         *)
-            echo "check.sh: unknown group '$group' (groups: rust, secrets, all)" >&2
+            echo "check.sh: unknown group '$group' (groups: rust, secrets, web, all)" >&2
             exit 2
             ;;
     esac

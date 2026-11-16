@@ -326,7 +326,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | Low-level design 10, the web job |
 | Depends on | M1.1 |
-| Status | Now |
+| Status | Done |
 
 #### M1.4. Add the Python recorder starter and the python group
 
@@ -340,7 +340,7 @@ Status: Now
 | Check | `./check.sh python` passes |
 | Bar comes from | Low-level design 10, the python job |
 | Depends on | M1.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.5. Write the end-to-end test as an expected failure
 
@@ -1902,6 +1902,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 16:21 | M1.2 | The agent reported BLOCKED. Read .loop/run/attempts/M1.2-1.md | commit |
 | 2026-11-16 16:23 | M1.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:30 | Plan | Reopened for the headless ban: design-3, low-level-design-2 and plan-2, after Sol's review, re-check and closure | commit |
+| 2026-11-16 17:02 | M1.3 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
