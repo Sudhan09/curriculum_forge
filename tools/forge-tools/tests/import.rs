@@ -311,3 +311,25 @@ fn a_link_in_the_courses_prior_work_stops_a_reimport() {
         .expect_err("a link in prior work");
     assert!(error.to_string().contains("link"), "{error}");
 }
+
+#[test]
+fn a_linked_prior_folder_stops_a_reimport() {
+    let weekly = weekly();
+    let study_master = weekly.path().join("templates/study_master");
+    let course_dir = testkit::TempDir::new("course").expect("a course folder");
+    import(weekly.path(), &study_master, course_dir.path(), false).expect("the first import");
+    let outside = testkit::TempDir::new("outside").expect("an outside folder");
+    fs::create_dir_all(outside.path().join("W05")).expect("a W05 folder");
+    fs::write(outside.path().join("W05/theory.md"), "# W05\n").expect("W05's theory");
+    let prior = course_dir.path().join("design/prior");
+    let _none = fs::remove_dir_all(&prior);
+    std::os::unix::fs::symlink(outside.path(), &prior).expect("link the prior folder");
+    edit(
+        &weekly.path().join("prompts/writer_rules.md"),
+        "",
+        "Changed.\n",
+    );
+    let error = import(weekly.path(), &study_master, course_dir.path(), false)
+        .expect_err("a linked prior folder");
+    assert!(error.to_string().contains("link"), "{error}");
+}

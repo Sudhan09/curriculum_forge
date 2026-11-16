@@ -232,6 +232,9 @@ fn documents(folder: &Path, name: &str) -> Result<BTreeMap<String, String>, Impo
 
 /// Every plain file under a folder, by its path inside it; None when a link or an unreadable entry is found.
 fn tree(folder: &Path) -> Option<BTreeMap<String, Vec<u8>>> {
+    if fs::symlink_metadata(folder).ok()?.is_symlink() {
+        return None;
+    }
     let mut out = BTreeMap::new();
     let mut stack = vec![folder.to_path_buf()];
     while let Some(dir) = stack.pop() {

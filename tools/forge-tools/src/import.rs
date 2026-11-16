@@ -345,6 +345,12 @@ fn starter_settings(proof: bool) -> String {
 
 /// Copies the course's prior work into the new design folder; a link anywhere in it stops the import.
 fn copy_tree(from: &Path, to: &Path) -> Result<(), ImportError> {
+    if fs::symlink_metadata(from)
+        .map_err(|e| fail(from, e))?
+        .is_symlink()
+    {
+        return Err(fail(from, "prior work may hold no link"));
+    }
     fs::create_dir_all(to).map_err(|e| fail(to, e))?;
     for entry in fs::read_dir(from).map_err(|e| fail(from, e))? {
         let entry = entry.map_err(|e| fail(from, e))?;

@@ -177,3 +177,23 @@ fn a_linked_prior_file_is_replaced_even_when_its_bytes_match() {
         .file_type();
     assert!(kind.is_file(), "a plain file again");
 }
+
+#[test]
+fn a_linked_prior_folder_is_replaced_even_when_its_files_match() {
+    let dir = imported();
+    let prior = dir.path().join("design/prior");
+    let copy = dir.path().join("prior-copy");
+    std::fs::rename(&prior, &copy).expect("move the prior work");
+    std::os::unix::fs::symlink(&copy, &prior).expect("link it back");
+    let weekly = testkit::fixtures_dir().join("repo-weekly");
+    import_prior(
+        &testkit::fixtures_dir().join("repo-packages"),
+        &weekly.join("references"),
+        dir.path(),
+    )
+    .expect("the prior import");
+    let kind = std::fs::symlink_metadata(&prior)
+        .expect("the prior folder")
+        .file_type();
+    assert!(kind.is_dir(), "a plain folder again");
+}
