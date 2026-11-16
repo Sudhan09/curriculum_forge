@@ -89,7 +89,7 @@ Claude Code or Codex ──(the forge skill)──► MCP server ──► inter
 | Accepted weeks were 6,000 to 8,900 lines; the target is 2,500 a document plus Answers | Decision: the line target rules; concise writing under the word limits; checks enforce it | Decided |
 | Agents as fresh sessions on Codex and Claude Code | Done before (the repo engine's reviewer; study_master on Codex). Test T3 after stage 5 | Planned |
 | Word limits on the first try; a week in half a $20 window | Tests T1 and T2 after stage 5 (brief) | Planned |
-| Fixes converge without the owner | Stop rule: first proof week clean by session 10 | Planned |
+| Fixes converge without the owner | Stop rule: first proof week clean by session 18 | Planned |
 
 ## New risks
 
@@ -115,7 +115,8 @@ Claude Code or Codex ──(the forge skill)──► MCP server ──► inter
 
 - When the work reaches the size limit and is not done, it stops. The owner can extend it only if every open item
   is a true must-have and no unknowns are left.
-- If the first proof week (W03) isn't delivered clean by session 10, stop and reshape.
+- If the first proof week (W03) isn't delivered clean by session 18, stop and reshape. (Planning, 2026-11-16: it was
+  session 10, but this pitch's own estimates for what W03 needs add up to about 13 sessions.)
 - If any proof week uses more than one full five-hour window of the $20 plan, stop and reshape.
 - If the visualizations pass 6 sessions, stop and reshape.
 
@@ -125,4 +126,5 @@ Go (owner, 2026-11-16). The proof weeks are the shortest path to the first goal:
 
 ## Approval
 
-The owner approved this pitch on 2026-11-16. Reopened the same day for container support (size limit 30), and again for the learner's own Practical runs and the accepted-weeks rule (must-haves 18); approved again on 2026-11-16.
+The owner approved this pitch on 2026-11-16. Reopened the same day for container support (size limit 30), and again for the learner's own Practical runs and the accepted-weeks rule (must-haves 18); approved again on 2026-11-16. Reopened from planning for the W03 stop rule (session 10 to 18), under the
+owner's delegation of stage 5 and 6 decisions; approved on 2026-11-16.
