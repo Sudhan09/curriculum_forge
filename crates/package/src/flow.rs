@@ -4,9 +4,11 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::admission::{self, Admission, Current};
 use crate::conditions::ConditionStatus;
 use crate::orders::{CODE, MAX_ORDERS, Order, cap, dropped};
 use crate::repair::{Closure, Repair, SecondOpinion};
+use crate::stale::CheckVersion;
 use crate::{Package, PackageError, Phase, SCHEMA, VerifiedPage};
 
 /// The three documents of a package, written in this order.
@@ -113,6 +115,16 @@ pub struct Certificate {
     pub schema: u32,
     pub package: String,
     pub files: BTreeMap<String, String>,
+    pub checks: BTreeMap<String, CheckVersion>,
+    pub previous: Option<String>,
+}
+
+/// admission-refused.json: the stale things the last refusal named, which preparation redoes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Refusal {
+    pub schema: u32,
+    pub stale: Vec<String>,
 }
 
 /// commit.json: written once, with the deadline that no pause or restart moves.
@@ -153,6 +165,7 @@ impl Package {
         match state.phase {
             Phase::Delivered => return Action::Done(state.version),
             Phase::Committed => return Action::Deliver,
+            Phase::Ready if !self.certificate_holds() => return Action::Admit,
             Phase::Ready if state.requested && has("admission.json") => return Action::Commit,
             Phase::Ready if state.requested => return Action::Admit,
             Phase::Ready => return Action::Wait,
@@ -347,26 +360,50 @@ impl Package {
                     schema: SCHEMA,
                     package: next.package.clone(),
                     files,
+                    checks: self.current_checks(),
+                    previous: self.previous.clone(),
                 };
                 writes.insert("certificate.json".to_string(), json(&certificate));
                 next.phase = Phase::Ready;
             }
-            (Action::Admit, StepOutcome::Admission(facts)) => {
-                if !self.certificate_holds()
-                    || !facts.lab_images_present
-                    || !facts.runs_replay
-                    || !facts.disk_has_room
-                {
-                    next.phase = Phase::Preparing;
-                    next.index
-                        .retain(|path, _| path != "certificate.json" && path != "acceptance.json");
-                } else {
+            (Action::Admit, StepOutcome::Admission(facts)) => match self.admission(&facts) {
+                Admission::Admitted => {
                     writes.insert(
                         "admission.json".to_string(),
                         json(&hashes(self.state.index.clone())),
                     );
                 }
-            }
+                Admission::Refused(stale) => {
+                    let named = |name: &str| stale.iter().any(|s| s == name);
+                    next.phase = Phase::Preparing;
+                    next.index.retain(|path, _| {
+                        let redo = path == "certificate.json"
+                            || path == "acceptance.json"
+                            || path == "admission.json"
+                            || (named(admission::PREVIOUS) && path == "brief.json")
+                            || (named(admission::RUNS) && path.starts_with("runs/"));
+                        !redo
+                    });
+                    let environment: Vec<&str> = [admission::LAB, admission::DISK]
+                        .into_iter()
+                        .filter(|name| named(name))
+                        .collect();
+                    if !environment.is_empty() {
+                        let record = PauseRecord {
+                            schema: SCHEMA,
+                            kind: "automatic".to_string(),
+                            reason: format!("admission found no {}", environment.join(" or ")),
+                        };
+                        writes.insert("pause.json".to_string(), json(&record));
+                        next.phase = Phase::Paused;
+                    }
+                    let refusal = Refusal {
+                        schema: SCHEMA,
+                        stale,
+                    };
+                    writes.insert("admission-refused.json".to_string(), json(&refusal));
+                }
+            },
             (
                 Action::Commit,
                 StepOutcome::Committed {
@@ -413,18 +450,34 @@ impl Package {
         order
     }
 
-    /// Whether the certificate's hashes still match every committed file it binds.
+    /// What holds now for every hash a certificate binds.
+    fn current(&self) -> Current {
+        Current {
+            files: self.state.index.clone(),
+            checks: self.current_checks(),
+            previous: self.previous.clone(),
+        }
+    }
+
+    /// Admission's rule over the certificate, what holds now, and the facts the engine gathered.
+    pub fn admission(&self, facts: &AdmissionFacts) -> Admission {
+        match self
+            .read("certificate.json")
+            .and_then(|b| serde_json::from_slice::<Certificate>(&b).ok())
+        {
+            Some(certificate) => admission::check(&certificate, &self.current(), facts),
+            None => Admission::Refused(vec![format!("{}certificate.json", admission::FILE)]),
+        }
+    }
+
+    /// Whether the certificate still binds exactly what holds now; Ready lasts only while it does.
     pub fn certificate_holds(&self) -> bool {
-        let Some(bytes) = self.read("certificate.json") else {
-            return false;
+        let all = AdmissionFacts {
+            lab_images_present: true,
+            runs_replay: true,
+            disk_has_room: true,
         };
-        let Ok(certificate) = serde_json::from_slice::<Certificate>(&bytes) else {
-            return false;
-        };
-        certificate
-            .files
-            .iter()
-            .all(|(path, hash)| self.state.index.get(path) == Some(hash))
+        self.admission(&all) == Admission::Admitted
     }
 
     /// Sets the learner's request in any phase; a ready package then commits.

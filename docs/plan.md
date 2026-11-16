@@ -630,7 +630,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: certify, admit, commit row |
 | Depends on | M2.5 |
-| Status | Now |
+| Status | Done |
 
 #### M2.7. Commit with a reserve and deliver by renames
 
@@ -644,7 +644,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: tailor and deliver row |
 | Depends on | M2.6 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.8. Tailor at most three times before the deadline
 
@@ -1931,6 +1931,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:51 | M2.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:55 | M2.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:58 | M2.5 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:01 | M2.6 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

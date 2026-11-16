@@ -253,6 +253,23 @@ impl Package {
         current && report.judged == judged_files(&self.state.index)
     }
 
+    /// The checks' current versions: the ones the engine handed in, or else those the stored reports were made with.
+    pub(crate) fn current_checks(&self) -> BTreeMap<String, crate::stale::CheckVersion> {
+        if let Some(versions) = &self.check_versions {
+            return versions.clone();
+        }
+        self.reports(&BTreeMap::new())
+            .into_iter()
+            .map(|(name, r)| {
+                let version = crate::stale::CheckVersion {
+                    implementation_hash: r.implementation_hash,
+                    rule_data_hash: r.rule_data_hash,
+                };
+                (name, version)
+            })
+            .collect()
+    }
+
     /// The checks whose reports no longer count, and the current checks that have none.
     pub(crate) fn stale_checks(&self) -> Vec<String> {
         let reports = self.reports(&BTreeMap::new());

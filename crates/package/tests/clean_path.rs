@@ -154,7 +154,7 @@ fn an_outcome_for_another_action_is_rejected() {
 }
 
 #[test]
-fn a_refused_admission_goes_back_to_preparing() {
+fn a_refused_admission_for_a_full_disk_pauses() {
     let (_dir, course, id) = open();
     let mut package = Package::open(&course, &id).expect("open P01");
     package.request().expect("the learner asks");
@@ -169,7 +169,11 @@ fn a_refused_admission_goes_back_to_preparing() {
     package
         .apply(StepOutcome::Admission(no_room))
         .expect("a refusal applies");
-    assert_eq!(package.status().phase, Phase::Preparing);
+    assert_eq!(
+        package.status().phase,
+        Phase::Paused,
+        "a full disk is an automatic pause"
+    );
     assert_ne!(package.next_action(), Action::Commit);
 }
 

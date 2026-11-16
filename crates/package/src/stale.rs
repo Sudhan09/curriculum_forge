@@ -16,7 +16,8 @@ pub struct MadeFrom {
 }
 
 /// The current code and rule-data hash of one check; a stored report counts only while both match.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CheckVersion {
     pub implementation_hash: String,
     pub rule_data_hash: String,

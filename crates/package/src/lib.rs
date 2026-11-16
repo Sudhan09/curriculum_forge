@@ -1,5 +1,6 @@
 //! A package's lifecycle and the rules for clean, conditions, closure and invalidation; decides the next action.
 
+pub mod admission;
 mod conditions;
 mod flow;
 mod orders;
@@ -20,7 +21,7 @@ pub use conditions::{
 };
 pub use flow::{
     Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, FileHashes,
-    PauseRecord, Recordings, ReviewFindings, SessionOutcome, StepOutcome,
+    PauseRecord, Recordings, Refusal, ReviewFindings, SessionOutcome, StepOutcome,
 };
 pub use orders::{CODE, MAX_ORDERS, MAX_ROUNDS, MAX_SESSIONS, Measure, Order};
 pub use repair::{
@@ -129,6 +130,7 @@ pub struct Package {
     dir: PathBuf,
     state: State,
     check_versions: Option<BTreeMap<String, stale::CheckVersion>>,
+    previous: Option<String>,
 }
 
 impl Package {
@@ -140,6 +142,15 @@ impl Package {
     /// Leaves the learner's start request for the job that holds the course lock; safe without the lock.
     pub fn ask(course: &Course, id: &PackageId) -> Result<(), PackageError> {
         store::leave_request(&Package::folder(course, id))
+    }
+
+    /// The hash of the previous package's delivered mark, which this package's certificate binds.
+    fn previous_delivered(course: &Course, id: &PackageId) -> Option<String> {
+        let entries = course.curriculum();
+        let at = entries.iter().position(|e| e.id == id.as_str())?;
+        let previous = entries.get(at.checked_sub(1)?)?;
+        let folder = course.dir().join("packages").join(&previous.id);
+        store::read_file(&folder, "delivered/current").map(|b| FileHash::of(&b).to_string())
     }
 
     /// Every package in the curriculum whose start request waits, in curriculum order.
@@ -183,6 +194,7 @@ impl Package {
             dir,
             state,
             check_versions: None,
+            previous: Package::previous_delivered(course, id),
         };
         if store::request_waits(&package.dir) {
             package.request()?;
