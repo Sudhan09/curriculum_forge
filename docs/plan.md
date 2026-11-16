@@ -709,7 +709,7 @@ Status: Now
 | Slice | S1 |
 | Builds | The engine runs Examine, Merge, Repair, Close, Second review, orders and Certify with scripted fakes: a planted finding blocks delivery until fixed; a regression in a diff becomes a new condition; a missing visualization blocks delivery |
 | Design links | Low-level design 6 (engine) and 9 (engine row) |
-| Touches | crates/engine, crates/testkit, Cargo.toml, Cargo.lock |
+| Touches | crates/engine, crates/agents, crates/testkit, Cargo.toml, Cargo.lock |
 | Test first | `a_planted_finding_blocks_delivery_until_fixed` |
 | Check | `cargo test -p engine --locked` passes |
 | Bar comes from | Brief N4 |
@@ -1896,6 +1896,7 @@ decision according to my principles").
 | 2026-11-16 | Sol's review of M1 found the MCP server hand-written, while the design named the official kit, rmcp | Delegated; design reopened with the smallest change (design-4) | The design keeps forge's own small MCP server: rmcp 3.8 adds about 65 crates and an async runtime, and its macro crate resolves to a version newer than the two-week rule. No card changes; M4.5 and M10.2 test it with real windows |
 | 2026-11-16 | M2.2: a new action breaks the engine's exhaustive step match, but the package cards don't touch the engine | Delegated | A package card that adds an action may touch crates/engine/src for that action's arm only; the arm stops with an error until the engine card that runs it (M2.12 for Repair, Close and Second review). The table at the end of the next action has no row for no blocking condition with a check not passed on this version; it gets Close, which reruns every check and freezes a failure as a new condition |
 | 2026-11-16 | M2.4: a failing recorded run now sends the code back to its writer, so the engine's own test, which hands in an empty recording, must change with it; and the third order's end needs an action that pauses | Delegated | M2.4 also touches crates/engine: the Fault and Paused arms and its loop test's canned recording. Pause kinds, wake times and resume stay in M2.9 |
+| 2026-11-16 | M2.12: the engine needs job roles for repair, closure and second review, which live in crates/agents; and the page can't yet find a missing visualization, which M8.7 adds | Delegated | M2.12 also touches crates/agents for the three roles. The engine judges the assembled page at Examine and at Close as one more judging check report, named page, so a page finding is frozen and fixed like any failed check and Certify only builds a page that already passed; M2.12 tests that path with a missing document, and M8.7's missing-visualization finding rides the same path |
 
 ## 10. Progress log
 
