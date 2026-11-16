@@ -154,9 +154,12 @@ dependencies = [
 name = "forge-tools"
 version = "0.1.0"
 dependencies = [
+ "checks",
  "course",
  "files",
+ "serde",
  "serde_json",
+ "sha2",
  "testkit",
 ]
 

@@ -9,9 +9,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+checks = { path = "../../crates/checks" }
 course = { path = "../../crates/course" }
 files = { path = "../../crates/files" }
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 testkit = { path = "../../crates/testkit" }

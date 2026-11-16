@@ -21,6 +21,7 @@ pub const WEEKEND_LINES: u32 = 350;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{self, AssertUnwindSafe};
+use std::time::{Duration, Instant};
 
 use course::{Course, PackageId, TaughtTerm, ToneRule, WeekPlan};
 use serde::{Deserialize, Serialize};
@@ -265,6 +266,20 @@ pub fn versions(course: &Course, id: Option<&PackageId>) -> BTreeMap<String, (St
             )
         })
         .collect()
+}
+
+/// Runs one named check alone, timing only its judgement: whether it found the rule broken, and how long it took.
+pub fn run_timed(name: &str, inputs: &CheckInputs) -> Option<(bool, Duration)> {
+    let check = CHECKS.iter().find(|c| c.name == name)?;
+    let started = Instant::now();
+    let findings = panic::catch_unwind(AssertUnwindSafe(|| (check.run)(inputs)));
+    let took = started.elapsed();
+    Some((findings.map_or(true, |f| !f.is_empty()), took))
+}
+
+/// Every check's name and rule in words, as a judge reads them.
+pub fn rules() -> Vec<(&'static str, &'static str)> {
+    CHECKS.iter().map(|c| (c.name, c.rule)).collect()
 }
 
 /// Runs every check over the package's files and returns one report per check.
