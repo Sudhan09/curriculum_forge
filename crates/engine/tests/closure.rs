@@ -50,7 +50,10 @@ fn closure_continues_the_same_reviewer_helper_or_gives_a_fresh_one_the_frozen_fi
     );
     repair(&f, "# Theory\nA first try.\n");
     close(&f, "still_open");
-    repair(&f, "# Theory\nThe right sum.\n");
+    repair(
+        &f,
+        "# Theory\nThe right sum.\n\n```python\nprint(double(4))\n```\n",
+    );
     close(&f, "fixed");
     assert_eq!(run(&f, FakeLab::default()), Outcome::Delivered(1));
     let review = &jobs(&f, "review")[0];
@@ -102,6 +105,14 @@ fn closure_continues_the_same_reviewer_helper_or_gives_a_fresh_one_the_frozen_fi
         last.inputs.get(package::REPORT).map(String::as_bytes),
         package.read(package::REPORT).as_deref(),
         "the closure judged against the replay its own Close step made"
+    );
+    assert!(
+        !closes[0].inputs[package::REPORT].contains("double(4)"),
+        "the first repair added no sample"
+    );
+    assert!(
+        closes[1].inputs[package::REPORT].contains("double(4)"),
+        "the second closure sees the sample its repair added, as the lab ran it"
     );
     for repair in jobs(&f, "repair") {
         for input in [
