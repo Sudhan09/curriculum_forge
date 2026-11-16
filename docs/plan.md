@@ -4,20 +4,21 @@ Owner: Hari
 Date: 2026-11-16
 Brief: [brief.md](brief.md) (brief-1)
 Pitch: [pitch.md](pitch.md) (pitch-3)
-High-level design: [design.md](design.md) (design-2)
-Low-level design: [low-level-design.md](low-level-design.md) (low-level-design-1)
+High-level design: [design.md](design.md) (design-3)
+Low-level design: [low-level-design.md](low-level-design.md) (low-level-design-2)
 Status: Running
 
-The build loop runs this plan one card at a time. A newcomer who reads it from the top can build round 1 without
+The owner's delegate builds this plan one card at a time, in its own chat, and starts no headless session (owner,
+2026-11-16). A newcomer who reads it from the top can build round 1 without
 asking anyone. Each fact decided earlier stays in its own doc, and the cards link to it.
 
 How to read the cards:
 
 - "Owner" cards are large tests and proof runs on the owner's real AI accounts. The owner delegated them to the
-  owner's delegate, the Claude session that runs this build (owner, 2026-11-16). The loop stops at each one; the
-  delegate does it, records the result, marks it Done, commits, and starts the loop again.
+  owner's delegate, the Claude session that runs this build (owner, 2026-11-16). The delegate does each one in an
+  open, visible window, records the result, marks it Done and commits.
 - A test named on a card lives in a tests folder (crates/NAME/tests, tests/, web/tests or runners/python/tests),
-  so the loop can find it in the change.
+  so the red check can find it in the change.
 - Container tests carry `#[ignore]` and run only in check.sh's containers group, as the low-level design sets.
   Each card that adds one has a Guard exception row that says skip-mark.
 
@@ -37,19 +38,19 @@ How to read the cards:
 4. If anything is broken, fix it before any new work.
 5. Work on the sub-task marked Now.
 
-## Before an unattended run
+## How the build runs
 
 | Question | Answer |
 | --- | --- |
 | What does done look like? | Every card's check and every main check passes, every main task is pushed and reviewed, and the five proof weeks are delivered with holding certificates and no open condition. Then the owner approves the build at stage 6's gate |
-| How does the agent check its work? | The card's test first, its check, and the standing check (all of check.sh, including the end-to-end test). The loop runs them again on its own, with the red check that the new test fails on the old code |
+| How does the delegate check its work? | The card's test first, which must fail on the code before the card (the red check); the card's check; and the standing check (all of check.sh, including the end-to-end test). It runs .loop/loop.py's red check, scope guard and checks as plain scripts; nothing starts an AI session |
 | What may it touch? | Only the paths on the current card's Touches line. docs/ and .github/ are protected unless a card names them. Never the private folder, a course folder or a secret |
-| What stops it? | A card that fails three attempts, a BLOCKED or SURPRISE report, an Owner card, a stop rule below, the run's budget, or the Claude plan's usage limit |
-| Where does the result go, and who signs off? | Commits on the build branch, pushed after each main task to the private repo Sudhan09/curriculum_forge, where a draft pull request to main runs CI. A read-only reviewer checks each push. The owner's delegate answers every stop by the owner's principles and records it in section 9; the owner approves the whole build |
+| What stops it? | A card that fails three attempts, a surprise, a stop rule below, or the Claude plan's usage limit |
+| Where does the result go, and who signs off? | Commits on the build branch, pushed after each main task to the private repo Sudhan09/curriculum_forge, where a draft pull request to main runs CI. Sol reviews each push in a visible thread. The owner's delegate answers every surprise by the owner's principles and records it in section 9; the owner approves the whole build |
 
 ## Stop rules
 
-A build session is three hours of work on the build: the loop running, or the delegate doing an Owner card. Waits
+A build session is three hours of the delegate's work on the build, on a card or an Owner card. Waits
 for a plan's usage reset don't count. The delegate keeps the count in the progress log.
 
 | Stop when | Then |
@@ -58,21 +59,21 @@ for a plan's usage reset don't count. The delegate keeps the count in the progre
 | W03 isn't delivered clean by session 18 | Stop and reshape (pitch-4; it was session 10 before planning showed W03 needs about 16 sessions of the pitch's own estimates) |
 | A proof week uses more than 24 million tokens, twice the round 1 target of 12 million (one tenth of the repo engine's lightest week, 120 million) | Stop and reshape. Adapted from the pitch's "one full window of the $20 plan", because this account has Codex credits and no $20 plan (section 9) |
 | The visualization cards (M8.1 to M8.6 and M11) pass 6 sessions | Stop and reshape (pitch) |
-| A card fails three attempts, or the builder reports BLOCKED or SURPRISE | The delegate reads the notes and decides by the owner's principles: fix the card, add a card before it, or send the surprise back to the earliest doc it breaks |
+| A card fails three attempts, or the delegate finds a surprise | The delegate decides by the owner's principles: fix the card, add a card before it, or send the surprise back to the earliest doc it breaks |
 | A main check fails after every card of its main task is done | Back to planning: the delegate adds the missing card |
-| The Claude plan's usage limit stops a builder session | Wait for the reset, set the card back to Now, and start the loop again; not a plan change |
+| The Claude plan's usage limit stops the delegate's chat | Wait for the reset and go on with the card marked Now; not a plan change |
 | Codex credits run out during an Owner card | Pause the build and tell the owner; the only stop that needs the owner |
 
-## Gates before the loop
+## Gates before the build
 
-The brief's tests T1 to T3 run by hand before the loop starts, after this plan is approved (agreed.txt, Part E). T2 is
+The brief's tests T1 to T3 run by hand before the build starts, after this plan is approved (agreed.txt, Part E). T2 is
 a hard gate (design, Rough math): if a week can't fit, the design is reshaped before any card is built.
 
 | Test | What runs | Passes when | Result | Decision |
 | --- | --- | --- | --- | --- |
 | T1 Word limits | gpt-6-luna writes 10 W03 Theory concepts in one session from the real template and tone notes; code counts first-try passes | A measurement: the share of concepts with every sentence at most 20 words and at most 100 words. It sets how hard the writer's brief leans on the rules; the engine's resume-with-failures (M7.1) handles the rest | 10 of 10 concepts passed on the first try; the longest sentence had 18 words (2026-11-16) | Proceed. The brief states the limits as T1 did; the resume-with-failures step stays as the safety net |
 | T2 Usage | One measured part: W03 day 15's Theory through write, review, repair and closure on gpt-6-luna, in fresh sessions; tokens read from Codex's events; projected to a full week as 11 day-documents, each with a write, a review and four repair and closure rounds | The projected week is at most 12 million tokens (section 9). Over that, reshape before the loop | Write 101,053, review 138,331, repair 26,931, closure 174,030 tokens; a week projects to about 11.5 million, about 3.2 million of them uncached (2026-11-16) | Proceed, with little margin under 12 million. Resumed sessions reread the whole conversation, so the closure brief must stay small; each proof week's real count is judged by the proof report |
-| T3 Two tools | One tiny skill that runs a script, on Claude Code and on Codex, plus each tool's reply-schema option | Both tools run the skill and return the same reply; both enforce a reply schema | Claude Code and Codex both ran the skill's script and returned the same reply; both enforced the reply schema (structured output and the output-schema option) (2026-11-16) | Proceed. Claude Code warns when its input isn't closed, so the adapter closes it |
+| T3 Two tools | One tiny skill that runs a script, on Claude Code and on Codex, plus each tool's reply-schema option | Both tools run the skill and return the same reply; both enforce a reply schema | Claude Code and Codex both ran the skill's script and returned the same reply; both enforced the reply schema (structured output and the output-schema option) (2026-11-16) | Proceed. T1 to T3 ran as headless sessions, before the owner banned them (2026-11-16); their measurements stand. The engine now starts no session: submit_job checks each reply's shape, and real windows are tested at M4.5 and M10.2 |
 
 ## 1. What this plan builds on
 
@@ -103,7 +104,7 @@ flowchart LR
     job --> engine[engine loop]
     engine --> package[package: next action, commit protocol]
     package --> course[course: fixture course-mini]
-    engine --> agents[agents: Codex adapter, stand-in codex]
+    engine --> agents[agents: job desk, stand-in window]
     engine --> runs[runs: Podman, Python recorder]
     runs --> recording[recording]
     engine --> checks[checks: Lines]
@@ -114,11 +115,11 @@ flowchart LR
 
 | Part | Full design | Skeleton version |
 | --- | --- | --- |
-| forge | Seven operations over MCP and the command line, resume after a restart | start_package and package_status, the job, settings |
+| forge | Nine operations over MCP and the command line, resume after a restart | start_package, package_status, next_job and submit_job, the job, settings |
 | engine | Every action, retries, waits, pauses | The clean path with no conditions |
 | package | Phases, conditions, orders, tailoring, reserve, model check | state.json with the commit protocol; the clean path to Delivered |
 | course | Every course file, import, prior work | The fixture course-mini with one package, P01 |
-| agents | Codex and Claude Code, every job's brief, leak scan, retries | The Codex adapter, driven by a stand-in codex script in tests |
+| agents | The job desk for Codex and Claude Code windows, every job's brief, leak scan, reissues, usage from the tools' logs | The file job desk, answered by a stand-in window in tests |
 | runs | Limits, services, recordings by id, learner runs | One Python script recorded in a pinned Python 3.14 image on Podman |
 | recording | Full recorded run with values | Steps, output and exit code |
 | checks | 15 checks with modes and calibration | Lines |
@@ -126,8 +127,9 @@ flowchart LR
 | web and python | 15 types; the full recorder | One draw entry point; a recorder of calls, lines and returns |
 | CI | Six jobs | Six jobs, from the first push |
 
-The end-to-end check, `one_package_is_delivered_end_to_end`, starts `forge mcp` with the fixture course and the
-stand-in codex first on PATH, calls start_package for P01, and follows package_status. It passes when P01 is
+The end-to-end check, `one_package_is_delivered_end_to_end`, starts `forge mcp` with the fixture course, calls
+start_package for P01, answers each agent job from canned replies with next_job and submit_job (a stand-in window),
+and follows package_status. It passes when P01 is
 delivered and delivered/v1 holds the three documents and the reading page. It is written early, in M1.5, as an
 expected failure, and its mark comes off in M1.18, the card that completes the path.
 
@@ -135,7 +137,7 @@ expected failure, and its mark comes off in M1.18, the card that completes the p
 
 | Engine core and front door | Agents | Course data | Package Maker | Lab runs | Checks | Reviewer and fixes | Coach | Pictures and page | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Skeleton: MCP start and status, job, clean path | Skeleton: Codex adapter | Skeleton: fixture course | Skeleton: canned writer | Skeleton: one recorded run | Skeleton: Lines | Skeleton: empty review | | Skeleton: plain page | |
+| Skeleton: MCP start, status and job tools, job, clean path | Skeleton: file job desk | Skeleton: fixture course | Skeleton: canned writer | Skeleton: one recorded run | Skeleton: Lines | Skeleton: empty review | | Skeleton: plain page | |
 | S1 lifecycle, conditions, orders, delivery | S3 real agents | S2 course data and import | S6 write and resume | S4 lab runs and recording | S5 every check, calibrated | S6 review, repair, closure | S7 Coach and tailoring | S8 W03's types and the full page | S9 W03 on Luna |
 | S11 MCP, resume, the skill | | | | S12 Run my code | | | | S10 the other ten types | S13 four more proof weeks |
 
@@ -143,13 +145,13 @@ expected failure, and its mark comes off in M1.18, the card that completes the p
 | --- | --- |
 | S1 | Given a package with a planted finding, when the engine runs with fakes, then it is never delivered before the finding closes, every run ends, and a crash at any step loses nothing |
 | S2 | Given the repo engine's weekly data, when forge-tools import runs twice, then the course loads, every file is checked, and the second run changes nothing |
-| S3 | Given a job, when Codex or Claude Code runs it, then it sees only its manifest's files, can't write outside staging, and its usage is recorded |
+| S3 | Given a job, when a helper in a Codex or Claude Code window runs it, then it is given only its manifest's files, the engine takes only its staging folder's output, and its usage is recorded |
 | S4 | Given lesson code, when the engine records it, then it runs without internet inside its limits, and the same inputs reuse the same recording |
 | S5 | Given the 30 accepted weeks, when every check runs, then no rule they followed raises a finding, and a check judges only with a record that beats Sol |
 | S6 | Given a draft with a planted problem, when the engine examines it, then the Reviewer names it, the repair fixes it, the same Reviewer closes it on the diff, and nobody is asked |
 | S7 | Given a learner profile, when a package is prepared, then the Coach tailors it before Examine, and after commit tailoring never stops delivery |
 | S8 | Given W03's recorded runs, when the page is built, then every W03 picture steps through its run, and a planted script never runs |
-| S9 | Given the AI Engineering course, when the delegate runs start-package W03 on Luna, then W03 is delivered with a holding certificate, no open condition and under 12 million tokens |
+| S9 | Given the AI Engineering course, when the delegate starts W03 from a Codex window on Luna, then W03 is delivered with a holding certificate, no open condition and under 12 million tokens |
 | S10 | Given a recorded run for each remaining type, when the page is built, then each type draws its marks from the run |
 | S11 | Given Claude Code or Codex with the forge skill, when the learner starts, follows, pauses and resumes a package, then each tool call does what the API table says, and a reboot strands nothing |
 | S12 | Given a learner's own code for a Practical part, when they run it, then their run, never the reference run, feeds that part's pictures |
@@ -163,7 +165,7 @@ Main tasks:
 flowchart LR
     m1[M1 Skeleton] --> m2[M2 Lifecycle]
     m1 --> m3[M3 Course data]
-    m3 --> m4[M4 Codex agents]
+    m3 --> m4[M4 Agent jobs]
     m1 --> m5[M5 Lab runs]
     m5 --> m6[M6 Checks]
     m2 --> m7[M7 Writer, Reviewer, Coach, fixes]
@@ -199,7 +201,7 @@ flowchart LR
     m18 --> m111
     m110 --> m112[M1.12 page]
     m13 --> m112
-    m110 --> m113[M1.13 agents, Codex]
+    m110 --> m113[M1.13 agents, job desk]
     m18 --> m114[M1.14 runs, containers group]
     m17 --> m114
     m15 --> m114
@@ -220,7 +222,7 @@ chart's other starts (course setup, the previous delivery) wait for round 2.
 | Need from the owner | Needed by | Ask by |
 | --- | --- | --- |
 | A private GitHub repo with push rights | M1's push | Done: the delegate created Sudhan09/curriculum_forge on 2026-11-16 (owner's yes for repo creation) |
-| A Claude Code login for the builder and the reviewer | Every card | Have |
+| A Claude Code login for the delegate's chat | Every card | Have |
 | A Codex login with credits, offering gpt-6-luna and gpt-6.1-sol | T1, T2, T3, M4.5, M6.12, M9.2, M13 | Have |
 | The private folder: the 30 accepted weeks from the repo engine's packages/, outside every repo and course | M6.10, M6.12, M9.2 | Done: the delegate copied them to ~/curriculum_forge_private/accepted on 2026-11-16 |
 | Hand-marked calibration texts | M6.12 | Marked by the delegate at M6.12 (section 9) |
@@ -230,7 +232,7 @@ chart's other starts (course setup, the previous delivery) wait for round 2.
 
 ```mermaid
 flowchart LR
-    m1[M1 Skeleton] -->|push| m2[M2 Lifecycle] -->|push| m3[M3 Course data] -->|push| m4[M4 Codex agents]
+    m1[M1 Skeleton] -->|push| m2[M2 Lifecycle] -->|push| m3[M3 Course data] -->|push| m4[M4 Agent jobs]
     m4 -->|push| m5[M5 Lab runs] -->|push| m6[M6 Checks] -->|push| m7[M7 Writer, Reviewer, Coach, fixes]
     m7 -->|push| m8[M8 W03 pictures and page] -->|push| m9[M9 W03 on Luna] -->|push| m10[M10 Rest of the engine]
     m10 -->|push| m11[M11 Ten more types] -->|push| m12[M12 MCP, Run my code, skill] -->|push| m13[M13 Four proof weeks]
@@ -238,7 +240,7 @@ flowchart LR
 ```
 
 W03 comes as early as its own needs allow, because it is the riskiest proof of the whole design and the first goal
-is one clean week. Everything W03 doesn't need waits until after it: the Claude Code adapter, lab services,
+is one clean week. Everything W03 doesn't need waits until after it: the Claude Code window test, lab services,
 tailoring after commit, remakes, the capstone check, ten picture types, the full MCP surface and Run my code.
 
 | Main task | Goal in the owner's words | What exists at the end | How the owner tries it | Sub-tasks |
@@ -246,21 +248,21 @@ tailoring after commit, remakes, the capstone check, ten picture types, the full
 | M1 | "One tiny package goes from start to a delivered page, through every part" | The walking skeleton, check.sh and CI | Run `./check.sh all`, then open the fixture's delivered page | 18 |
 | M2 | "A package is never delivered with an open finding, every fix loop ends, and a crash loses nothing" | The full lifecycle, the model check, the engine's repair loop, errors and logs | Run `cargo test -p package -p engine` and read the model check's output | 16 |
 | M3 | "The AI Engineering course loads from the repo engine's data" | Course parsing, the import tool and prior work | Import the repo's data into a temporary folder and load it | 5 |
-| M4 | "Codex runs an agent job in a staging folder, and usage is read" | Staging, leak scan, briefs, the Codex adapter | The Codex boundary test | 5 |
+| M4 | "Agent jobs reach a Codex window and come back, and usage is read" | Staging, leak scan, briefs, the job desk in full, Codex usage, the skill's job loop | A real Codex window takes the fixture's jobs | 5 |
 | M5 | "Lesson code runs in a locked-down lab, and every run is recorded" | Limits, recording ids, the full recorder, recording a package | Run `./check.sh containers` | 4 |
 | M6 | "Every exact check runs, and judges only after beating Sol" | 13 checks, the accepted-weeks test, calibration | Run the checks tests with the private folder; read modes.json | 12 |
 | M7 | "A planted problem is caught, fixed and closed, and nobody is asked" | The Package Maker, Reviewer, repair, closure, rewrite and Coach sessions | Run `cargo test -p agents -p engine` | 5 |
 | M8 | "W03's five picture types and the reading page work" | The visualization framework, P26, P03, P04, P02, P19, the full page and its browser tests | Open a fixture page and step through a picture | 8 |
 | M9 | "W03 is made by the engine on Luna and delivered clean" | The proof report and the delivered W03 | Read W03's page; run the proof report | 2 |
-| M10 | "Claude Code runs agent jobs too, labs start their services, and tailoring and remakes work" | The Claude Code adapter, lab services, tailoring after commit, remakes, the capstone check | The Claude Code boundary test; `./check.sh all` | 6 |
+| M10 | "Claude Code windows take agent jobs too, labs start their services, and tailoring and remakes work" | Claude Code usage and the skill's notes for it, lab services, tailoring after commit, remakes, the capstone check | The Claude Code window test; `./check.sh all` | 6 |
 | M11 | "The other ten picture types work" | P05, P06, P23, P12, P07, P09, P11, P17, P18, P15 | Open the fixture pages | 10 |
-| M12 | "From Claude Code or Codex I start, follow, pause, resume and read a package, and run my own code" | Seven MCP tools, resume after a restart, Run my code, the forge skill | Ask Claude Code to make P01, then run my code | 7 |
+| M12 | "From Claude Code or Codex I start, follow, pause, resume and read a package, and run my own code" | Nine MCP tools, resume after a restart, Run my code, the forge skill | Ask Claude Code to make P01, then run my code | 7 |
 | M13 | "All five proof weeks are delivered clean" | W08, W13, W20 and W25 delivered | Read each week; run the proof report | 5 |
 
-Sub-task count: 103 (93 loop cards and 10 Owner cards). Size limit: 30 sessions. At about five loop cards a session,
-the loop cards need about 19 sessions; the Owner cards (calibration, two boundary tests, the lab check and five proof
+Sub-task count: 103 (93 build cards and 10 Owner cards). Size limit: 30 sessions. At about five build cards a
+session, the build cards need about 19 sessions; the Owner cards (calibration, two window tests, the lab check and five proof
 weeks) need about 6 more. That is about 25 sessions, 83% of the limit and above the pitch's 18-session estimate.
-W03 lands near session 16: 72 loop cards before it (about 14.5 sessions) plus calibration and its own run.
+W03 lands near session 16: 72 build cards before it (about 14.5 sessions) plus calibration and its own run.
 
 ## 6. Standing checks
 
@@ -274,7 +276,7 @@ with the end-to-end test, in M1.14.
 
 ## 7. Main tasks and sub-tasks
 
-Write one block for each main task, in plan order. Under it, write one card for each sub-task, in plan order. The build loop changes only the Status field of a card.
+Write one block for each main task, in plan order. Under it, write one card for each sub-task, in plan order. While building, the delegate changes only the Status field of a card; any other change is a plan change (section 9).
 
 ### M1. Walking skeleton
 
@@ -345,7 +347,7 @@ Status: Now
 | Field | Value |
 | --- | --- |
 | Slice | Skeleton |
-| Builds | crates/forge/tests/e2e.rs with one_package_is_delivered_end_to_end, using only the standard library and serde_json: it starts forge mcp with the fixture course and the stand-in codex first on PATH, calls start_package for P01, polls package_status every second for at most 5 minutes, and passes when delivered/v1 holds the three documents and the reading page. It carries #[ignore] as a container test and #[should_panic] until M1.18 |
+| Builds | crates/forge/tests/e2e.rs with one_package_is_delivered_end_to_end, using only the standard library and serde_json: it starts forge mcp with the fixture course, calls start_package for P01, answers every agent job from the fixture's canned replies through next_job and submit_job (a stand-in window), polls package_status every second for at most 5 minutes, and passes when delivered/v1 holds the three documents and the reading page. It carries #[ignore] as a container test and #[should_panic] until M1.18 |
 | Design links | Planning skill, step 2; low-level design 9 |
 | Touches | crates/forge/tests, crates/forge/Cargo.toml, Cargo.lock |
 | Test first | None: the end-to-end test is an expected failure until M1.18, so it can't fail first |
@@ -453,15 +455,15 @@ Status: Now
 | Depends on | M1.10, M1.3 |
 | Status | Waiting |
 
-#### M1.13. Run an agent job through the Codex adapter
+#### M1.13. Run an agent job through the job desk
 
 | Field | Value |
 | --- | --- |
 | Slice | Skeleton |
-| Builds | The AiTool port, AgentJob, a staging folder with the input manifest, the Codex adapter's codex exec command line with its JSON events, usage and final reply parsed from a saved sample, and Agents::run. FakeAiTool lives in testkit, with a stand-in codex script in crates/testkit/fixtures/bin that writes the fixture package's canned code, documents and an empty review |
-| Design links | Low-level design 3 (ports) and 6 (agents) |
+| Builds | The JobDesk port, AgentJob, job ids that name the package and version (W03-v1-0007-reviewer-theory-a1), a staging folder in the desk folder with the input manifest, FileDesk's job files in the package's sessions/ folder (post; take with a lease; submit, with the reply's shape checked; close; every change under that job's lock), and Agents::run, which posts a job and polls it through a wait function its caller passes (agents defines no clock; the engine passes its Clock in M1.15, and tests pass a no-op). FakeDesk lives in testkit and answers jobs with the fixture package's canned code, documents and an empty review |
+| Design links | Low-level design 3 (ports), 6 (agents) and 11 (job files) |
 | Touches | crates/agents, crates/testkit, Cargo.toml, Cargo.lock |
-| Test first | `codex_reply_and_usage_parse_from_a_saved_sample` |
+| Test first | `a_posted_job_is_taken_answered_and_returned` |
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Low-level design 9, the agents row |
 | Depends on | M1.10 |
@@ -487,7 +489,7 @@ Status: Now
 | Field | Value |
 | --- | --- |
 | Slice | Skeleton |
-| Builds | engine::run_package with its Context, the Clock port with SystemClock and FakeClock (testkit), adapters made on first use, and the loop: ask next_action, do it, apply the outcome. The fixture package is delivered with FakeAiTool and FakeLab |
+| Builds | engine::run_package with its Context, the Clock port with SystemClock and FakeClock (testkit), adapters made on first use, and the loop: ask next_action, do it, apply the outcome. The fixture package is delivered with FakeDesk and FakeLab |
 | Design links | Low-level design 6 (engine call site) |
 | Touches | crates/engine, crates/testkit, Cargo.toml, Cargo.lock |
 | Test first | `delivered_with_no_conditions` |
@@ -501,9 +503,9 @@ Status: Now
 | Field | Value |
 | --- | --- |
 | Slice | Skeleton |
-| Builds | forge::settings (settings.toml plus environment, checked at start, stopping with the bad name), forge::api start_package and package_status, the commands forge start-package and forge package-status, and the hidden forge job that takes the course lock and runs the engine, detached |
+| Builds | forge::settings (settings.toml plus environment, checked at start, stopping with the bad name), forge::api start_package and package_status, the commands forge start-package and forge package-status, and the hidden forge job that takes the course lock and runs the engine, detached. settings.example.toml moves to the revised settings: FORGE_MODEL goes, and FORGE_DESK_DIR and FORGE_JOB_MINUTES come in |
 | Design links | Low-level design 6 (forge api) and 7 (settings) |
-| Touches | crates/forge, Cargo.toml, Cargo.lock |
+| Touches | crates/forge, settings.example.toml, Cargo.toml, Cargo.lock |
 | Test first | `a_bad_setting_stops_with_its_name` |
 | Check | `cargo test -p forge --locked` passes |
 | Bar comes from | Low-level design 9, the forge row |
@@ -524,15 +526,15 @@ Status: Now
 | Depends on | M1.14 |
 | Status | Waiting |
 
-#### M1.18. Serve start and status over MCP and deliver end to end
+#### M1.18. Serve start, status and the job tools over MCP and deliver end to end
 
 | Field | Value |
 | --- | --- |
 | Slice | Skeleton |
-| Builds | forge mcp: an MCP server over standard input and output with the start_package and package_status tools, both calling forge::api, with logs on standard error only; plus any wiring the end-to-end test still lacks, and the end-to-end test without its should_panic mark: P01 goes from start_package over MCP to delivered/v1 with its reading page |
+| Builds | forge mcp: an MCP server over standard input and output with the start_package, package_status, next_job and submit_job tools, all calling forge::api, with logs on standard error only; forge::api's next_job and submit_job over FileDesk's MCP side, where next_job answers wait, never done, while a requested package is unfinished, even between two jobs; plus any wiring the end-to-end test still lacks, and the end-to-end test without its should_panic mark: P01 goes from start_package over MCP, its jobs answered by the stand-in window, to delivered/v1 with its reading page |
 | Design links | Low-level design 6, API and MCP rules |
 | Touches | crates, Cargo.toml, Cargo.lock |
-| Test first | `start_package_and_package_status_over_stdio` |
+| Test first | `start_status_and_the_job_tools_over_stdio` |
 | Check | `./check.sh all` passes, with the end-to-end test unmarked |
 | Bar comes from | Low-level design 9, mcp_stdio rows; planning skill, step 2 |
 | Depends on | M1.16, M1.17 |
@@ -677,10 +679,10 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S1 |
-| Builds | The usage ledger in usage.json, one UsageEntry per session attempt, never overwritten; the status's usage share; a week past half a window is flagged in its log and status, never stopped |
+| Builds | The usage ledger in usage.json: one UsageEntry per job attempt for its helper and one for the parent window's turns on that job, written once the helper has ended (pending until then), never changed after, with unknown where no tool log matches; a week over its usage target is flagged in its log and status, never stopped |
 | Design links | Low-level design 5 (UsageEntry, The next action) |
 | Touches | crates/package, Cargo.toml, Cargo.lock |
-| Test first | `a_week_past_half_a_window_is_flagged_not_stopped` |
+| Test first | `a_week_over_its_usage_target_is_flagged_not_stopped` |
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Usage flag row; the token stop rule |
 | Depends on | M2.9 |
@@ -691,7 +693,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S1 |
-| Builds | package::model_check explores every reachable state with fake agents that pass, fail, time out or hit a plan limit, and a computer that crashes, and checks P1 to P6: only certified bytes are delivered; never more than 3 tailoring attempts or 3 orders; every run ends; every end after commit is Delivered; commit only with a valid certificate; no change is delivered on its author's own verdict |
+| Builds | package::model_check explores every reachable state with fake agents that pass, fail, go untaken or time out, and a computer that crashes, and checks P1 to P6: only certified bytes are delivered; never more than 3 tailoring attempts or 3 orders; every committed run ends; before commit, every run ends when every job is eventually taken and answered in time; every end after commit is Delivered; commit only with a valid certificate; no change is delivered on its author's own verdict |
 | Design links | Low-level design 9, Phase machine row; the vault's fable-tests/model_check.py |
 | Touches | crates/package, Cargo.toml, Cargo.lock |
 | Test first | `model_check_holds_p1_to_p6` |
@@ -728,17 +730,17 @@ Status: Waiting
 | Depends on | M2.12 |
 | Status | Waiting |
 
-#### M2.14. Handle agent errors, retries and waits in the engine
+#### M2.14. Handle agent job waits, reissues and errors in the engine
 
 | Field | Value |
 | --- | --- |
 | Slice | S1 |
-| Builds | Each agent error in low-level design 7 handled as its table says: a plan limit pauses until the reset, or checks every 30 minutes; an outage waits 1, 2, 4 and 8 minutes plus up to a minute at random, up to an hour, then pauses and retries every 30 minutes; signed out and missing tool pause; a timeout or wrong shape reruns once; a leak or a missing private folder is an engine-fault pause. One test per variant |
+| Builds | Each agent case in low-level design 7 handled as its table says: a job nobody takes waits with no lost step, and status says "waiting for your AI tool"; a taken job unanswered after FORGE_JOB_MINUTES is closed as stale and posted fresh each time, so a job cut off by a plan limit is taken again after the learner says continue, with no finished step lost; a reply refused twice is posted fresh, and refused twice again is an engine-fault pause; a leak or a missing private folder is an engine-fault pause. One test per case |
 | Design links | Low-level design 7, Errors |
 | Touches | crates/engine, crates/testkit, Cargo.toml, Cargo.lock |
-| Test first | `a_plan_limit_mid_step_loses_no_finished_step` |
+| Test first | `a_job_nobody_takes_for_hours_loses_no_step` |
 | Check | `cargo test -p engine --locked` passes |
-| Bar comes from | Brief N14; low-level design 9, every error row |
+| Bar comes from | Brief N14, read as the design's open question records it (one "continue" after the reset); low-level design 9, every error and job case |
 | Depends on | M2.13 |
 | Status | Waiting |
 
@@ -747,7 +749,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S1 |
-| Builds | A bug, an outcome for the wrong action or unreadable package data becomes an engine-fault pause for that step, retried after 10 minutes and then hourly; a crashing check reruns once, then pauses; DiskFull and Io pause with the path; after commit any error, including failing to make the AI tool or the lab, ends tailoring and Deliver runs. One test per variant |
+| Builds | A bug, an outcome for the wrong action or unreadable package data becomes an engine-fault pause for that step, retried after 10 minutes and then hourly; a crashing check reruns once, then pauses; DiskFull and Io pause with the path; after commit any error, including failing to make the job desk or the lab, ends tailoring and Deliver runs. One test per variant |
 | Design links | Low-level design 7, Errors (After commit, nothing pauses) |
 | Touches | crates/engine, crates/testkit, Cargo.toml, Cargo.lock |
 | Test first | `no_error_after_commit_pauses` |
@@ -850,9 +852,9 @@ Status: Waiting
 
 ### M4. Real agents
 
-Goal in the owner's words: "Codex and Claude Code each run an agent job in a staging folder, and usage is read."
-What exists at the end: staging, manifests, the leak scan, every job's brief and reply schema, the Codex adapter, retries and usage recovery.
-How the owner tries it: the Codex boundary test in M4.5.
+Goal in the owner's words: "Agent jobs reach a Codex window and come back, and usage is read."
+What exists at the end: staging, manifests, the leak scan, every job's brief and reply schema, the job desk in full, Codex usage from its logs, and the forge skill's job loop.
+How the owner tries it: a real Codex window takes the fixture's jobs in M4.5.
 Main check: `cargo test -p agents --locked`, passes when every agents test passes. Bar from low-level design 9, the agents row.
 Status: Waiting
 
@@ -861,10 +863,10 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | Every session gets a fresh staging folder with copied read-only inputs; the input manifest lists every file with its hash and source before the session starts; the leak scan searches every input for the target week's accepted sentences; a proof course without its private folder starts no session (PrivateCorpusMissing) |
+| Builds | Every job gets a fresh staging folder with copied read-only inputs; the input manifest lists every file with its hash and source before the job is posted; the leak scan searches every input for the target week's accepted sentences; a proof course without its private folder posts no job (PrivateCorpusMissing) |
 | Design links | Low-level design 6 (agents) and 7 (LeakFound, PrivateCorpusMissing) |
 | Touches | crates/agents, crates/testkit, Cargo.toml, Cargo.lock |
-| Test first | `leak_scan_stops_a_session_with_accepted_text` |
+| Test first | `leak_scan_stops_a_job_with_accepted_text` |
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Brief N6 |
 | Depends on | M3.5 |
@@ -884,46 +886,45 @@ Status: Waiting
 | Depends on | M4.1 |
 | Status | Waiting |
 
-#### M4.3. Drive Codex in full
+#### M4.3. Hand jobs out in full and read Codex usage
 
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | codex exec with the model, effort, staging folder, reply schema, time limit and JSON events; resume for a closure; usage, the plan limit's reset time, outages, signed out and missing tool parsed from saved samples; and the ignored large test real_codex_cannot_write_outside_staging in crates/agents/tests/real_tools.rs, run by hand at M4.5 |
-| Design links | Low-level design 6 (AiTool) and 7 (agents errors) |
+| Builds | The job desk's full rules: a repeated next_job from the same window returns its lease and records the window's tool; the same reply bytes sent twice return the first result without counting again, a corrected reply after a refusal is judged as the next try, and a second refused try closes the job, which is posted fresh; a reply whose read-only input copies changed is refused; a taken job past FORGE_JOB_MINUTES and an open job at the deadline are closed as stale, and a late reply is refused; submit and expiry race in both orders under the job's lock, and accepted and stale stay final; an accepted reply's output is copied into its job folder before the answer and survives a crash until the step commits; continue_helper names the earlier job for closures and write resumes; a Codex helper's usage and its parent window's turns on that job parsed by job id from saved Codex session logs for every attempt, accepted, stale or interrupted; pending while the helper's log hasn't ended, unknown when none matches |
+| Design links | Low-level design 6 (agents, JobDesk) and 7 (agent cases) |
 | Touches | crates/agents, Cargo.toml, Cargo.lock |
-| Test first | `plan_limit_message_becomes_plan_limit` |
+| Test first | `a_late_reply_is_stale` |
 | Check | `cargo test -p agents --locked` passes |
-| Guard exception | skip-mark, because the real-tool test is ignored and runs by hand at M4.5 |
 | Bar comes from | Low-level design 9, the agents row |
 | Depends on | M4.2 |
 | Status | Waiting |
 
-#### M4.4. Retry a session and recover its usage
+#### M4.4. Write the forge skill's job loop
 
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | Agents::run reruns a wrong-shape reply once with the error added; recover_usage reads a dead session's events; a closure resumes the same Reviewer session; every agents error variant has its test |
-| Design links | Low-level design 6 (agents), 5 (Writes that can run twice) and 7 |
-| Touches | crates/agents, crates/testkit, Cargo.toml, Cargo.lock |
-| Test first | `usage_is_recovered_from_a_dead_session` |
-| Check | `cargo test -p agents --locked` passes |
-| Bar comes from | Low-level design 9, the agents row |
+| Builds | skill/SKILL.md's job loop for Codex and Claude Code: call next_job; on a ticket, start one fresh helper in the ticket's staging folder with only the brief, telling it to write nothing else; continue the named helper when continue_helper is set and the tool allows; hand the reply in with submit_job; on refused, ask the same helper to fix it once; on stale, or on a second refusal, drop the reply and call next_job again; on wait, call again; on done, stop; on a tool error such as a plan limit, stop and tell the learner to say continue later. A repository rule checks that the skill names both job tools |
+| Design links | Low-level design 6 (the forge skill); design, decision note on helpers |
+| Touches | skill, tests |
+| Test first | `the_skill_names_both_job_tools` |
+| Check | `cargo test -p repo-tests --locked` passes |
+| Bar comes from | Design, decision note: agents are fresh helpers inside the learner's open window |
 | Depends on | M4.3 |
 | Status | Waiting |
 
-#### M4.5. Run the Codex boundary test
+#### M4.5. Run a real Codex window on the fixture's jobs
 
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | The delegate runs the ignored Codex large test on the real Codex with gpt-6-luna and records the result in the progress log. A failure becomes a fix card before this one. Claude Code's boundary test runs at M10.2 |
-| Design links | Low-level design 9, Large tests; low-level design, Open questions (the tools' sandboxes) |
+| Builds | The delegate opens a visible Codex window on gpt-6-luna in the desk folder, in Codex's normal sandbox, with forge's MCP server and the forge skill, has it start the fixture package P01 in a test course and take its jobs, and records five results in the progress log: P01 delivered; each helper wrote only in its staging folder; a helper's attempt to write the course's state.json failed; whether continue_helper worked; whether usage was found in Codex's local logs. A failure becomes a fix card before this one. The Claude Code window runs at M10.2 |
+| Design links | Low-level design 9, Large tests; low-level design, Open questions (helpers, usage) |
 | Touches | docs/plan.md |
 | Test first | None: a hand-run large test |
-| Check | `cargo test -p agents --test real_tools --locked -- --ignored real_codex` passes |
-| Bar comes from | Brief N15; test T3 |
+| Check | `forge package-status P01` on the test course shows delivered, and the progress log holds the five results, with the outside write failed |
+| Bar comes from | Brief N15; design, decision note on helpers |
 | Depends on | M4.4 |
 | Status | Owner |
 
@@ -1146,7 +1147,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S5 |
-| Builds | forge-tools calibrate: reads hand-marked texts from the private folder, runs each check and one Sol session per text (gpt-6.1-sol at xhigh, judging every rule at once), scores right answers and time for both, and writes only the numbers into crates/checks/modes.json; a check that doesn't beat Sol on both stays shadow |
+| Builds | forge-tools calibrate, which starts no AI session: `calibrate prepare` reads hand-marked texts from the private folder and writes one judge job per text (one brief judging every rule at once, and its reply schema) into the private folder; `calibrate score` reads the saved Sol replies with their start and end times, runs each check on the same texts and times it, scores right answers and time for both, and writes only the numbers into crates/checks/modes.json; a check that doesn't beat Sol on both stays shadow |
 | Design links | Low-level design 5 (CheckRecord) and 10 (What never runs in CI) |
 | Touches | tools/forge-tools, crates/checks, Cargo.toml, Cargo.lock |
 | Test first | `a_check_that_ties_sol_stays_shadow` |
@@ -1160,7 +1161,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S5 |
-| Builds | The delegate writes at least 10 hand-marked real texts per check into the private folder (sections from the accepted weeks and study_master's old weeks, each marked by reading, never by the check), runs forge-tools calibrate, and commits modes.json |
+| Builds | The delegate writes at least 10 hand-marked real texts per check into the private folder (sections from the accepted weeks and study_master's old weeks, each marked by reading, never by the check), runs calibrate prepare, has Sol (gpt-6.1-sol at xhigh) answer every judge job in a visible window that saves each reply with its times, runs calibrate score, and commits modes.json |
 | Design links | Goal 32; low-level design 10 |
 | Touches | crates/checks/modes.json, docs/plan.md |
 | Test first | None: a hand-run calibration |
@@ -1210,10 +1211,10 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S6 |
-| Builds | The repair session sees the whole package and may only mark conditions edited or self-verified with evidence; the closure resumes the same Reviewer session on the repair's diff with FIXED or STILL OPEN for each condition; a retraction goes to a second fresh Reviewer |
+| Builds | The repair session sees the whole package and may only mark conditions edited or self-verified with evidence; the closure continues the same Reviewer helper where the tool allows, or gives a fresh Reviewer the frozen findings, on the repair's diff, with FIXED or STILL OPEN for each condition; a retraction goes to a second fresh Reviewer |
 | Design links | Low-level design 5, Preparation steps 6 and 7 |
 | Touches | crates/agents, crates/engine, briefs, Cargo.toml, Cargo.lock |
-| Test first | `closure_resumes_the_same_reviewer_session` |
+| Test first | `closure_continues_the_same_reviewer_helper_or_gives_a_fresh_one_the_frozen_findings` |
 | Check | `cargo test -p agents -p engine --locked` passes |
 | Bar comes from | Low-level design 9, Closure rules row |
 | Depends on | M7.2 |
@@ -1380,10 +1381,10 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S9 |
-| Builds | forge-tools proof-report WEEK...: for each week, the phase, current version, whether the delivered version's files still match the certificate it was delivered with (check code changed after delivery doesn't undo a delivery), open conditions, the leak scan result and total tokens by role; it exits with a failure unless every week is delivered with a holding certificate, no open condition and at most 12 million tokens, and it names the 24 million stop rule when a week passes it |
+| Builds | forge-tools proof-report WEEK...: for each week, the phase, current version, whether the delivered version's files still match the certificate it was delivered with (check code changed after delivery doesn't undo a delivery), open conditions, the leak scan result and total tokens by role; it exits with a failure unless every week is delivered with a holding certificate, no open condition and at most 12 million tokens, counting the parent window's turns as well as the helpers, with no attempt's usage unknown or pending, and it names the 24 million stop rule when a week passes it |
 | Design links | Low-level design 6 (package status, certificate); brief, Needs |
 | Touches | tools/forge-tools, Cargo.toml, Cargo.lock |
-| Test first | `proof_report_fails_a_week_over_the_token_target` |
+| Test first | `proof_report_fails_a_week_over_the_token_target_or_with_unknown_usage` |
 | Check | `cargo test -p forge-tools --locked` passes |
 | Bar comes from | Brief N1 to N6; the token target and stop rule |
 | Depends on | M8.8 |
@@ -1394,7 +1395,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S9 |
-| Builds | The delegate imports the AI Engineering course into ~/courses/ai-engineering, sets FORGE_PRIVATE_DIR to the private folder, runs forge start-package W03 on Codex with gpt-6-luna, and records the proof report, tokens and credits in the progress log. A problem found becomes fix cards before this one |
+| Builds | The delegate imports the AI Engineering course into ~/courses/ai-engineering, sets FORGE_PRIVATE_DIR to the private folder, starts W03 from a visible Codex window on gpt-6-luna with the forge skill, which takes every job, and records the proof report, tokens and credits in the progress log. A problem found becomes fix cards before this one |
 | Design links | Brief N1 to N6; pitch, Stop rules |
 | Touches | docs/plan.md |
 | Test first | None: a hand-run proof week |
@@ -1405,38 +1406,37 @@ Status: Waiting
 
 ### M10. The rest of the engine
 
-Goal in the owner's words: "Claude Code runs agent jobs too, labs start their services, and tailoring and remakes work."
-What exists at the end: the Claude Code adapter, lab services, tailoring after commit, remakes and the capstone check, which W03 didn't need.
-How the owner tries it: the Claude Code boundary test, then ./check.sh all.
+Goal in the owner's words: "Claude Code windows take agent jobs too, labs start their services, and tailoring and remakes work."
+What exists at the end: Claude Code usage and the skill's notes for it, lab services, tailoring after commit, remakes and the capstone check, which W03 didn't need.
+How the owner tries it: the Claude Code window test, then ./check.sh all.
 Main check: `./check.sh all`, passes when every group passes. Bar from brief N15 and low-level design 9.
 Status: Waiting
 
-#### M10.1. Drive Claude Code in full
+#### M10.1. Read Claude Code's helper usage and fit the skill to it
 
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | claude -p with the model, effort, staging folder, reply schema and stream JSON; resume; the same parsing from saved samples; and the ignored large test real_claude_cannot_write_outside_staging in crates/agents/tests/real_tools.rs, run by hand at M10.2 |
-| Design links | Low-level design 6 (AiTool) |
-| Touches | crates/agents, Cargo.toml, Cargo.lock |
-| Test first | `claude_code_usage_parses_from_a_saved_sample` |
+| Builds | A Claude Code helper's usage (its subagent transcript) and its parent window's turns on that job parsed by job id from saved Claude Code session logs; pending while the helper's log hasn't ended, unknown when none matches; the skill's Claude Code notes: how a helper starts in the staging folder and how it is continued |
+| Design links | Low-level design 6 (agents) and 9 (agents row) |
+| Touches | crates/agents, skill, Cargo.toml, Cargo.lock |
+| Test first | `claude_code_helper_usage_parses_from_a_saved_log` |
 | Check | `cargo test -p agents --locked` passes |
-| Guard exception | skip-mark, because the real-tool test is ignored and runs by hand at M10.2 |
 | Bar comes from | Brief N15 |
 | Depends on | M9.2 |
 | Status | Waiting |
 
-#### M10.2. Run the Claude Code boundary test
+#### M10.2. Run a real Claude Code window on the fixture's jobs
 
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | The delegate runs the ignored Claude Code large test on the real Claude Code and records the result in the progress log. A failure becomes a fix card before this one |
+| Builds | The delegate opens a visible Claude Code window in the desk folder, in its normal permission mode, with forge's MCP server and the forge skill, has it start P01 in a test course and take its jobs, and records the same five results as M4.5 in the progress log. A failure becomes a fix card before this one |
 | Design links | Low-level design 9, Large tests |
 | Touches | docs/plan.md |
 | Test first | None: a hand-run large test |
-| Check | `cargo test -p agents --test real_tools --locked -- --ignored real_claude` passes |
-| Bar comes from | Brief N15; test T3 |
+| Check | `forge package-status P01` on the test course shows delivered, and the progress log holds the five results, with the outside write failed |
+| Bar comes from | Brief N15; design, decision note on helpers |
 | Depends on | M10.1 |
 | Status | Owner |
 
@@ -1648,7 +1648,7 @@ Status: Waiting
 ### M12. MCP, Run my code and the skill
 
 Goal in the owner's words: "From Claude Code or Codex I start, follow, pause, resume and read a package, and run my own code."
-What exists at the end: one list of seven operations, seven MCP tools, resume after a restart, Run my code, and the forge skill.
+What exists at the end: one list of nine operations, nine MCP tools, resume after a restart, Run my code, and the forge skill.
 How the owner tries it: ask Claude Code to make P01 with the forge skill, then run my own code for a part.
 Main check: `./check.sh all`, passes when every group passes, including the MCP and Run my code tests. Bar from brief N3, N14, N15 and the pitch's Run my code must-have.
 Status: Waiting
@@ -1658,7 +1658,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S11 |
-| Builds | forge::api holds one table of the seven operations, and the seven commands are built from it; a repository rule fails if an operation lacks its command or their inputs differ; mcp and cli import only api and settings. The MCP half of the rule comes in M12.2 |
+| Builds | forge::api holds one table of the nine operations, and the nine commands are built from it; a repository rule fails if an operation lacks its command or their inputs differ; mcp and cli import only api and settings. The MCP half of the rule comes in M12.2 |
 | Design links | Low-level design 6, API and MCP rules |
 | Touches | crates/forge, tests, Cargo.toml, Cargo.lock |
 | Test first | `every_operation_has_one_command_with_the_same_inputs` |
@@ -1667,12 +1667,12 @@ Status: Waiting
 | Depends on | M11.10 |
 | Status | Waiting |
 
-#### M12.2. Serve the seven MCP tools from the list
+#### M12.2. Serve the nine MCP tools from the list
 
 | Field | Value |
 | --- | --- |
 | Slice | S11 |
-| Builds | The MCP tools are built from the same table, with their hints (read-only for the three reads, idempotent for all, never destructive, open world only for start and resume); the repository rule now also fails if an operation lacks its tool or the tool's inputs differ |
+| Builds | The MCP tools are built from the same table, with their hints (read-only for the three reads, idempotent for all, never destructive, never open world); the repository rule now also fails if an operation lacks its tool or the tool's inputs differ |
 | Design links | Low-level design 6, API and MCP rules (One list, MCP marks) |
 | Touches | crates/forge, tests, Cargo.toml, Cargo.lock |
 | Test first | `every_operation_has_one_tool_and_one_command_with_the_same_inputs` |
@@ -1700,10 +1700,10 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S11 |
-| Builds | resume_unfinished on every start: in-progress packages and automatic pauses with no live job restart; a restarted job waits for its stored wake time; a learner's pause stays. pause_package signals the job that holds the lock, and repeating start, pause or resume changes nothing |
+| Builds | resume_unfinished on every start: in-progress packages and automatic pauses with no live job restart; a restarted job waits for its stored wake time; a learner's pause stays; an open agent job is posted fresh. pause_package signals the job that holds the lock and closes its open agent job, and repeating start, pause or resume changes nothing |
 | Design links | Low-level design 6 (resume_unfinished) |
 | Touches | crates/forge, crates/engine, Cargo.toml, Cargo.lock |
-| Test first | `reboot_before_the_reset_waits_for_it` |
+| Test first | `an_automatic_pause_waits_for_its_wake_time_after_a_reboot` |
 | Check | `cargo test -p forge --locked` passes |
 | Bar comes from | Low-level design 9, Pauses across a reboot and Safe repeats rows |
 | Depends on | M12.3 |
@@ -1729,7 +1729,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S11 |
-| Builds | skill/SKILL.md for Claude Code and Codex: when to call each of the seven tools, how to follow a package with package_status, and how to open the page; README's setup steps for both tools; a repository rule that the skill names every MCP tool |
+| Builds | skill/SKILL.md for Claude Code and Codex: when to call each of the nine tools, beside M4.4's job loop, how to follow a package with package_status, and how to open the page; README's setup steps for both tools; a repository rule that the skill names every MCP tool |
 | Design links | Design, Chosen structure (the forge skill) |
 | Touches | skill, README.md, tests |
 | Test first | `the_skill_names_every_mcp_tool` |
@@ -1779,7 +1779,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S13 |
-| Builds | The delegate runs forge start-package W08 and records the proof report, tokens and credits. A problem found becomes fix cards before this one |
+| Builds | The delegate starts W08 from a visible Codex window on gpt-6-luna with the forge skill and records the proof report, tokens and credits. A problem found becomes fix cards before this one |
 | Design links | Brief N1 to N6 |
 | Touches | docs/plan.md |
 | Test first | None: a hand-run proof week |
@@ -1793,7 +1793,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S13 |
-| Builds | The delegate runs forge start-package W13 and records the proof report, tokens and credits |
+| Builds | The delegate starts W13 from a visible Codex window on gpt-6-luna with the forge skill and records the proof report, tokens and credits |
 | Design links | Brief N1 to N6 |
 | Touches | docs/plan.md |
 | Test first | None: a hand-run proof week |
@@ -1807,7 +1807,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S13 |
-| Builds | The delegate runs forge start-package W20 and records the proof report, tokens and credits |
+| Builds | The delegate starts W20 from a visible Codex window on gpt-6-luna with the forge skill and records the proof report, tokens and credits |
 | Design links | Brief N1 to N6 |
 | Touches | docs/plan.md |
 | Test first | None: a hand-run proof week |
@@ -1821,7 +1821,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S13 |
-| Builds | The delegate runs forge start-package W25 and records the proof report, tokens and credits |
+| Builds | The delegate starts W25 from a visible Codex window on gpt-6-luna with the forge skill and records the proof report, tokens and credits |
 | Design links | Brief N1 to N6 |
 | Touches | docs/plan.md |
 | Test first | None: a hand-run proof week |
@@ -1870,7 +1870,7 @@ fixes.
 
 ## 9. Surprises and decisions
 
-The build loop adds a row when the build finds something the plan did not expect. A change to the plan needs the
+The delegate adds a row when the build finds something the plan did not expect. A change to the plan needs the
 owner's yes; the owner delegated these answers to the delegate on 2026-11-16 ("do everything, take the best
 decision according to my principles").
 
@@ -1885,18 +1885,29 @@ decision according to my principles").
 | 2026-11-16 | Claude Code's sandbox can't start on this Ubuntu: AppArmor blocks the nested user namespace its socket filter needs. Project settings don't merge into the loop's session settings, and excluded commands don't escape the sandbox | Delegated | loop.py gained two config keys: sandbox_extra (allowAllUnixSockets, which skips that filter, plus denyRead for the AI tools' and GitHub's login files, which the guardrail test could read) and deny_extra (the same files for the Read tool); files and network stay fenced. Builders can't run Podman, so container tests reach them through the stop gate, which runs outside the sandbox |
 | 2026-11-16 | M1.2: Claude Code refuses to let a builder session write .pre-commit-config.yaml in don't-ask mode, even inside the card's paths | Delegated | The delegate applied the builder's attempt, wrote that one file from the builder's text, ran the card's check and every standing check, and committed M1.2 as the loop would |
 | 2026-11-16 | The low-level design's call site passes runs to package's admission::check, but its dependency rules forbid package from using runs | Delegated; the dependency rules win | package's admission rule takes AdmissionFacts; the engine gathers them (M2.13) |
+| 2026-11-16 | The owner banned headless sessions ("headless is strictly banned") after the build loop started builder sessions with claude -p | Owner: "Build and engine both"; agents run "Inside your open window"; the build: "I build here, in this chat" | Design reopened (design-3, low-level-design-2): the engine posts agent jobs, and the forge skill runs each in a fresh helper inside the learner's open window over two new MCP tools, next_job and submit_job (nine operations). M1.13, M1.18, M2.10, M2.11, M2.14, M4, M9.2, M10.1, M10.2, M12 and M13 rewritten for it. The delegate builds every card in its own chat with the same checks; loop.py's builder sessions are no longer used |
+| 2026-11-16 | What counts as an open window for the Owner cards and the proof weeks | Delegated | A visible Codex or Claude Code thread in the owner's T3 Code app, which the owner can watch and type into, counts as an open window; nothing runs headless |
+| 2026-11-16 | T1 to T3 ran as headless sessions, before the ban | Delegated | Their measurements stand and are not rerun; real windows are tested at M4.5 and M10.2 |
+| 2026-11-16 | N14 (resume after a plan limit) can't wake by itself any more, because a window can't wake itself | Delegated; reported to the owner at the end of stage 6 | After a plan reset the learner says "continue" once; no step is lost |
+| 2026-11-16 | Sol's review of the change found 16 problems: calibration still started Sol sessions; job ids could clash across weeks; refusal retries, the gap between jobs, submit and expiry races, accepted output, usage of dropped attempts and the ending property were loose; helpers could write the course; stale test names and counts | Delegated | All 16 fixed in design-3, low-level-design-2 and this plan: calibration scores Sol's saved replies from a visible window; job ids name the package and version; the desk folder keeps helpers out of the course, and both window tests must see an outside write fail; the proof report fails on unknown usage |
+| 2026-11-16 | Sol's re-check found 5 gaps: the parent window's own tokens went uncounted; a stale helper could spend after its usage was read; the skill had no branch for a stale reply; the door checked reply shapes before refusals were counted; preparation's ending promise ignored untaken jobs | Delegated | All 5 fixed: usage counts the parent window's turns apart from the helpers and stays pending until a helper ends, and the proof report fails on pending usage; the skill drops a stale reply and asks for the next job; reply shapes are checked inside submit_job; preparation ends as long as windows take and answer its jobs |
 
 ## 10. Progress log
 
-The build loop adds one line after each commit and each push.
+The delegate adds one line after each commit and each push.
 
 | Date and time | Task | What happened | Commit or push |
 | --- | --- | --- | --- |
 | 2026-11-16 16:11 | M1.1 | Done in 1 attempt(s) | commit |
 | 2026-11-16 16:21 | M1.2 | The agent reported BLOCKED. Read .loop/run/attempts/M1.2-1.md | commit |
 | 2026-11-16 16:23 | M1.2 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:30 | Plan | Reopened for the headless ban: design-3, low-level-design-2 and plan-2, after Sol's review, re-check and closure | commit |
 
 ## Approval
 
 The owner approved this plan on 2026-11-16, through the delegate, under the owner's delegation of every stage 5 and
 6 decision ("do everything, take the best decision according to my principles").
+
+Reopened for the owner's ban on headless sessions (2026-11-16): agent jobs go to helpers in the learner's open window,
+and the delegate builds every card in its own chat. The change approved under the owner's delegation on 2026-11-16
+(plan-2).

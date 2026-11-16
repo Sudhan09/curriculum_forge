@@ -2,7 +2,7 @@
 
 Owner: Hari
 Date: 2026-11-16
-High-level design: [design.md](design.md) (design-2)
+High-level design: [design.md](design.md) (design-3)
 Status: Approved
 
 This doc designs the inside of `forge` before any code exists. Round 1 builds only what the five AI Engineering
@@ -38,7 +38,7 @@ Each module hides one decision that is likely to change.
 | The recorded run format | New lesson languages and new visualization types need new fields | recording |
 | How each exact rule is measured | Rules get added and calibrated against Sol (goals 31, 32) | checks |
 | How the reading page looks and stays safe | Fable's website replaces it later | page |
-| What each agent is told and how each AI tool is driven | Briefs get tuned after T1 and T2; Codex and Claude Code change their flags | agents |
+| What each agent is told and how a job is handed to the learner's window and taken back | Briefs get tuned after T1 and T2; the job hand-off may change with MCP and the tools | agents |
 | How lesson code runs in a lab | Docker and Podman differ; new labs (GPU, databases) arrive | runs |
 | The order of work for one package, retries and waits | Retry values and pause rules get tuned | engine |
 | How learners and AI tools reach the engine | MCP changes; more front doors (a website) come later | forge |
@@ -59,7 +59,7 @@ flowchart LR
         course[course]
     end
     subgraph edgeOut[Edge that talks to the outside]
-        agents[agents: Codex, Claude Code]
+        agents[agents: job desk]
         runs[runs: Docker, Podman]
     end
     forge --> engine
@@ -84,7 +84,7 @@ The map shows the main links. Step 3 lists every link, including the links to co
 | recording | Defines the recorded run, reads it, finds values in it | The recorded run's fields | Nothing (the format only) |
 | checks | Runs every exact check as a pure function, each with its mode (judging or shadow) | How each rule is measured | Nothing (reports go to package) |
 | page | Renders the reading page and checks the assembled page | HTML layout, escaping, the content security policy | Nothing (the page goes to package) |
-| agents | Runs one agent session: staging folder, brief, input manifest, leak scan, the AI tool, reply shape, usage | Brief contents and each tool's flags | sessions/ |
+| agents | Runs one agent job: staging folder, brief, input manifest, leak scan, the job desk hand-off, reply shape, usage | Brief contents and the job files' layout | sessions/ |
 | runs | Runs lesson code and tests in lab containers, records runs, replays outputs, runs the learner's own code | Container calls, limits, the recorder's use | runs/, learner-runs/ |
 | engine | Runs one package's loop: asks package for the next action, does it, hands the result back; retries and waits | The order of calls, retry and wait values, pause handling | Nothing |
 | forge | The program: internal API, MCP server, command line, background job, settings | MCP and command-line details, starting the job, reading settings | Nothing |
@@ -128,7 +128,7 @@ flowchart LR
         page[page]
     end
     subgraph edgeOut[Edge that fills ports]
-        agents[agents, defines AiTool; Codex and Claude Code adapters]
+        agents[agents, defines JobDesk; the file desk adapter]
         runs[runs, defines Lab; the container adapter]
     end
     forge --> engine
@@ -137,7 +137,7 @@ flowchart LR
     engine --> page
     engine --> agents
     engine --> runs
-    testkit[testkit: FakeAiTool, FakeLab, FakeClock] -.->|fills in tests| agents
+    testkit[testkit: FakeDesk, FakeLab, FakeClock] -.->|fills in tests| agents
     testkit -.->|fills in tests| runs
     testkit -.->|fills in tests| engine
 ```
@@ -162,7 +162,7 @@ values and return values. `checks` and `page` touch no files at all.
 
 | Port | Defined by | Adapters |
 | --- | --- | --- |
-| AiTool: start one headless session and return its reply, events and usage | agents | Codex, ClaudeCode, FakeAiTool (testkit) |
+| JobDesk: post one job for a helper in the learner's open window and take back its reply | agents | FileDesk (job files in the package folder, shared with the MCP server), FakeDesk (testkit) |
 | Lab: run one command in a lab container, start and stop lab services | runs | ContainerLab (Docker or Podman, the same calls), FakeLab (testkit) |
 | Clock: tell the time and wait | engine | SystemClock, FakeClock (testkit) |
 
@@ -206,7 +206,7 @@ crate's public face is its `lib.rs`.
 | recording | Pure functions | Parse a recorded run and look up values |
 | checks | Pure functions, one per rule | Each check takes the package snapshot and returns findings |
 | page | Pure functions | Documents and recorded runs in, page bytes out |
-| agents | Simple steps | Stage, brief, scan, start, check the reply, return |
+| agents | Simple steps | Stage, brief, scan, post the job, wait, check the reply, return |
 | runs | Simple steps | Start the lab, run, record, return |
 | engine | Simple steps (the imperative shell) | Ask package, do the action, hand back the outcome |
 | forge | Simple steps | Each command or MCP tool calls one API function |
@@ -230,10 +230,10 @@ crate's public face is its `lib.rs`.
 | CheckReport | Check name, the check's implementation hash, the rule data's hash, mode, judged hashes, findings | A report counts only while all three hashes match: the files, the check's code and the rule data it used | package (stored), checks (made) |
 | CheckRecord | Check name, mode (judging or shadow), implementation hash, hand-marked texts used, right answers for the check and for Sol, total time for the check and for Sol, Sol's model and effort, date, the private evidence file's hash | Judging only when texts are at least 10, the check is right more often than Sol and faster, and the implementation hash matches the current code (goals 31, 32) | checks (crates/checks/modes.json, written only by forge-tools calibrate) |
 | Review | Document kind, the full review's session and the hashes it judged, then each closure: its base hashes, the diff it judged, its verdicts | One full review per document per version; each closure's base is the last closure's result | package |
-| UsageEntry | SessionId, role, tool, model, effort, input, cached input and output tokens, window share before and after if the tool reports it, start and end times | One entry per session attempt, never overwritten | package |
+| UsageEntry | SessionId, whose tokens (the helper's, or the parent window's turns that took or handed in that job), role, tool, model, input, cached input and output tokens, taken and handed-in times; pending until the helper's log shows it ended, or unknown when no log matches | Written once its helper has ended, never changed after; a stale helper still running stays pending; the parent window's tokens are counted apart from the helper's, so nothing counts twice | package |
 | Version | Number from 1, delivered time, every file's hash | Never changes once written | package |
-| SessionId | Step number, role, job, attempt, such as 0007-reviewer-theory-a1 | Unique in a package; a rerun gets the next attempt number | agents |
-| InputManifest | Every file an agent may read, with its hash and source | Written before the session starts; the leak scan passed on exactly these files | agents |
+| SessionId | Package, version, step number, role, job, attempt, such as W03-v1-0007-reviewer-theory-a1; also the job's id | Unique in the course: step numbers never restart within a version, and a reissue gets the next attempt number | agents |
+| InputManifest | Every file an agent may read, with its hash and source | Written before the job is posted; the leak scan passed on exactly these files | agents |
 | RecordingId | Hash of every declared input of the run: the whole code folder's tree hash, the entry point and its arguments, the environment set for the run, the lab image digest, each lab service's image digest and seed data hash, and the recorder's version | The same inputs always give the same id; lab services start fresh from their seed data for every recorded run, so no state carries over | recording |
 | RecordedRun | RecordingId, code file and hash, entry, image digest, steps (call, line, return, exception, with values), output, exit code, truncated flag | Steps in time order; capped at the lab setup's size limit, with the truncated flag set | recording |
 | VisualizationEntry | Id, topic or Practical part, one of the 15 types, role (main, helper, flow map), the recording and the values it shows, or a cited source for a still | Every shown value can be found in its recording | package |
@@ -252,8 +252,8 @@ stateDiagram-v2
     state "Committed" as Committed
     state "Delivered (version N)" as Delivered
     [*] --> Preparing : course setup, or the previous package is delivered
-    Preparing --> Preparing : a step's outcome is committed
-    Preparing --> Paused : plan limit, service down, tool signed out, lab or disk problem, an engine fault, or the learner pauses
+    Preparing --> Preparing : a step's outcome is committed, or an agent job waits for a window
+    Preparing --> Paused : lab or disk problem, missing private folder, an engine fault, or the learner pauses
     Paused --> Preparing : the wake time passes, a newer forge starts, or the learner resumes
     Preparing --> Ready : every condition closed, every check passed, the page verified, the certificate written
     Ready --> Preparing : admission refused (certificate, previous package, rules, lab or disk)
@@ -272,17 +272,20 @@ never given to the learner with an issue, and never handed back to anyone to fix
 set. The commit record holds the deadline, written once: commit time plus FORGE_TAILOR_MINUTES. No pause, wait or
 restart moves it.
 
-A pause stores its kind. An automatic pause (plan limit, outage, signed out, lab, disk, missing private folder)
-stores its reason and wake time, and resumes by itself. A learner's pause stays until resume_package. An engine
-fault (a bug in forge, unreadable package data, a check that crashes twice, accepted text found in an input)
-pauses only that step: it is retried after 10 minutes, then hourly, and at once when a newer forge starts. It
+A pause stores its kind. An automatic pause (lab, disk, missing private folder) stores its reason and wake time,
+and resumes by itself. An agent job waiting for a window is not a pause: the package stays Preparing, and status
+says "waiting for your AI tool" (plan limit, outage, signed out or no window open all look the same to the engine).
+A learner's pause stays until resume_package. An engine (a bug in forge, unreadable package data, a check that crashes twice, accepted text found in an input) pauses only
+that step: it is retried after 10 minutes, then hourly, and at once when a newer forge starts. It
 is logged for us, because a fault is ours to fix, never the learner's. Pauses happen only in preparation.
 
 ### Preparation: the repo engine's loop
 
 The method and its reasons live in design.md, "The repo engine's method, made lightweight". This is how the code
-follows it. Each step is one action of `next_action`; small fresh sessions replace the repo engine's one huge
-session.
+follows it. Each step is one action of `next_action`; small fresh helpers in the learner's window replace the repo
+engine's one huge session. A "session" below is one agent job, run by one fresh helper. "Resumes the same session"
+means the job ticket asks the skill to continue the same helper where the tool allows; otherwise a fresh helper gets
+the staged files and the frozen failures or findings.
 
 | Step | What runs | Writes |
 | --- | --- | --- |
@@ -305,7 +308,8 @@ result, such as code whose tests still fail, ends the order like a stuck conditi
 after its third try, or any condition open after round 12, ends the order: the next order rewrites the parts those
 conditions name from scratch, with a fresh brief that carries the conditions. A package gets at most 3 orders; a
 third order that ends open is an engine fault (a preparation pause, logged for us). The measure (orders left, rounds
-left, tries left, sessions left) falls on every step and can't go below zero, so preparation always ends.
+left, tries left, sessions left) falls on every step and can't go below zero, so preparation ends as long as
+windows keep taking its jobs and answering them in time. Waiting for a window is not a step and spends nothing.
 
 ### After commit: admission, tailoring, delivery
 
@@ -313,11 +317,11 @@ left, tries left, sessions left) falls on every step and can't go below zero, so
 | --- | --- | --- |
 | A1 Admit | Engine, code only, in seconds: the certificate's hashes match the files; the previous package's delivered version, the checks' code and the rule data are unchanged; the lab images are present; the recorded runs replay on this computer; the disk has room for the certified version plus the delivery reserve. Refused: phase goes back to Preparing, and `next_action` redoes only what the stale hashes name | admission.json |
 | A2 Commit | Engine: records the commit and its deadline, once. It pre-writes everything publication needs: the certified version as delivered/vN.pending, and its publication files (the redo journal, the next state.json and the next current mark) as pending files, plus a spare reserve file | commit.json, delivered/vN.pending, publication files, reserve |
-| A3 Tailor, at most 3 attempts | Coach (fresh session) proposes changes from the learner's latest results, each to one part. The engine assembles a candidate and runs every exact check on the whole package; a fresh Reviewer that wrote none of it judges each change. Passing changes form a new certified version, pre-written with its own pending folder and publication files only if the disk has room above the reserve; a failing change is dropped. Each session's time limit is the smaller of FORGE_SESSION_MINUTES and the time left to the deadline; at the deadline the session is stopped and Deliver runs without waiting for it. Tailoring's files are capped by FORGE_TAILOR_DISK_MB | tailoring/aN/ |
+| A3 Tailor, at most 3 attempts | Coach (fresh session) proposes changes from the learner's latest results, each to one part. The engine assembles a candidate and runs every exact check on the whole package; a fresh Reviewer that wrote none of it judges each change. Passing changes form a new certified version, pre-written with its own pending folder and publication files only if the disk has room above the reserve; a failing change is dropped. Each job's time limit is the smaller of FORGE_JOB_MINUTES and the time left to the deadline; at the deadline the open job is closed as stale (a late reply is refused) and Deliver runs without waiting for it. Tailoring's files are capped by FORGE_TAILOR_DISK_MB | tailoring/aN/ |
 | A4 Deliver | Engine: checks the newest certified version's hashes again, then renames its pending folder to vN and its pending publication files into place; renames need no new space. Only after the new state.json is durable are the reserve and older pending files deleted. A crash in between replays the pre-written journal on restart | delivered/vN/ and the current mark |
 
-Tailoring ends at its third attempt, at the deadline, at a plan limit or outage, or when the Coach proposes no
-change. A4 needs no model. In round 1 there are no learner results, so A3 proposes nothing and the certified
+Tailoring ends at its third attempt, at the deadline, or when the Coach proposes no change; a job nobody takes
+simply runs into the deadline. A4 needs no model. In round 1 there are no learner results, so A3 proposes nothing and the certified
 version is delivered as it is.
 
 ### The checks
@@ -437,7 +441,7 @@ Usage never stops a package. A week past half a window is flagged in its log and
 | Find a recorded run | Every check and every render | runs/RecordingId.json |
 | Read check reports | Every Check step | checks/CHECK.json, with judged hashes inside |
 | Read findings and reviews | Every next-action decision | review/findings.json by FindingId; review/reviews.json by document |
-| Append usage | Once per session attempt | usage.json, by SessionId |
+| Append usage | Once per job attempt when its helper's log shows it ended, and once per parent window turn that took or handed in a job | usage.json, by SessionId |
 | Write the certificate | Once per order that ends clean | certificate.json, with every hash it binds |
 | Admit and commit | Once per request; admission again after each refusal | admission.json; commit.json, written once with its deadline |
 | Write a tailoring attempt | At most 3 times per committed package | tailoring/aN/ |
@@ -504,7 +508,8 @@ erDiagram
 | Write that can run twice | Why it can run twice | Key that makes it harmless |
 | --- | --- | --- |
 | Commit a step's outcome | The job dies mid-commit | The step number and its redo journal, as below |
-| Start an agent session | The job dies mid-session | SessionId with the next attempt number; the dead attempt's usage is recovered from its event log |
+| Post an agent job | The background job dies while a job is open | SessionId: on restart an open job with no accepted reply is closed as stale and posted again with the next attempt number; an accepted reply is taken from the output copied into its job folder at acceptance, checked against the hashes in its reply; the dead attempt's usage is read from the tool's logs |
+| Take or hand in a job | The skill repeats next_job or submit_job | next_job from the same window returns the lease it already holds; submit_job with the same reply bytes returns the earlier result without counting again |
 | Record a run | A Fix leaves the code unchanged | RecordingId over every declared input: an existing recording with that id is reused |
 | Run the checks | A resumed job reaches Check again | Judged hashes, implementation hash and rule data hash: a report with all three the same is kept |
 | Commit | The job dies after writing commit.json | commit.json is create-once: an existing one is kept, with its deadline unchanged; a half-written pending folder or reserve is written again from the certificate's hashes |
@@ -543,8 +548,8 @@ Call sites, written first:
 let settings = Settings::load()?;
 let course = Course::open(&settings.course_dir)?;
 let _lock = files::CourseLock::take(course.dir())?;
-// The AI tool and the lab are made on first use, so a committed package delivers even when neither is available.
-let agents = OnFirstUse::new(|| Agents::new(agents::tool_for(&settings.ai_tool)?, settings.agent_settings(), LeakGuard::from_settings(&settings, &course)?));
+// The job desk and the lab are made on first use, so a committed package delivers even when neither is available.
+let agents = OnFirstUse::new(|| Agents::new(FileDesk::new(course.dir()), settings.agent_settings(), LeakGuard::from_settings(&settings, &course)?));
 let runs = OnFirstUse::new(|| Ok(Runs::new(runs::ContainerLab::detect(settings.container_tool)?)));
 let outcome = engine::run_package(&Context { course: &course, agents: &agents, runs: &runs, clock: &SystemClock, settings: &settings }, package_id)?;
 ```
@@ -554,7 +559,7 @@ let outcome = engine::run_package(&Context { course: &course, agents: &agents, r
 let mut package = Package::open(ctx.course, id)?;
 loop {
     let outcome = match package.next_action() {
-        Action::Build => StepOutcome::Session(ctx.agents.run(AgentJob::Build, &package.snapshot())?),
+        Action::Build => StepOutcome::Session(ctx.agents.run(AgentJob::Build, &package.snapshot(), None, &|d| ctx.clock.sleep(d))?),
         Action::Record => StepOutcome::Recorded(ctx.runs.record_package(ctx.course, &package.snapshot())?),
         Action::Check => StepOutcome::Checked(checks::run_all(&CheckInputs::new(ctx.course, &package.snapshot()))),
         Action::Certify => match page::build(ctx.course, &package.snapshot()) {
@@ -577,6 +582,18 @@ loop {
 async fn start_package(&self, args: StartArgs) -> Result<CallToolResult, McpError> {
     let started = self.api.start_package(&args.course, PackageId::parse(&self.api.course(&args.course)?, &args.package)?, args.remake)?;
     Ok(CallToolResult::text(started.message()))
+}
+```
+
+```rust
+// crates/forge/src/mcp/tools.rs: the two job tools the forge skill loops on
+async fn next_job(&self, args: NextJobArgs) -> Result<CallToolResult, McpError> {
+    let ticket = self.api.next_job(&args.course, self.window_id)?; // a job, "wait", or "done"
+    Ok(CallToolResult::structured(ticket))
+}
+async fn submit_job(&self, args: SubmitArgs) -> Result<CallToolResult, McpError> {
+    let result = self.api.submit_job(&args.course, &args.job_id, &args.reply)?; // accepted, refused, or stale
+    Ok(CallToolResult::structured(result))
 }
 ```
 
@@ -606,9 +623,10 @@ The public faces derived from those calls:
 | checks | shadow_rules | Nothing | The rules whose checks are in shadow mode | None | The Reviewer's brief lists exactly these, so every rule a check doesn't judge is judged by the Reviewer |
 | page | build | Course, snapshot | VerifiedPage, or the page's findings | None | Renders, then verifies the assembled page: every visualization entry drawn, the policy present, no outside reference, no raw HTML. A VerifiedPage can only be made here |
 | page | build_learner_run | Course, part, RecordedRun | VerifiedPage, or findings | None | Same rules as build |
-| agents | Agents::run | AgentJob, snapshot | SessionOutcome: staged files, reply, usage | PlanLimit (reset time), ServiceUnavailable, SignedOut, ToolMissing, TimedOut, WrongShape, LeakFound, PrivateCorpusMissing | Never sends a file outside the manifest; never sends a file the leak scan failed; in a proof course, never starts a session without the target week's accepted text to scan against |
-| agents | recover_usage | SessionId | Usage, if the event log has it | None | Reads only |
-| agents | AiTool::start, AiTool::resume | SessionRequest (staging folder, brief, reply schema, model, effort, time limit), plus the session to resume for a closure | SessionResult (reply, events, usage, the tool's session id) | The same errors as run | The port that Codex, ClaudeCode and the fake fill |
+| agents | Agents::run | AgentJob, snapshot, the deadline after commit, and a wait function the engine fills with its Clock (agents defines no clock) | SessionOutcome: staged files, reply, usage | WrongShape (refused twice, then twice again on the fresh job), DeadlinePassed, LeakFound, PrivateCorpusMissing | Posts the job and waits for its reply, however long no window takes it; each time a taken job goes unanswered for FORGE_JOB_MINUTES it is closed as stale and posted fresh, because waiting for a window is not a failure; never lists a file outside the manifest; never posts a job whose inputs failed the leak scan; in a proof course, never posts a job without the target week's accepted text to scan against |
+| agents | read_usage | SessionId, the tool named when the job was taken | Usage for the helper and for the parent window's turns that called next_job or submit_job for that job, or pending, or unknown | None | Reads the tool's local session logs only, for every attempt: accepted, stale or interrupted; finds the helper by the job id at the top of its brief and the parent's turns by the job id in their tool calls; a helper whose log hasn't ended stays pending |
+| agents | desk::take, desk::submit | Course, the MCP server's window id and its tool (claude-code or codex); or a job id and a reply | A JobTicket, wait or done; or accepted, refused (the shape error) or stale | Io | The MCP side of FileDesk: a repeated take returns the same lease and records the tool for usage; submit, under the job's lock, keeps the same reply bytes' earlier result without counting again, judges a different reply after a refusal as the next try, refuses a reply whose read-only input copies changed, checks the reply against its role's schema and the staging folder, and on acceptance copies the staging output into the job folder with its hashes before answering; accepted and stale are final |
+| agents | JobDesk::post, JobDesk::poll, JobDesk::close | JobTicket (job id, role, staging folder in the desk folder, brief path, reply schema path, continue_helper: the earlier job whose helper should go on, if any); a job id; a job id and why | Nothing; Waiting, Taken (since), Replied (reply), or RefusedTwice; Closed, or Replied when a reply was accepted first | Io | The engine's side of the port that FileDesk and FakeDesk fill; close rechecks the job under its lock, so a reply accepted first always wins; the staging folder is deleted only after the step that used it commits; never starts an AI session |
 | runs | Runs::record_package | Course, snapshot | RecordReport: test results, RecordingIds, shown outputs | LabUnavailable, ContainerToolMissing | Reuses recordings by RecordingId |
 | runs | Runs::run_learner_code | Course, PackageId, part, code folder | LearnerRun: result, RecordingId | LabUnavailable, ContainerToolMissing, NotAPracticalPart | Never shows the reference run in its place |
 | runs | Lab::run | RunSpec (image, command, mounts, limits, network) | RunResult (exit, output, files) | LabUnavailable, ContainerToolMissing | The port that ContainerLab and the fake fill |
@@ -616,21 +634,25 @@ The public faces derived from those calls:
 | engine | Clock::sleep_until | Time | Nothing | None | The port that SystemClock and the fake fill |
 | forge api | start_package | Course, PackageId, remake | PackageStatus | CourseDataError, UnknownPackage | Sets `requested` and starts the background job, returning at once. A ready package is admitted and committed; a package still preparing commits by itself when ready. Repeating it returns the running job's status |
 | forge api | package_status | Course, PackageId | PackageStatus | UnknownPackage | Reads only |
-| forge api | pause_package, resume_package | Course, PackageId | PackageStatus | NotInProgress | Pause stops the session, and its step reruns on resume; repeating either changes nothing |
+| forge api | pause_package, resume_package | Course, PackageId | PackageStatus | NotInProgress | Pause stops the background job and closes its open job as stale, so a late reply is refused; the step reruns on resume; repeating either changes nothing |
 | forge api | list_packages | Course | Package summaries | None | Reads only |
 | forge api | read_package | Course, PackageId | The current version's document and page paths | NotDelivered | Reads only |
 | forge api | run_my_code | Course, PackageId, part, code folder | LearnerRunStatus: running, or done with the page path | The runs errors | Writes only learner-runs/; repeating it with the same code returns the same run |
+| forge api | next_job | Course, the MCP server's window id, the window's tool | JobTicket, or wait (seconds to ask again), or done | None | Changes state: takes a lease. Waits up to 50 seconds for a job before answering wait; answers wait, never done, while any requested package is still preparing or committed, even between two jobs; done only when every requested package is delivered or paused by the learner; a repeat from the same window returns the lease it holds |
+| forge api | submit_job | Course, job id, reply | Accepted, Refused (the shape error), or Stale | UnknownJob | The same reply bytes sent again return the first result; after a refusal, a different reply is the next try, and a second refused try closes the job, which the engine posts fresh; after acceptance, every submit answers accepted |
 | forge api | resume_unfinished | Course | Restarted packages | None | Internal, not an operation: runs whenever forge starts; restarts every in-progress package and every automatic pause with no live job; a restarted job waits for its stored wake time; a learner's pause stays |
 
-The seven operations, their MCP tools and their commands come from one list; the rules follow below.
+The nine operations, their MCP tools and their commands come from one list; the rules follow below.
 
-**One agent step** crosses agents, files and package, with retries:
+**One agent step** crosses agents, the job files, the forge skill in the learner's window, and package:
 
 ```mermaid
 sequenceDiagram
-    participant E as engine
-    participant A as agents
-    participant T as AI tool (Codex or Claude Code)
+    participant E as engine (background job)
+    participant A as agents (FileDesk)
+    participant M as forge mcp
+    participant S as forge skill in the learner's window
+    participant H as fresh helper
     participant P as package
     E->>A: run(Review Theory, snapshot)
     A->>A: make the staging folder, copy the read-only inputs
@@ -639,26 +661,31 @@ sequenceDiagram
         A-->>E: LeakFound
         E->>P: apply(Paused: engine fault, logged for us)
     else clean inputs
-        A->>T: start (staging folder, brief, reply schema, time limit)
-        alt plan limit
-            T-->>A: limit reached, resets at 14:05
-            A-->>E: PlanLimit(14:05)
-            E->>P: apply(Paused until 14:05)
-        else wrong shape
-            T-->>A: reply
-            A->>T: start again with the shape error added
-            T-->>A: reply in the right shape
-            A-->>E: SessionOutcome
-            E->>P: apply(Session outcome)
+        A->>A: post the job (job.json), then poll through Clock
+        S->>M: next_job
+        M->>A: desk::take, lease for this window
+        M-->>S: ticket: job id, role, staging folder, brief, reply schema
+        S->>H: start, in the staging folder, with only the brief
+        H-->>S: reply
+        S->>M: submit_job(job id, reply)
+        alt wrong shape
+            M-->>S: refused, with the shape error
+            S->>H: fix the reply
+            H-->>S: reply in the right shape
+            S->>M: submit_job(job id, reply)
         end
+        M-->>S: accepted
+        A-->>E: SessionOutcome, with usage read from the tool's local log
+        E->>P: apply(Session outcome)
     end
+    Note over A: taken but no reply in 30 minutes, or refused twice: close as stale, post fresh
 ```
 
 **Start, pause and resume** cross forge, files and engine:
 
 ```mermaid
 sequenceDiagram
-    participant L as Learner's AI tool
+    participant L as Learner's AI tool window, with the forge skill
     participant M as forge mcp
     participant J as forge job (background)
     participant P as package
@@ -669,9 +696,11 @@ sequenceDiagram
     loop each step
         J->>P: next_action, then apply(outcome)
     end
-    Note over J: plan limit: apply(Paused until 14:05), then wait
-    J->>J: wake at 14:05 plus a minute
-    J->>P: next_action gives the interrupted step again
+    loop while the package needs a model
+        L->>M: next_job, run the helper, submit_job
+    end
+    Note over L,J: window closed or plan limit: the job waits; status says "waiting for your AI tool"
+    L->>M: after "continue", next_job again
     L->>M: package_status W03
     M->>P: status (no lock)
     M-->>L: delivered, with the page's path
@@ -687,22 +716,34 @@ shapes differ.
 
 | Operation (API and MCP tool) | Command | Reads or changes | Safe to repeat | Talks to AI services | Returns within |
 | --- | --- | --- | --- | --- | --- |
-| start_package | forge start-package W03 [--remake] | Changes: starts the job | Yes: a second call returns the running job's status; a delivered package stays delivered unless remake is set | Yes, through the job | 5 seconds |
+| start_package | forge start-package W03 [--remake] | Changes: starts the job | Yes: a second call returns the running job's status; a delivered package stays delivered unless remake is set | No; its model steps wait as agent jobs | 5 seconds |
 | package_status | forge package-status W03 | Reads | Yes | No | 2 seconds |
-| pause_package | forge pause-package W03 | Changes: stops the session | Yes: pausing a paused package changes nothing | No | 5 seconds |
-| resume_package | forge resume-package W03 | Changes: starts the job | Yes: resuming a running package changes nothing | Yes, through the job | 5 seconds |
+| pause_package | forge pause-package W03 | Changes: stops the job and closes its open agent job | Yes: pausing a paused package changes nothing | No | 5 seconds |
+| resume_package | forge resume-package W03 | Changes: starts the job | Yes: resuming a running package changes nothing | No; its model steps wait as agent jobs | 5 seconds |
 | list_packages | forge list-packages | Reads | Yes | No | 2 seconds |
 | read_package | forge read-package W03 | Reads | Yes | No | 2 seconds |
 | run_my_code | forge run-my-code W03 --part 2 --code ./my_code | Changes: writes learner-runs/ | Yes: the same code and part return the same run | No; the lab has no internet | 25 seconds, then "running"; calling again returns the result |
+| next_job | forge next-job | Changes: takes a lease on the oldest open job | Yes: the same window gets the lease it holds | No; the engine never calls a model | 50 seconds, then "wait" |
+| submit_job | forge submit-job JOB --reply reply.json | Changes: keeps the reply, or refuses it | Yes: the same job answered again returns the first result | No | 10 seconds |
 
 `forge mcp` starts the MCP server, and `forge job` (hidden) is the background job; neither is an operation.
 
 **MCP marks.** Each tool carries the MCP hints that match the table: readOnlyHint for the three reads,
-idempotentHint for all seven, destructiveHint false for all seven (nothing is ever deleted; a remake keeps the
-old version), and openWorldHint only for start_package and resume_package.
+idempotentHint for all nine, destructiveHint false for all nine (nothing is ever deleted; a remake keeps the
+old version), and openWorldHint false for all nine, because the engine reaches no outside service.
+
+**The forge skill.** The learner opens the forge window in the desk folder (FORGE_DESK_DIR), never in the course,
+in the tool's normal sandbox or permission mode. The skill tells the window to loop: next_job with its tool's name;
+on a ticket, start a fresh helper
+(a subagent) in the ticket's staging folder with only the brief, write nothing else, and continue the named earlier
+helper when continue_helper is set and the tool allows; submit_job with its reply; on refused, ask the same helper
+to fix it once; on stale, or on a second refusal, drop the reply and call next_job again; on wait, call again; on
+done, stop. On a tool error such as a plan limit, it stops and tells the
+learner to say "continue" later. The skill never edits package files itself.
 
 **Inputs.** Every input is a Rust struct with its JSON Schema made by schemars, and unknown fields are rejected.
-Each value is checked once, at the door, before the API sees it:
+Each value is checked once, at the door, before the API sees it; a reply's role shape is the one exception, checked
+inside submit_job under the job's lock, so every refusal is counted:
 
 | Input | Rule |
 | --- | --- |
@@ -711,6 +752,9 @@ Each value is checked once, at the door, before the API sees it:
 | remake | Optional; false when absent |
 | part | One of that package's Practical parts |
 | code | An existing folder outside the course's package folders and outside the private folder; read only, never changed |
+| job_id | A SessionId that exists in one of the course's packages |
+| tool | claude-code or codex: the window's own tool, given by the skill to next_job |
+| reply | A JSON object under 64 KB at the door; its role's reply schema and its files in the job's staging folder are checked inside submit_job |
 
 **Replies.** Every reply has a fixed shape (MCP structured content with its output schema) plus one short
 plain-English line the AI tool can show the learner. Replies carry file paths, phases, counts and times, never
@@ -771,7 +815,7 @@ the package folder and its reserved space.
 | Kind | Examples | What the code does | Who sees it |
 | --- | --- | --- | --- |
 | Bug | next_action reaches an impossible state; apply gets an outcome for a different action | Panics; the job catches it at its top, records an engine-fault pause for that step, and logs the full error | The learner sees "Paused: forge hit a fault and retries in 10 minutes; logged for the owner"; the log holds the details |
-| Expected failure | Plan limit, service outage, a lab service down, a wrong-shape reply, a failing test | Returns a named error; engine decides: retry, pause, or turn it into a finding | The learner sees "Paused until 14:05" or nothing at all |
+| Expected failure | A job nobody answers in time, a lab service down, a wrong-shape reply, a failing test | Returns a named error or a job state; engine decides: reissue, retry, pause, or turn it into a finding | The learner sees "Waiting for your AI tool", "Paused: lab service down", or nothing at all |
 | Bad input from outside | Malformed course data, an unknown package id from MCP, a reply that breaks its schema, a corrupt recording | Rejected at the edge, before the core sees it | The learner or owner sees which file or value was wrong |
 
 | Error | Raised by | When | What the caller does | What the learner sees |
@@ -783,13 +827,13 @@ the package folder and its reserved space.
 | Io | files, course, package | Any other read or write fails, such as a permission error | engine pauses with the path; the step reruns on resume | "Can't write FILE: REASON" |
 | PackageDataError | package | state.json or another package file is unreadable or has an unknown schema | engine pauses it as an engine fault; it never guesses | "Paused: package data unreadable; forge retries" |
 | OutcomeRejected | package | An outcome doesn't match the next action | engine treats it as a bug | "Paused: forge hit a fault" |
-| PlanLimit | agents | The tool reports the usage limit | In preparation, engine pauses until the reset, or checks every 30 minutes. In tailoring, tailoring ends and the newest certified version is delivered | "Preparing; paused until 14:05, when your plan resets" |
-| ServiceUnavailable | agents | Outage or network error | engine waits 1, 2, 4, 8 minutes plus up to a minute at random, up to an hour, then pauses and retries every 30 minutes | "Paused: the AI service is unavailable" |
-| SignedOut, ToolMissing | agents | The tool is logged out or not installed | engine pauses | "Please sign in to Codex again" |
-| TimedOut | agents | A session passes 30 minutes | engine reruns the step once after 30 seconds plus up to 10 at random; then pauses it as an engine fault and retries | Nothing |
-| WrongShape | agents | A reply breaks its schema after the one retry with the error added | engine reruns the step fresh once; then pauses it as an engine fault and retries | Nothing |
+| A job nobody takes (job state, not an error) | agents | No window is open, or the window is at its plan limit, signed out, or offline | engine keeps waiting; before commit the package stays Preparing; after commit the job is closed at the deadline | "Preparing; waiting for your AI tool. Open it and say continue" |
+| A taken job unanswered (job state) | agents | FORGE_JOB_MINUTES pass after next_job took it | agents closes it as stale and posts it fresh with the next attempt number; a late reply is refused | Nothing |
+| WrongShape | agents | submit_job refused a reply twice, then twice again on the fresh job | engine pauses the step as an engine fault and retries; in tailoring, the change is dropped | Nothing, then "Preparing; paused: forge hit a fault" |
+| DeadlinePassed | agents | Tailoring's deadline arrives with a job open | the job is closed as stale and Deliver runs | Nothing |
+| UnknownJob | forge api | submit_job names a job id that doesn't exist | returns it to the skill | "No such job; ask for the next one" |
 | LeakFound | agents | An input holds the target week's accepted text | engine pauses the step as an engine fault; nothing is sent | "Paused: forge hit a fault" |
-| PrivateCorpusMissing | agents | A proof course has no readable accepted text for the target week | engine pauses before any session | "Paused: the accepted-weeks folder is missing" |
+| PrivateCorpusMissing | agents | A proof course has no readable accepted text for the target week | engine pauses before any job is posted | "Paused: the accepted-weeks folder is missing" |
 | ContainerToolMissing | runs | Neither Docker nor Podman answers | engine pauses before any run | "Please install or start Docker or Podman" |
 | LabUnavailable | runs | A lab service won't start after one restart | engine pauses | "Lab service postgres won't start" |
 | BadRecording | recording | A recording is missing or corrupt | runs records it again once; then engine reruns the step that made the code | Nothing |
@@ -810,20 +854,20 @@ carries MCP messages; a test fails if anything else reaches standard output.
 | --- | --- | --- |
 | time | 2026-11-20T07:00:03Z | Puts events in order |
 | level | warning | Filters by importance |
-| event | session_retried | One fixed name for each kind of event |
+| event | job_reissued | One fixed name for each kind of event |
 | module | agents | Shows where it happened |
 | package | W03 | Ties lines to a package |
 | step | 7 | Ties lines to a step and its commit |
-| session | 0007-reviewer-theory-a2 | Ties lines to a session's records |
+| session | 0007-reviewer-theory-a2 | Ties lines to a job's records |
 | duration_ms | 812000 | Feeds the speed column of the design's monitoring table |
 | input_tokens, cached_tokens, output_tokens | 41200, 30100, 2100 | Feeds the usage ledger and T2 |
-| error | ServiceUnavailable | Groups failures by kind |
+| error | WrongShape | Groups failures by kind |
 
 | Level | Use it for | Sample event |
 | --- | --- | --- |
-| error | An engine fault, or a pause only the learner can fix | engine_fault, tool_signed_out |
-| warning | A failure the engine handled | session_retried, check_rerun, lab_service_restarted |
-| info | One line per step | step_committed, package_paused, package_certified, admission_refused, package_committed, tailoring_change_dropped, version_delivered |
+| error | An engine fault, or a pause only the learner can fix | engine_fault, lab_unavailable |
+| warning | A failure the engine handled | job_reissued, reply_refused, check_rerun, lab_service_restarted |
+| info | One line per step | step_committed, job_posted, job_taken, job_answered, package_paused, package_certified, admission_refused, package_committed, tailoring_change_dropped, version_delivered |
 | debug | Details for fixing a bug, off by default | brief_size, manifest_files |
 
 | Never log | Log this instead |
@@ -837,19 +881,18 @@ carries MCP messages; a test fails if anything else reaches standard output.
 
 Settings come from `~/.config/curriculum_forge/settings.toml`, and each can be overridden by an environment
 variable. One module, `forge::settings`, reads and checks them all at startup and stops with the bad name if any
-is wrong. The engine never holds a secret: the AI tools keep their own logins.
+is wrong. The engine never holds a secret: the AI tools keep their own logins. There is no tool, model or effort
+setting: the learner's window and its helpers use the window's own model.
 
 | Setting | What it holds | Value in the example file | Secret | Required |
 | --- | --- | --- | --- | --- |
 | FORGE_COURSE_DIR | The course folder used when a command names none | ~/courses/ai-engineering | No | Yes |
-| FORGE_AI_TOOL | codex or claude-code | codex | No | Yes |
-| FORGE_MODEL | The model for every agent | gpt-6.1-luna | No | Yes |
-| FORGE_EFFORT_PACKAGE_MAKER, FORGE_EFFORT_COACH, FORGE_EFFORT_REVIEWER | Reasoning effort for each role | medium | No | No; medium until T1 and T2 set them |
 | FORGE_CONTAINER_TOOL | auto, podman or docker | auto | No | No; auto |
-| FORGE_SESSION_MINUTES | Each agent session's time limit | 30 | No | No; 30 |
+| FORGE_DESK_DIR | The desk folder: the forge window opens here, and every staging folder lives here, outside every course and the private folder | ~/.local/share/curriculum_forge/desk | No | No; that path |
+| FORGE_JOB_MINUTES | How long a taken agent job may go unanswered before it is posted fresh | 30 | No | No; 30 |
 | FORGE_TAILOR_MINUTES | Tailoring's deadline after commit, written once into commit.json | 60 | No | No; 60 |
 | FORGE_TAILOR_DISK_MB | The most disk tailoring may use; it never touches the delivery reserve | 200 | No | No; 200 |
-| FORGE_PRIVATE_DIR | The owner's accepted weeks and calibration folder, for the leak scan and calibration only | Left empty | No | Required for a proof course (course.json marks it); without it a proof package pauses before any session. Other courses have no accepted text to scan |
+| FORGE_PRIVATE_DIR | The owner's accepted weeks and calibration folder, for the leak scan and calibration only | Left empty | No | Required for a proof course (course.json marks it); without it a proof package pauses before any job. Other courses have no accepted text to scan |
 | FORGE_LOG_LEVEL | Lowest level written | info | No | No; info |
 
 Course-level choices (study days, hours, the learner's computer, lab limits) live in the course folder, not in
@@ -883,10 +926,10 @@ settings.
 | Crate | One lowercase word from the module table | package, agents |
 | Type | UpperCamelCase noun | RecordedRun, StepOutcome |
 | Function | snake_case verb phrase naming the whole job | next_action, record_package |
-| Error | An enum per crate, `XxxError`, with variants named for what went wrong | AgentError::PlanLimit |
+| Error | An enum per crate, `XxxError`, with variants named for what went wrong | AgentError::WrongShape |
 | Yes or no value | Starts with is, has or can | is_judging, has_open_findings |
-| Log event | snake_case noun, then a past-tense verb | step_committed, session_retried |
-| Setting | FORGE_ and the area, in capitals | FORGE_AI_TOOL |
+| Log event | snake_case noun, then a past-tense verb | step_committed, job_reissued |
+| Setting | FORGE_ and the area, in capitals | FORGE_JOB_MINUTES |
 | Test | The behavior it checks | a_closed_finding_is_never_judged_again |
 | TypeScript file | kebab-case, one per visualization type | time-lanes.ts |
 | Comment | At most two lines on a function or type; says what it is or why it exists (owner rule) | `/// The one next step for a package, decided from its evidence.` |
@@ -908,8 +951,8 @@ settings.
 | Size | Runs in | May use | Sample |
 | --- | --- | --- | --- |
 | Small | One process | Memory only | next_action for every row of its table; each check's pass and fail examples |
-| Medium | One machine | A temporary folder, real Podman or Docker, headless Chromium, the fakes | The whole loop with FakeAiTool and FakeLab; a lesson run that tries to reach the internet |
-| Large | Real outside services, by hand | The owner's AI plans and private folder | T1, T2, T3; real Codex and Claude Code write-boundary tests; check calibration against Sol; the proof weeks |
+| Medium | One machine | A temporary folder, real Podman or Docker, headless Chromium, the fakes, a stand-in window (a test MCP client that answers jobs from saved replies) | The whole loop with FakeDesk and FakeLab; the MCP job loop with the stand-in window; a lesson run that tries to reach the internet |
+| Large | Real outside services, by hand, in an open window | The owner's AI plans and private folder | T1, T2, T3; a real Codex and Claude Code window taking jobs: helpers stay in staging, continue_helper and usage logs; check calibration against Sol; the proof weeks |
 
 | Module | Small tests | Medium tests | Large tests | Fakes |
 | --- | --- | --- | --- | --- |
@@ -919,10 +962,10 @@ settings.
 | recording | Parsing; value lookup; truncation | Python recorder output matches the schema | None | None |
 | checks | Pass and fail examples for every check; a panicking check becomes a failed report | All judging checks over the accepted weeks they must pass (private folder, skipped when absent) | A/B against Sol on hand-marked texts (forge-tools calibrate) | None |
 | page | Escaping; raw HTML off; JSON embedding; the policy text; verify finds a missing visualization | Headless Chromium: a planted script doesn't run; no network request is made | None | None |
-| agents | Brief building; manifest; leak scan; Codex and Claude Code command lines; parsing saved replies, events, usage and limit messages | A session in a staging folder with FakeAiTool; usage recovered from a dead session's events | Real Codex and Claude Code sessions can't write outside staging (T3) | FakeAiTool |
+| agents | Brief building; manifest; leak scan; reply schema checks; usage parsing from saved Claude Code and Codex session logs | Job files: post, take, lease repeat, submit, the same reply twice, a corrected reply after a refusal, refuse twice, a changed input copy refused, stale after the time limit, stale after the deadline, a late reply refused, submit and expiry racing in both orders, accepted output kept until the step commits | A real Codex and Claude Code window in the desk folder: helpers write only in staging, a write to the course's state.json fails, continue_helper, usage found in the local logs | FakeDesk |
 | runs | Run specs: no network, read-only code, limits | Real containers: a run hits its time and memory limits; writes outside the run folder fail; the internet is unreachable; lab services start | GPU lab with a small local model, before the proof weeks | FakeLab |
-| engine | None | The whole loop with fakes: delivered with no conditions; delivered after repair and closure rounds; a regression in a diff becomes a new condition; a planted finding blocks delivery and gets fixed (N4); pause at a plan limit and resume with no lost step (N14); outage waits | The five proof weeks (N1, N2) | FakeAiTool, FakeLab, FakeClock |
-| forge | Settings checks; input checks for every operation; error codes and reply shapes; reply size under 4 KB | MCP over standard input and output with an MCP client: every tool, its hints and schemas; repeated calls change nothing; nothing but MCP reaches standard output; each call returns in its time; resume_unfinished | Real Claude Code and Codex calling the MCP tools (T3) | FakeAiTool, FakeLab |
+| engine | None | The whole loop with fakes: delivered with no conditions; delivered after repair and closure rounds; a regression in a diff becomes a new condition; a planted finding blocks delivery and gets fixed (N4); a job nobody takes for hours, then taken, loses no step; a taken job cut off by a plan limit is reissued after its lease ends, a late reply is refused, and after "continue" the package finishes with no finished step lost (N14); the skill sees wait, never done, between two jobs | The five proof weeks (N1, N2) | FakeDesk, FakeLab, FakeClock |
+| forge | Settings checks; input checks for every operation; error codes and reply shapes; reply size under 4 KB | MCP over standard input and output with an MCP client: every tool, its hints and schemas; repeated calls change nothing; nothing but MCP reaches standard output; each call returns in its time; resume_unfinished; the stand-in window drives a package from start_package to delivered | Real Claude Code and Codex windows with the forge skill (T3) | FakeLab, the stand-in window |
 | web (TypeScript) | Each of the 15 types draws the right marks from a small hand-made recording | The built script matches a fresh build | None | None |
 
 | From the design | Test |
@@ -930,29 +973,30 @@ settings.
 | Phase: start | package::starts_preparing_at_setup_and_after_each_delivery, start_package_sets_requested_in_any_phase |
 | Phase: pause and resume | package::pause_keeps_the_step_and_resume_returns_to_it |
 | Phase: certify, admit, commit | package::ready_only_with_a_certificate_whose_hashes_match, admission_refused_on_a_stale_certificate_goes_back_to_preparing, commit_is_written_once_and_its_deadline_never_moves, a_pause_or_restart_never_resets_the_deadline |
-| Phase: tailor and deliver | package::no_error_after_commit_pauses, a_missing_lab_or_tool_after_a_restart_still_delivers, a_session_is_stopped_at_the_deadline, tailoring_never_uses_the_delivery_reserve, delivery_succeeds_on_a_full_disk_after_commit, a_crash_mid_publication_finishes_from_the_prewritten_journal, the_reserve_is_released_only_after_state_is_durable, three_failed_tailoring_attempts_deliver_the_certified_version, a_plan_limit_in_tailoring_delivers_at_once, a_dropped_change_keeps_its_certified_part, a_tailored_version_is_checked_as_a_whole_package, a_dead_tailoring_attempt_counts_as_used, delivery_never_starts_a_session |
+| Phase: tailor and deliver | package::no_error_after_commit_pauses, a_missing_lab_or_window_after_a_restart_still_delivers, an_open_job_is_closed_at_the_deadline, tailoring_never_uses_the_delivery_reserve, delivery_succeeds_on_a_full_disk_after_commit, a_crash_mid_publication_finishes_from_the_prewritten_journal, the_reserve_is_released_only_after_state_is_durable, three_failed_tailoring_attempts_deliver_the_certified_version, no_window_in_tailoring_delivers_at_the_deadline, a_dropped_change_keeps_its_certified_part, a_tailored_version_is_checked_as_a_whole_package, a_dead_tailoring_attempt_counts_as_used, delivery_never_posts_a_job |
 | Phase: orders | package::code_failing_after_three_sessions_ends_the_order, a_writer_is_resumed_with_check_failures_at_most_twice, a_condition_open_after_its_third_try_ends_the_order, round_twelve_ends_the_order, the_next_order_rewrites_only_the_named_parts, a_third_order_ending_open_is_an_engine_fault |
-| Phase machine, every run | package::model_check: every reachable state with fake agents that pass, fail, time out or hit a plan limit, and a computer that crashes. Properties: only certified bytes are delivered; never more than 3 tailoring attempts or 3 orders; every run ends; every end after commit is Delivered; commit only with a valid certificate; no change delivered on its author's own verdict (Fable's P1 to P6) |
+| Phase machine, every run | package::model_check: every reachable state with fake agents that pass, fail, go untaken or time out, and a computer that crashes. Properties: only certified bytes are delivered; never more than 3 tailoring attempts or 3 orders; every committed run ends; before commit, every run ends when every job is eventually taken and answered in time; every end after commit is Delivered; commit only with a valid certificate; no change delivered on its author's own verdict (Fable's P1 to P6) |
 | Phase: one end | package::the_only_end_after_commit_is_delivered, an_engine_fault_pauses_the_step_and_retries, a_newer_forge_resumes_a_fault_pause_at_once |
-| Closure rules | package::closure_judges_only_self_verified_conditions_and_the_diff, a_closed_condition_is_never_rechecked, a_regression_inside_the_diff_becomes_a_new_condition, nothing_outside_the_diff_is_raised, each_closure_starts_from_the_last_repair; agents::closure_resumes_the_same_reviewer_session |
-| Usage flag | package::a_week_past_half_a_window_is_flagged_not_stopped |
+| Closure rules | package::closure_judges_only_self_verified_conditions_and_the_diff, a_closed_condition_is_never_rechecked, a_regression_inside_the_diff_becomes_a_new_condition, nothing_outside_the_diff_is_raised, each_closure_starts_from_the_last_repair; agents::closure_continues_the_same_reviewer_helper_or_gives_a_fresh_one_the_frozen_findings |
+| Usage flag | package::a_week_over_its_usage_target_is_flagged_not_stopped; agents::usage_is_unknown_when_no_log_matches |
 | Phase: remake | package::remake_starts_version_two_and_keeps_version_one |
-| Pauses across a reboot | forge::reboot_before_the_reset_waits_for_it, reboot_after_the_reset_resumes_at_once, a_learners_pause_survives_a_reboot |
+| Pauses across a reboot | forge::an_automatic_pause_waits_for_its_wake_time_after_a_reboot, a_learners_pause_survives_a_reboot, an_open_job_is_posted_fresh_after_a_reboot |
+| Job hand-off | agents::next_job_repeats_the_same_lease, the_same_reply_twice_returns_the_first_result, a_corrected_reply_after_a_refusal_is_judged, a_second_refusal_reissues_the_job, a_changed_input_copy_is_refused, a_late_reply_is_stale, submit_and_expiry_race_in_both_orders, accepted_output_survives_a_crash_before_commit, job_ids_differ_across_packages, a_job_lists_only_manifest_files; forge::next_job_waits_between_two_jobs, the_engine_never_starts_an_ai_session |
 | Condition chart, every change | package::open_to_edited, edited_to_self_verified, self_verified_to_closed, self_verified_back_to_open_counts_a_try, open_to_rewrite_after_the_third_try, withdrawal_needs_a_second_reviewer_to_agree, the_repair_session_cannot_close |
 | Commit protocol | package::crash_before_the_journal_reruns_the_step, crash_after_the_journal_finishes_the_commit, a_file_outside_the_index_is_ignored |
 | Recording inputs | recording::a_changed_fixture_or_argument_changes_the_id |
 | Check freshness | package::an_upgraded_check_reruns_on_an_unchanged_document |
 | Page before delivery | engine::a_missing_visualization_blocks_delivery |
-| Proof course leak guard | agents::a_proof_course_without_its_private_folder_starts_no_session |
+| Proof course leak guard | agents::a_proof_course_without_its_private_folder_posts_no_job |
 | Check records | repo_rules::a_judging_check_has_a_current_record_that_beats_sol, checks::shadow_rules_reach_the_reviewers_brief |
 | Phase: a change outside the chart | package::apply_rejects_an_outcome_for_another_action |
 | next_action rows 1 to 10 | package::next_action_row_1 to row_10, one test each |
 | Dependency map | package::changed_code_makes_its_documents_and_visualizations_stale, changed_practical_makes_answers_stale |
-| Every error in step 7 | One test each, such as agents::plan_limit_message_becomes_plan_limit, engine::outage_waits_then_pauses |
+| Every error and job case in step 7 | One test each, such as engine::a_job_nobody_takes_for_hours_loses_no_step, agents::a_late_reply_is_stale |
 | Writes that can run twice | One test each, such as package::applying_the_same_step_twice_changes_nothing |
 | N4 | engine::a_planted_finding_blocks_delivery_until_fixed |
-| N6 | agents::leak_scan_stops_a_session_with_accepted_text |
-| N14 | engine::a_plan_limit_mid_step_loses_no_finished_step |
+| N6 | agents::leak_scan_stops_a_job_with_accepted_text |
+| N14 | engine::a_taken_job_cut_off_by_a_plan_limit_is_reissued_and_loses_no_step (after the reset, the learner says "continue" once; design.md, Open questions) |
 | Reading page security | page_browser::planted_script_does_not_run, page_browser::makes_no_network_request |
 | Lab security | runs_containers::lesson_code_cannot_reach_the_internet, cannot_write_outside_its_run_folder |
 | One list of operations | repo_rules::every_operation_has_one_tool_and_one_command_with_the_same_inputs |
@@ -968,11 +1012,11 @@ crates/
   recording/  tests/python_recorder_matches_schema.rs
   checks/     tests/accepted_weeks.rs (skipped without FORGE_PRIVATE_DIR)
   page/       tests/ (browser tests live in web/tests)
-  agents/     tests/staging.rs, tests/saved_tool_outputs/ (Codex and Claude Code samples)
+  agents/     tests/staging.rs, tests/desk.rs, tests/saved_tool_logs/ (Codex and Claude Code session log samples)
   runs/       tests/containers.rs
   engine/     tests/loop_with_fakes.rs
   forge/      tests/mcp_stdio.rs
-  testkit/    src/ (FakeAiTool, FakeLab, FakeClock, fixture course builder)
+  testkit/    src/ (FakeDesk, FakeLab, FakeClock, the stand-in window, fixture course builder)
 tests/        Cargo.toml (the repo-tests package: an empty lib.rs and an explicit [[test]] target), repo_rules.rs
 web/tests/    one file per visualization type; page_browser.spec.ts
 runners/python/tests/
@@ -1005,7 +1049,7 @@ runners/python/tests/
 | web/package.json, package-lock.json, tsconfig.json, biome.json, .dependency-cruiser.cjs | The visualization script's tools | npm | 8 |
 | web/dist/forge-visualizations.js | The built script, committed, embedded in forge | page | 6 |
 | runners/python/pyproject.toml, recorder.py | The Python recorder, standard library only | uv, lab containers | 8 |
-| skill/SKILL.md | The forge skill for Claude Code and Codex | The AI tools | 6 |
+| skill/SKILL.md | The forge skill for Claude Code and Codex: the commands, and the job loop (next_job, a fresh helper, submit_job) | The AI tools | 6 |
 | tests/Cargo.toml, lib.rs, repo_rules.rs | The repo-tests workspace member: an empty lib and the repository rules as an explicit test target, so cargo test finds them | cargo test | 3, 8 |
 | crates/checks/modes.json | One CheckRecord per check, numbers only; written by forge-tools calibrate | checks, repo rules | 5 |
 | runners/python/uv.lock | The recorder's locked test tools | uv | 10 |
@@ -1102,8 +1146,10 @@ A job that passes the limit fails; the fix is to speed it up, never to raise the
 | The CI files follow the same rules | Changes to .github/ and check.sh go through the same pull request and checks |
 
 **What never runs in CI.** Large tests use the owner's AI plans and the private folder of accepted weeks, so they
-run by hand on the owner's computer: T1, T2, T3, the real Codex and Claude Code boundary tests, the calibration
-against Sol, and the proof weeks. Their results are written into docs/plan.md's progress log; calibration writes
+run by hand on the owner's computer: T1, T2, T3, the real Codex and Claude Code window tests, the calibration
+against Sol, and the proof weeks. Calibration starts no AI session: `forge-tools calibrate prepare` writes one judge
+job per hand-marked text, the delegate runs them with Sol in a visible window that saves each reply with its start
+and end times, and `forge-tools calibrate score` scores those saved replies against the checks. Their results are written into docs/plan.md's progress log; calibration writes
 only the numbers into crates/checks/modes.json. The private folder never goes to GitHub.
 
 ```mermaid
@@ -1138,7 +1184,8 @@ flowchart LR
 | The Rust types are the one source of the recording and reply shapes | One-way: three languages read them | Written |
 | Agents never run lesson code; only the engine runs it, in labs | One-way: briefs, usage and security rest on it | Written |
 | One list of operations; MCP tools and commands built from it; names and fields change only by parallel change | One-way: the skill and learners' AI tools depend on the names | Written |
-| Ports only for the AI tool, the lab and the clock | Two-way | Not needed |
+| Agent jobs live as job files shared by the MCP server and the background job; the engine never starts an AI session | One-way: the skill, the MCP tools and every agent step rest on it | Written |
+| Ports only for the job desk, the lab and the clock | Two-way | Not needed |
 | JSON files with a schema number, upgraded on read | Two-way while round 1 has schema 1 only | Not needed |
 | The built visualization script is committed and embedded in forge | Two-way | Not needed |
 | Hand-run tools in Rust, reusing the engine's crates | Two-way | Not needed |
@@ -1183,9 +1230,16 @@ flowchart LR
 > reply schemas. Hand-kept copies in three languages would drift.
 
 > **One list of operations.** The API, the MCP tools and the commands share one table, so a learner gets the same
-> seven operations whichever door they use, and a test catches drift. Tool names and fields become a public face
+> nine operations whichever door they use, and a test catches drift. Tool names and fields become a public face
 > the moment the forge skill ships, so they change only by parallel change, with the generated schema file showing
 > every change in review.
+
+> **Agent jobs are files the MCP server and the background job share (owner's ban on headless, 2026-11-16).**
+> The background job posts each agent job as files in the job's sessions/ folder and polls them through Clock; the
+> MCP server, started by the learner's window, leases and answers them. Every change to a job takes that job's lock,
+> and each reissue is a new SessionId, so a late reply can only land on a closed job and is refused. The engine
+> never starts an AI session and holds no tool, model or effort setting. The losing option, a socket between the
+> MCP server and the job, needs both processes alive at once and loses jobs on a crash; files survive both.
 
 > **Agents never run lesson code.** The Package Maker writes code and tests; the engine runs them in lab
 > containers and sends failures back as findings. Lesson code then runs only where the design's security rules
@@ -1227,9 +1281,9 @@ Reviewer: GPT-6.1 Sol at xhigh, in a fresh session, on 2026-11-16. The table sho
 
 | Question | Who can answer | Answer or owner's choice |
 | --- | --- | --- |
-| Luna's reasoning effort for each role | T1 and T2, after stage 5 | Medium until then |
-| How each tool reports the plan's window share | T2, after stage 5 | Carried; the usage ledger stores it when the tool gives it |
-| Whether Codex's and Claude Code's own sandboxes hold the staging boundary | T3, after stage 5 | Carried; the large boundary tests decide |
+| Each role's model and effort | The window's own; the large window tests (M4) show whether the skill can set a helper's effort | Carried; the window's model and effort until then |
+| Whether each tool's local logs give a helper's usage by job id | The large window tests (M4) | Carried; usage is recorded as unknown when no log matches |
+| Whether a helper in each window stays in its staging folder | The large window tests (M4.5, M10.2) | Carried; the window runs in the desk folder, and both window tests must see a write to the course fail |
 | The folder map changes: crates/ instead of src/, plus schemas/, testkit, check.sh, .github/, and log.jsonl in each package folder | Owner | Approved (owner, 2026-11-16); design.md's folder map updated |
 | The high-level design now follows the repo engine's method (changed with the owner's yes, 2026-11-16) | Owner | Done in design.md |
 | The high-level design is rebased on the repo engine plus Fable's and Astra's research: preparation ahead, certificate, admission, commit, tailoring (owner, 2026-11-16) | Owner | Approved (owner, 2026-11-16), design-2 |
@@ -1239,3 +1293,7 @@ Reviewer: GPT-6.1 Sol at xhigh, in a fresh session, on 2026-11-16. The table sho
 ## Approval
 
 The owner approved this design on 2026-11-16.
+
+Reopened from stage 6 when the owner banned headless sessions; agent steps became jobs the forge skill runs in fresh
+helpers inside the learner's open window (owner's choice, 2026-11-16); the doc change approved under the owner's
+delegation on 2026-11-16 (low-level-design-2).

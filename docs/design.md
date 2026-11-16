@@ -39,7 +39,7 @@ owner's 32 goals are in agreed.txt.
 flowchart LR
     learner([Learner]) -->|"generate package W03", reads packages| tool[AI tool: Claude Code or Codex, with the forge skill]
     tool -->|commands over MCP| sys[curriculum_forge engine]
-    sys -->|starts fresh agent sessions| tool
+    sys -->|hands out agent jobs over MCP; never starts an AI session| tool
     tool -->|prompts and replies| model[AI model service, on the learner's plan]
     data[Course data: week plans, templates, tone rules, visualization map, lab setup] -->|read once per course| sys
     sys -->|runs lesson code in containers| labs[Docker or Podman on the learner's computer]
@@ -48,7 +48,7 @@ flowchart LR
 
 | Outside system | What moves | Direction | Who runs it |
 | --- | --- | --- | --- |
-| AI tool (Claude Code or Codex) | Learner commands in; agent sessions out and their replies back | Both ways | Anthropic or OpenAI, installed by the learner |
+| AI tool (Claude Code or Codex) | Learner commands in; agent jobs out to fresh helpers in the learner's open window, and their replies back | Both ways | Anthropic or OpenAI, installed by the learner |
 | AI model service | Prompts and replies, through the AI tool, on the learner's plan | Both ways | Anthropic or OpenAI |
 | Course data | Week plans, templates, tone rules, visualization map, lab setup | Into the system | The course's author (the owner, for AI Engineering) |
 | Container tool (Docker or Podman) | Lab containers: lesson code runs, tests, recorded runs, lab services | Both ways | The learner's computer; Docker Inc. or the Podman project ship it |
@@ -57,8 +57,10 @@ flowchart LR
 ## Chosen structure
 
 One program, `forge`, written in Rust. It holds the internal API, the MCP server, the loop and every check. The
-warehouses are plain folders in each course. Agents are not inside the program: each one is a fresh, headless
-session of the learner's AI tool, started by the engine and given a small written brief.
+warehouses are plain folders in each course. Agents are not inside the program, and the program never starts an AI
+session: headless sessions are banned (owner, 2026-11-16). Each agent job runs in a fresh helper inside the learner's
+open Claude Code or Codex window. The forge skill takes the job over MCP, starts the helper with only that job's brief
+and staging folder, and the helper hands its reply back over MCP.
 
 ```mermaid
 flowchart LR
@@ -71,7 +73,7 @@ flowchart LR
         loop --> checks[Checks]
         loop --> page[Reading page writer]
     end
-    agents -->|headless sessions| aitool[AI tool]
+    agents <-->|jobs and replies over MCP| aitool[Learner's open AI tool window: a fresh helper per job]
     runner -->|runs in containers| labs[Lab containers]
     loop --> wh[(Course folder: Research, Design and Package warehouses)]
     page --> wh
@@ -79,11 +81,11 @@ flowchart LR
 
 | Part | What it does | Tools | Where its data lives |
 | --- | --- | --- | --- |
-| Internal API | The one list of operations: start a package (commits it if ready; otherwise finishes its preparation first), see status, pause, resume, list packages, read a package, run my code. Everything else calls it | Rust | None of its own |
+| Internal API | The one list of operations: start a package (commits it if ready; otherwise finishes its preparation first), see status, pause, resume, list packages, read a package, run my code; plus two job operations for the forge skill: take the next agent job, and hand in its reply. Everything else calls it | Rust | None of its own |
 | MCP server | Offers the internal API's operations as tools to Claude Code and Codex, over standard input and output | Rust, the official Rust MCP kit | None |
 | Command line | The same operations typed in a terminal, and the background job that runs the loop | Rust | None |
 | Loop | Runs each package's fixed steps in order and saves the result of every step before the next starts | Rust | Package Warehouse |
-| Agent runner | Builds an agent's brief, lists every input in a manifest, scans the inputs for the target week's accepted text, starts a fresh headless session in its own staging folder, checks the reply's shape, and records the usage of every attempt | Rust; Codex and Claude Code in headless mode | Package Warehouse (sessions: manifest, brief, reply, events, usage) |
+| Job desk | Builds an agent's brief, lists every input in a manifest, scans the inputs for the target week's accepted text, prepares the job's staging folder, hands the job to the forge skill when it asks, checks the reply's shape, reissues a job nobody finished in time, and records each job's usage from the tool's local logs | Rust; the forge skill in the learner's Claude Code or Codex window | Package Warehouse (jobs: manifest, brief, reply, usage) |
 | Agent instructions | What each agent must do and how its reply is shaped | Plain Markdown files | Ship with the engine |
 | Code runner and recorder | Runs every code sample and test in the containers the course's lab setup names, records the runs that feed visualizations, and replays shown outputs | Rust; Docker or Podman; each lesson language's own recorder (Python's ships as a small Python file) | Package Warehouse (code, runs) |
 | Checks | Exact checks in code. forge's own: lines, words (sentence and concept limits), template shape, plan coverage, output replay, visualization values, no accepted text in the inputs. The repo engine's, added (owner, 2026-11-16): taught before used, every exercise answered, no answer leaks, banned content, links, Practical build flow, capstone companion, and its replay rules (given tests on the sealed reference build, hardware code never run). No two checks judge the same thing and none can clash, so the repo's line bands, layout check and word counts are left out; forge's line, word, sentence and concept limits stay. Every code check is A/B tested against GPT-6.1 Sol at xhigh on at least 10 hand-marked texts before it judges (goals 31, 32); until it wins, its item stays with the Reviewer. Judgement starts with the Reviewer, on the repo's eight review areas plus tone | Rust | Package Warehouse (check reports, each tied to the hashes of the files it judged) |
@@ -95,11 +97,16 @@ work in a staging folder, and the engine commits its result: files are written t
 the step counts as done only when its commit mark is written. A step can be rerun safely: its rerun overwrites its
 own staging folder and nothing else. One lock per course lets only one job run at a time; a second job refuses and
 says why. Nothing lives only in memory, so stopping the program loses at most the step that was running, and a
-resumed job reruns exactly that step. The loop runs as a background job, so closing the AI tool does not stop it;
-the MCP tools only start it and read its status.
+resumed job reruns exactly that step. The loop runs as a background job for every step that needs no model: runs,
+checks, the page and delivery. A step that needs a model waits as an agent job until the forge skill in an open
+window takes it. Closing the window pauses only those steps; asking for the package again continues from the saved
+state.
 
-**Who may write where.** Agents write only to their own staging output folder. The engine validates their output
-and copies it into the warehouse. Step state, check reports, recorded runs, findings and delivered versions are
+**Who may write where.** A helper works in its job's staging folder: the skill starts it there and tells it to write
+nothing else. Staging folders live in the desk folder, outside the course and the private folder, and the learner
+opens the forge window in the desk folder, so the window's own sandbox or permission mode blocks a helper's writes
+outside the desk; the window tests prove it. The engine validates only that folder's output, refuses a reply whose
+read-only input copies changed, and copies the output into the warehouse. Step state, check reports, recorded runs, findings and delivered versions are
 written only by the engine. The Reviewer gets a read-only snapshot of the documents and code, without the writers'
 session logs.
 
@@ -157,7 +164,9 @@ the next order. The repo reached this once in 30 weeks (it reported a duplicate 
 instead and never asks the owner. A package gets at most 3 orders. A third order that still ends open is an engine
 fault: preparation pauses for us to fix it, and nothing was promised. Fable's simulation never needed a fourth
 order at the repo's rates. A withdrawal (the Reviewer retracting its own condition) counts only when a second fresh
-Reviewer agrees (owner, 2026-11-16). Every count above only falls, so preparation always ends.
+Reviewer agrees (owner, 2026-11-16). Every count above only falls, so preparation ends as long as windows keep
+taking its agent jobs and answering them in time; waiting for a window spends none of these counts, and a
+committed package always ends at its deadline.
 
 ### Main sequence
 
@@ -170,7 +179,7 @@ sequenceDiagram
     participant T as AI tool with the forge skill
     participant F as forge engine
     participant W as Course folder
-    participant A as Agent sessions on the learner's plan
+    participant A as Fresh helpers in the learner's open window, on the learner's plan
     participant R as Code runner
     Note over F,A: Preparation of W03, while the learner studies W02
     F->>W: read W03's plan, templates, tone rules, visualization map, and W02's real work
@@ -196,7 +205,9 @@ sequenceDiagram
 ```
 
 If W03 isn't ready when the learner asks, the same command finishes its preparation first, then commits and
-delivers by itself; status shows "still preparing" meanwhile (N3).
+delivers by itself; status shows "still preparing" meanwhile (N3). Every arrow to A is an agent job: the forge skill
+takes it with next_job, runs it in a fresh helper, and hands in the reply with submit_job, in a loop until the
+package is delivered. In round 1, preparation starts with start_package, while the learner's window is open.
 
 ### Data
 
@@ -242,8 +253,8 @@ driver it meets better. It is the shape that grew study_master.
 | --- | --- | --- | --- |
 | Engine, internal API, loop, checks | Rust (1.99, installed), Cargo | New to this project | The owner asked for the most efficient language for each part; one fast program with nothing else for a learner to install |
 | MCP server | The official Rust MCP kit (rmcp) | Newer | Official kit, so the MCP server lives inside the same program and shares its core. This is the one unusual tool |
-| Agents | Codex CLI (`codex exec`) and Claude Code (`claude -p`), headless, with a reply shape per agent | Proven | They run on the learner's own subscription; the repo engine ran its reviewer this way |
-| Model for the proof weeks | GPT-6.1 Luna on a $20 ChatGPT plan | Proven | The owner's choice (brief) |
+| Agents | Fresh helpers (subagents) inside the learner's open Claude Code or Codex window, started by the forge skill, with a reply shape per agent | Newer | Headless sessions are banned (owner, 2026-11-16); a window's own helpers still give each agent a small fresh context on the learner's plan |
+| Model for the proof weeks | gpt-6-luna on the owner's Codex credits (the account has no $20 plan; plan, section 9) | Proven | The owner's choice (brief) |
 | Lab containers | Docker, or Podman (installed on the owner's machine), through the same command-line calls and images | Proven | Same lab on Windows, Mac and Linux for the global launch; each run isolated with no internet, limited folders, time and memory (owner, A18) |
 | Python run recorder | A small Python file using Python's own monitoring hooks | Proven | Records calls, values and timings without changing the lesson code |
 | Reading page visualizations | TypeScript, compiled once into one script that ships with the engine; drawn as SVG | Proven | Browsers run JavaScript; learners never install Node |
@@ -255,8 +266,8 @@ driver it meets better. It is the shape that grew study_master.
 ```mermaid
 flowchart LR
     subgraph pc[Learner's computer]
-        tool[AI tool] -->|MCP over stdio| forge[forge]
-        forge -->|starts| sessions[Headless agent sessions]
+        tool[AI tool window with the forge skill] -->|MCP over stdio: commands, next_job, submit_job| forge[forge]
+        tool -->|starts| sessions[Fresh helpers inside the window]
         forge -->|Docker or Podman| labs[Lab containers]
         forge --> folder[(Course folder)]
         browser([Browser]) -->|opens the file| folder
@@ -305,7 +316,7 @@ curriculum_forge/
 | crates/forge | The internal API, the MCP server, the command line, the background job and settings |
 | crates/engine | The loop: runs each action and commits its outcome |
 | crates/package | A package's phases, conditions, certificate, versions and next action |
-| crates/agents | Building briefs and input manifests, scanning inputs for accepted text, starting headless sessions on Codex or Claude Code in staging folders, checking replies, reading usage |
+| crates/agents | Building briefs and input manifests, scanning inputs for accepted text, preparing staging folders, handing jobs to the forge skill and taking their replies, checking replies, reading usage from the tools' local logs |
 | crates/runs, crates/recording | Running lesson code in lab containers, starting lab services, recording and replaying runs; the recording format |
 | crates/checks | Every code check, each with its passing and failing examples in its tests |
 | crates/files, crates/course | Safe writes, hashes and the course lock; loading and checking a course's data once. Each warehouse is owned by the module that owns its data |
@@ -361,7 +372,7 @@ A course folder, on the learner's computer and never in the repository:
 | design/curriculum, templates, tone, visualizations, labs | The Design Warehouse: week plans, package templates, tone rules, the visualization map, lab images and limits |
 | design/prior | Test courses only: earlier weeks' real work for the proof weeks |
 | packages/W03/state.json | The package's step state and commit marks |
-| packages/W03/sessions/ | One folder per agent session: its input manifest, brief, reply and event log (engine-written) |
+| packages/W03/sessions/ | One folder per agent job: its input manifest, brief, reply and usage (engine-written) |
 | packages/W03/drafts, code | The latest draft of the documents and the week's code |
 | packages/W03/runs, learner-runs | Recorded runs of the week's code, and of the learner's own Practical code |
 | packages/W03/checks, review | Check reports and Reviewer findings, each tied to file hashes |
@@ -371,8 +382,9 @@ A course folder, on the learner's computer and never in the repository:
 | packages/W03/log.jsonl | The background job's log for this package, one JSON line per event |
 | packages/W03/delivered/v1, current | Each delivered version with its reading page; "current" marks the newest |
 
-Agent staging folders live in a temporary folder outside the course and are deleted after their output is
-copied in. The accepted weeks and calibration evidence live in a private folder outside the repo and every course.
+Agent staging folders live in the desk folder (FORGE_DESK_DIR), outside the course and the private folder. An
+accepted reply's output is copied into its job's sessions/ folder first, and the staging folder is deleted only
+after the step that used it is committed. The accepted weeks and calibration evidence live in a private folder outside the repo and every course.
 
 ## Rough math
 
@@ -395,13 +407,13 @@ of tokens, not half a million. It is still an estimate; only T2 can prove the dr
 
 | Part | How it fails | What users see | What the system does |
 | --- | --- | --- | --- |
-| AI plan | Usage limit reached during preparation | "Preparing; paused until HH:MM, when your plan resets" | Saves the step, waits for the reset time the tool reports (or checks every 30 minutes), then resumes the same step; nothing was promised yet |
+| AI plan | The window stops at its plan's usage limit during preparation | "Preparing; waiting for your AI tool" | The job stays open and is reissued after its time limit; after the reset the learner says "continue" and the skill takes it again; nothing was promised yet |
 | AI plan | Usage limit reached during tailoring | Nothing | Tailoring ends; the newest certified version is delivered |
 | Admission | The certificate doesn't match, the previous package was remade, the rules changed, a lab image is missing, or the disk is full | "W03 is still being prepared" | Preparation redoes what changed, then admission runs again; nothing was promised yet |
-| AI tool session | Hangs or runs too long | Nothing; the package is still in progress | Stops the session at its time limit and reruns the step once with the same brief |
-| AI tool session | Reply has the wrong shape | Nothing | Retries once with the shape error added; then reruns the step fresh once |
-| AI model service | Outage or network error | Nothing at first, then "Paused: the AI service is unavailable" | Waits 1, 2, 4 and 8 minutes, each plus up to a minute at random, up to an hour in all; then pauses and retries every 30 minutes |
-| AI tool | Logged out, or not installed | "Please sign in to Codex again" | Pauses; this is one of the few things only the learner can fix |
+| Helper | Hangs, runs too long, or the window closes mid-job | "Waiting for your AI tool" while no window takes jobs | The job's time limit passes and the job is reissued fresh; a late reply to the old job is refused |
+| Helper | Reply has the wrong shape | Nothing | submit_job refuses it with the shape error and the skill retries once; then the job is reissued fresh once |
+| AI model service | Outage or network error | The window shows the tool's own error | The job waits and is reissued after its time limit; the engine itself calls no service |
+| AI tool | Logged out, not installed, or no window open | "Waiting for your AI tool" | Jobs wait; only the learner can open a window or sign in |
 | Agent's code | Fails its tests | Nothing | Goes back to Package Maker as an issue, with the failing output |
 | Lesson code run | Hangs or uses too much memory | Nothing | Stopped by its time and memory limits; reported as an issue |
 | Recorded run | Missing or corrupt | Nothing | Records it again once; then reruns the step that made the code |
@@ -418,8 +430,8 @@ of tokens, not half a million. It is still an estimate; only T2 can prove the dr
 
 | Rule | Value or reason it does not apply |
 | --- | --- |
-| Time limit for each call | Each agent session: 30 minutes; each lesson code run: 2 minutes; each test suite: 10 minutes (set in the course's lab setup, since lessons differ) |
-| Retries, with growing waits and a random delay | Agent sessions: 1 rerun, after 30 seconds plus up to 10 seconds at random; plan limits wait for the reset instead of retrying |
+| Time limit for each call | Each agent job: 30 minutes, then it is reissued; each lesson code run: 2 minutes; each test suite: 10 minutes (set in the course's lab setup, since lessons differ) |
+| Retries, with growing waits and a random delay | Agent jobs: reissued fresh after each timeout, because waiting for a window is not a failure, and once after a second wrong shape; the window's tool handles its own outages and plan limits |
 | Reject new work when busy | One package job per course at a time; a second request waits behind it and says so |
 | Keep working with the last good data | Delivered versions never change; a resumed job reruns only its interrupted step |
 
@@ -427,16 +439,13 @@ How the engine treats the AI plan, the outside system every driver depends on:
 
 ```mermaid
 stateDiagram-v2
-    state "Waiting for the reset" as Waiting
-    state "Rerunning the step" as Rerun
-    [*] --> Working
-    Working --> Rerun : a session hangs or replies in the wrong shape
-    Rerun --> Working : the rerun works
-    Rerun --> Working : a fresh brief works
-    Working --> Waiting : the usage limit is reached
-    Waiting --> Working : the plan resets
-    Working --> SignedOut : the tool is logged out
-    SignedOut --> Working : the learner signs in again
+    state "Waiting for a window" as Waiting
+    state "Reissued" as Rerun
+    [*] --> Waiting
+    Waiting --> Working : the forge skill takes the job
+    Working --> Rerun : no reply in time, or a wrong shape twice
+    Rerun --> Waiting : the job is open again, fresh
+    Working --> [*] : the reply is handed in and checked
 ```
 
 **The pitch's risky parts:**
@@ -454,24 +463,26 @@ stateDiagram-v2
 
 ## Security
 
-- **What are we building?** A local program that starts AI sessions on the learner's plan and runs code those
-  sessions write.
-- **What can go wrong?** The main danger is code written by an agent doing harm when it runs, and agent sessions
-  touching files outside their package.
+- **What are we building?** A local program that hands agent jobs to fresh helpers inside the learner's open AI
+  tool window, and runs the code those helpers write. It never starts an AI session itself.
+- **What can go wrong?** The main danger is code written by an agent doing harm when it runs, and helpers touching
+  files outside their package.
 - **What will we do about it?**
   - Lesson code runs only inside a lab container: no internet, only the lab services its course names on a private
     container network, write access only to its run folder, and time and memory limits.
-  - Agent sessions start in their own staging folder outside the course, with the tool's own sandbox (Codex:
-    workspace-write in that folder; Claude Code: allowed tools and that folder only). The engine checks their output
-    and copies it in; state, check reports, recordings, findings and delivered versions are written only by the engine.
+  - Each job names its own staging folder in the desk folder, outside the course. The forge skill starts the job's
+    helper there and tells it to write nothing else; the forge window runs in the desk folder, so its sandbox or
+    permission mode blocks writes to the course, and both window tests try such a write and must see it fail. The
+    engine checks only that folder's output and copies it in; state, check reports, recordings, findings and
+    delivered versions are written only by the engine.
   - The Reviewer gets a read-only snapshot of the documents and code, without the writers' briefs and replies.
-  - Every agent input is listed in a manifest and scanned for the target week's accepted text before the session
-    starts. The accepted weeks and calibration evidence live outside every course and are never copied in.
+  - Every agent input is listed in a manifest and scanned for the target week's accepted text before the job is
+    handed out. The accepted weeks and calibration evidence live outside every course and are never copied in.
   - The reading page escapes all package text, turns Markdown's raw HTML off, embeds run data as escaped JSON, and
     carries a content security policy (default-src 'none', plus only the shipped script and its styles). It loads
     nothing from the internet.
 - **How will we know it worked?** Tests must fail when they try to: write outside the run folder or reach the internet
-  from lesson code; write outside the staging folder from a Codex or a Claude Code session; run a script planted in
+  from lesson code; write outside the staging folder from a helper in a Codex or a Claude Code window; run a script planted in
   package text, or load an outside resource, from the reading page.
 
 ```mermaid
@@ -480,13 +491,13 @@ flowchart LR
         forge[forge] --> folder[(Course folder)]
     end
     subgraph partly[Partly trusted]
-        sessions[Agent sessions]
+        sessions[Helpers in the learner's window]
         model[AI model service]
     end
     subgraph untrusted[Not trusted]
         code[Lesson code written by agents]
     end
-    forge -->|brief, staging folder only| sessions
+    forge -->|jobs over MCP: brief, staging folder only| sessions
     sessions -->|HTTPS| model
     forge -->|container, no internet| code
     folder -->|local file| browser([Browser])
@@ -495,10 +506,10 @@ flowchart LR
 | Threat | Question to ask | Answer |
 | --- | --- | --- |
 | Spoofing | Can something pretend to be the engine or the learner? | The MCP server talks only over standard input and output to the AI tool that started it; it opens no network port |
-| Tampering | Can an agent or lesson code change files it shouldn't? | Agent sessions write only to their staging folder, and the engine alone writes evidence; lesson code writes only to its run folder; delivered versions are never rewritten; clean is tied to file hashes |
-| Repudiation | Can a change go unrecorded? | Every step, session, check result and fix is logged in the package's folder |
+| Tampering | Can an agent or lesson code change files it shouldn't? | The engine copies in only a job's staging output, and it alone writes evidence; lesson code writes only to its run folder; delivered versions are never rewritten; clean is tied to file hashes |
+| Repudiation | Can a change go unrecorded? | Every step, job, check result and fix is logged in the package's folder |
 | Information disclosure | Can private data leak? | Agents get only the inputs in their manifest, scanned for accepted text (N6); lesson code has no internet; the reading page loads nothing from outside and runs only the shipped script |
-| Denial of service | Can a runaway session or run stop the engine? | Time and memory limits on every session and run; one job per course |
+| Denial of service | Can a hung helper or run stop the engine? | Every agent job has a time limit and is reissued; every run has time and memory limits; one package job per course |
 | Elevation of privilege | Can lesson code gain more access? | Containers run without extra rights, as a normal user (rootless Podman on the owner's machine); forge never runs as root |
 
 ## Privacy
@@ -514,7 +525,7 @@ flowchart LR
 | Part | Speed | Traffic | Errors | How full | Alert |
 | --- | --- | --- | --- | --- | --- |
 | Loop | Time per step and per package | Packages per day | Failed steps, orders and rounds used, findings per review, tailoring changes dropped | Steps waiting | The status tool shows "preparing", "paused until HH:MM", "ready", "tailoring" or "delivered" |
-| Agent runner | Time per session | Sessions per package | Wrong-shape replies, hung sessions | Usage per session and per week, as a share of the window | A week over 50% of a window is flagged in its usage log |
+| Job desk | Time per job | Jobs per package | Wrong-shape replies, reissued jobs | Usage per job and per week, read from the tool's local logs | A week over its usage target is flagged in its usage log |
 | Code runner | Time per run | Runs per package | Failed or killed runs | Disk used by recorded runs | A lab service that won't start pauses the job with its name |
 | Course folder | Not needed | Not needed | Write errors | Free disk | Pauses before writing when the disk is nearly full |
 
@@ -523,7 +534,7 @@ flowchart LR
 | Choice | Door | Note |
 | --- | --- | --- |
 | One Rust program, not services | One-way | Written |
-| Agents are headless sessions of the learner's own AI tool | One-way | Written |
+| Agents are fresh helpers inside the learner's open AI tool window; never headless | One-way | Written |
 | The engine drives the loop as fixed code | One-way | Written |
 | Everything course-specific is course data | One-way | Written |
 | Visualizations come only from recorded runs | One-way | Written |
@@ -539,9 +550,14 @@ flowchart LR
 > learner installs one thing and the core is never duplicated. Splitting later is possible along the module
 > lines; merging services back would be a rewrite.
 
-> **Agents are headless sessions of the learner's own AI tool.** The engine never holds an API key. Each agent is a
-> fresh Codex or Claude Code session on the learner's plan, which is what makes the $20-plan goal possible and keeps
-> each agent's context small. It ties the engine to tools with a headless mode.
+> **Agents are fresh helpers inside the learner's open window; never headless (owner, 2026-11-16).** The owner banned
+> headless sessions for the engine and the build. The engine never holds an API key and never starts an AI session.
+> The forge skill, in the learner's open Claude Code or Codex window, takes each agent job over MCP and runs it in a
+> fresh helper (a subagent), so each agent still gets a small fresh context on the learner's plan, and the Reviewer
+> still never sees the writers' work. The engine owns the order, the checks and every piece of evidence, as before.
+> The cost: model steps move only while a window is open; after a plan limit the learner says "continue" once the
+> plan resets; usage is read from the tools' local logs. The losing option, sessions the engine starts headless, is
+> banned. It replaces design-2's decision "Agents are headless sessions of the learner's own AI tool".
 
 > **The engine drives the loop as fixed code.** No AI decides the order of steps, so no step is skipped or
 > repeated, and pause and resume work from saved state.
@@ -613,8 +629,12 @@ Reviewer: GPT-6.1 Sol at xhigh, in a fresh session, on 2026-11-16.
 | How the engine reads a plan's usage share from Codex and Claude Code | Test T2, after stage 5 | Carried to planning |
 | Luna's effort level for each agent | Owner, after T1 and T2 | Carried to low-level design |
 | How many writing sessions a week needs | Low-level design | Carried |
+| Whether each tool's helpers can be continued for a closure, take a model and effort, and log their usage locally | The build's large tests (M4) | Carried; a closure falls back to a fresh Reviewer given its frozen findings and the diff |
+| N14 (resume after a plan limit) now needs the learner to say "continue" once the plan resets, because a window can't wake itself | Owner | Carried: a cost of the change to helpers, reported to the owner at the end of stage 6. N14 is traced to that reading: after the reset and one "continue", the package finishes with no finished step lost |
 | Testing the lab containers on Windows and Mac | A later round | Out of scope in round 1 |
 
 ## Approval
 
 The owner approved this design on 2026-11-16 (design-1), and approved the rebased design on 2026-11-16 (design-2).
+Reopened from stage 6 when the owner banned headless sessions; agents became helpers in the learner's open window
+(owner's choice, 2026-11-16); the doc change approved under the owner's delegation on 2026-11-16 (design-3).
