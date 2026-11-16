@@ -77,6 +77,29 @@ def test_records_async_task_waits_and_resumes(tmp_path: Path) -> None:
     assert times[2] - times[1] >= 0.005, "the resume comes after the sleep"
 
 
+def test_a_cancelled_task_ends_with_its_cancellation(tmp_path: Path) -> None:
+    source = (
+        "import asyncio\n\n"
+        "async def worker():\n"
+        "    await asyncio.sleep(10)\n\n"
+        "async def main():\n"
+        "    t = asyncio.create_task(worker(), name='w')\n"
+        "    await asyncio.sleep(0)\n"
+        "    t.cancel()\n"
+        "    try:\n"
+        "        await t\n"
+        "    except asyncio.CancelledError:\n"
+        "        print('cancelled')\n\n"
+        "asyncio.run(main())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    ends = [e for e in events if e["event"] == "task_end" and e.get("task") == "w"]
+    assert ends[-1]["exception"] == "CancelledError"
+    clean = [e for e in events if e["event"] == "task_end" and e["function"] == "main"]
+    assert all("exception" not in e for e in clean)
+
+
 def test_records_local_values_as_json_safe_data(tmp_path: Path) -> None:
     source = (
         "import math\n\n"

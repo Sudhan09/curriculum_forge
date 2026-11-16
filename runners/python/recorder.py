@@ -138,7 +138,7 @@ class Recorder:
         return self.trace
 
     def task_event(self, kind: str, local: bool) -> Any:
-        def seen(code: CodeType, offset: int, *_rest: Any) -> Any:
+        def seen(code: CodeType, offset: int, *rest: Any) -> Any:
             file = self.file_of(code.co_filename)
             if file is None or not code.co_flags & inspect.CO_COROUTINE:
                 return sys.monitoring.DISABLE if local else None
@@ -150,6 +150,8 @@ class Recorder:
                 task = None
             if task is not None:
                 step["task"] = task.get_name()
+            if not local and rest and isinstance(rest[0], BaseException):
+                step["exception"] = type(rest[0]).__name__
             step["time"] = round(time.monotonic() - self.started, 6)
             self.sink.write(step)
             return None
