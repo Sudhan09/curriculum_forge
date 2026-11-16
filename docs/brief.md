@@ -82,7 +82,7 @@ It is free, open source, in English, and everything stays on your own computer.
 | Package type | One of six shapes: Performance, Guided, Mastery & Recall, Build & Ship, Research, Project Studio. |
 | Template | The outline file a package type follows. Goal 21's "Template 1" is the Build & Ship package type. |
 | Document | One file of a package: Theory, Practical or Answers. |
-| Concept | One teaching unit in Theory: at most 100 words of prose with up to three ideas, each followed by its code or example. |
+| Concept | One teaching unit in Theory: at most 500 words of prose, with no minimum, and up to three ideas, each followed by its code or example. |
 | Part | One section of a Practical, built in 2 to 4 steps. |
 | Study day | A day the learner studies; it holds 500 lines in each document. |
 | Special weekend day | A weekend study day with the package type's weekend parts; it holds 350 lines. |
@@ -134,7 +134,7 @@ Round 1:
 | N5 The engine never asks the owner to fix a package. | Across the five proof weeks, zero questions to the owner about package content. |
 | N6 The proof is honest. | The engine's inputs for a proof week contain none of that week's accepted text: a search of every input for its accepted sentences finds none. |
 | N7 Lines per study day. | Each Theory and Practical document of a week has 2,375 to 2,625 lines; the Answers hold every answer in full, never padded. |
-| N8 Word limits. | Zero sentences over 20 words; zero Theory concepts or Practical paragraphs over 100 words (code, output, tables, diagrams, headings, bullet items and short instructions excluded). |
+| N8 Word limits. | Zero sentences over 20 words; zero Theory concepts over 500 words; zero Practical paragraphs over 100 words (code, output, tables, diagrams, headings, bullet items and short instructions excluded). No limit has a minimum. |
 | N9 Tone. | Every document passes the tone checks for the five skills (teach, unslop, how, why, bro), and the owner's reading finds no tone issue. |
 | N10 Templates. | Theory concepts follow the approved Theory template, Practical Round 1 follows the approved Practical template, and the other rounds and the Answers follow Build & Ship. |
 | N11 Connection. | Each week starts from the previous week's real work and says what is reused, what changes, how to connect it and how to check it; nothing is used before it is taught. |
@@ -217,4 +217,5 @@ spaced review, the map view, the website, one package ahead of a real learner, a
 
 ## Approval
 
-The owner approved this brief on 2026-11-16.
+The owner approved this brief on 2026-11-16. The owner raised the Theory concept limit to 500 words, with no
+minimum, on 2026-11-16 (brief-2).

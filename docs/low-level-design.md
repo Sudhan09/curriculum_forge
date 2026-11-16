@@ -333,7 +333,7 @@ passes the A/B rule before it judges (goals 31, 32); until then its item stays w
 | Check | Judges | From |
 | --- | --- | --- |
 | Lines | Each document's line target: 500 a study day, 350 a weekend day (goals 1 to 4) | forge |
-| Words | A sentence has at most 20 words; a Theory concept and a Practical paragraph at most 100; a Round 1 part's opening 50 to 70, as the approved template sets. Code, output, tables, diagrams, headings, bullet items and short instructions don't count (goals 13 to 16) | forge |
+| Words | A sentence has at most 20 words; a Theory concept at most 500 (owner, 2026-11-16; no minimum) and a Practical paragraph at most 100; a Round 1 part's opening 50 to 70, as the approved template sets. Code, output, tables, diagrams, headings, bullet items and short instructions don't count (goals 13 to 16) | forge |
 | Template shape | The approved template's parts and headings, in order (goals 21 to 24) | forge |
 | Plan coverage | Every concept, bug, defense question, measured number and checkpoint item in the week plan has a home | forge (the repo's G6 plan part) |
 | Output replay | Every runnable sample, shown output, given test and solution runs in the lab and matches. The Practical's given tests pass on its sealed reference build within the week's time limit. Code in a "Needs …" hardware callout never runs and shows no invented numbers. SQL runs on a fresh database | forge, with the repo's G5 rules |
@@ -1297,3 +1297,4 @@ The owner approved this design on 2026-11-16.
 Reopened from stage 6 when the owner banned headless sessions; agent steps became jobs the forge skill runs in fresh
 helpers inside the learner's open window (owner's choice, 2026-11-16); the doc change approved under the owner's
 delegation on 2026-11-16 (low-level-design-2).
+The owner raised the Theory concept limit to 500 words, with no minimum, on 2026-11-16 (low-level-design-3).

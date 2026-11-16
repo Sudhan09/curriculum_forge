@@ -70,7 +70,7 @@ A8. Far less resource use
 - Each agent starts fresh with only what its step needs.
 
 A9. Word limits (owner's reading)
-- A teaching concept has at most 100 words. Every sentence has at most 20 words.
+- A teaching concept has at most 500 words, with no minimum (owner, 2026-11-16; it was 100). Every sentence has at most 20 words.
 - Code, output, tables, diagrams, headings, bullet items and short instructions never count.
 
 A10. Scout and Designer research extensively (owner, 2026-11-16: "a really extensive research")
@@ -251,7 +251,7 @@ Adaptability
 
 Word limits
 13. Every sentence has at most 20 words; short sentences are fine.
-14. A Theory concept's whole explanation, its question included, has at most 100 words.
+14. A Theory concept's whole explanation, its question included, has at most 500 words; there is no minimum (owner, 2026-11-16; it was 100).
 15. A Practical paragraph has at most 100 words.
 16. Code, output, tables, diagrams, headings, bullet items and short instructions never count toward a word limit.
 
