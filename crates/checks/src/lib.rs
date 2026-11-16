@@ -1,7 +1,9 @@
 //! Runs every exact check as a pure function, each with its mode (judging or shadow).
 
 mod accepted;
+mod answers;
 mod coverage;
+mod leaks;
 mod lines;
 mod prose;
 mod replay;
@@ -176,7 +178,9 @@ pub(crate) struct Check {
 
 const CHECKS: &[Check] = &[
     accepted::CHECK,
+    answers::CHECK,
     coverage::CHECK,
+    leaks::CHECK,
     lines::CHECK,
     replay::CHECK,
     shape::CHECK,

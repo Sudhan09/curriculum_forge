@@ -1,0 +1,302 @@
+//! The No answer leaks check: answers stay folded and out of the learner's documents, by the repo's G9.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::prose::{Doc, quote_depth, unquote};
+use crate::{Check, CheckFinding, CheckInputs};
+
+pub(crate) const CHECK: Check = Check {
+    name: "leaks",
+    rule: "Every answer, question and tip callout starts folded; no answer code appears in the Practical; the \
+           Practical's bug drills show no cause, fix or guard (the worked story before Bug 1 is exempt) and no filled \
+           Cause, Fix or Guard column; a hint shows no code beyond signatures; a bug names its concept only inside \
+           its folded hint.",
+    source: include_str!("leaks.rs"),
+    rule_data,
+    run,
+};
+
+/// Consecutive code lines that, seen in both documents, show answer code.
+const WINDOW: usize = 4;
+
+fn rule_data(_inputs: &CheckInputs) -> String {
+    format!("{WINDOW}")
+}
+
+/// Whether a code line is a signature a skeleton may show.
+fn is_signature(line: &str) -> bool {
+    let line = line.trim();
+    let starts = ["def ", "async def ", "class ", "@", "import ", "from "];
+    starts.iter().any(|s| line.starts_with(s))
+        || line == "..."
+        || line == "pass"
+        || line.starts_with('#')
+        || line.split_once(':').is_some_and(|(name, kind)| {
+            !name.is_empty()
+                && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                && !kind.trim().is_empty()
+        })
+}
+
+/// A block's code lines, spaces squeezed, without blank lines and signatures.
+fn code_lines(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<String> {
+    (start + 1..end)
+        .map(|n| {
+            unquote(doc.lines[n], depth)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|l| !l.is_empty() && !is_signature(l))
+        .collect()
+}
+
+/// The lines of a hint's code that go past signatures, fields, docstrings and `...` bodies.
+fn hint_bodies(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut in_docstring = false;
+    for n in start + 1..end {
+        let line = unquote(doc.lines[n], depth).trim();
+        let quotes = line.matches("\"\"\"").count() + line.matches("'''").count();
+        if in_docstring || line.starts_with("\"\"\"") || line.starts_with("'''") {
+            if quotes % 2 == 1 {
+                in_docstring = !in_docstring;
+            }
+            continue;
+        }
+        if !line.is_empty() && !is_signature(line) {
+            found.push(n);
+        }
+    }
+    found
+}
+
+/// The callout a quoted line sits in at a depth: its type and whether it starts folded.
+fn callout(doc: &Doc<'_>, line: usize, depth: usize) -> Option<(String, bool)> {
+    (0..=line)
+        .rev()
+        .take_while(|n| quote_depth(doc.lines[*n]) >= depth)
+        .find_map(|n| {
+            let body = unquote(doc.lines[n], depth - 1)
+                .trim_start()
+                .strip_prefix('>')?
+                .trim_start();
+            let kind = body.strip_prefix("[!")?;
+            let (name, rest) = kind.split_once(']')?;
+            Some((name.to_lowercase(), rest.starts_with('-')))
+        })
+}
+
+/// Unfolded answer, question and tip callouts.
+fn unfolded(doc: &Doc<'_>) -> Vec<(usize, String)> {
+    (0..doc.lines.len())
+        .filter(|n| !doc.in_code(*n))
+        .filter_map(|n| {
+            let body = unquote(doc.lines[n], quote_depth(doc.lines[n]));
+            let depth = quote_depth(doc.lines[n]);
+            let kind = body.trim_start().strip_prefix("[!")?;
+            let (name, rest) = kind.split_once(']')?;
+            let name = name.to_lowercase();
+            (depth > 0
+                && ["success", "question", "tip"].contains(&name.as_str())
+                && !rest.starts_with('-'))
+            .then(|| {
+                (
+                    n,
+                    format!("line {}: an unfolded [!{name}] shows its answer", n + 1),
+                )
+            })
+        })
+        .collect()
+}
+
+/// The Practical's own answer content: bug causes, fixes and guards, filled answer columns, and hint code.
+fn practical_leaks(doc: &Doc<'_>) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    let round_two = doc
+        .sections(2)
+        .into_iter()
+        .find(|(title, _, _)| *title == "Round 2 - Debug round");
+    let bug_one = doc
+        .heads
+        .iter()
+        .find(|(_, _, t)| t.starts_with("Bug 1 - "))
+        .map(|h| h.0);
+    if let (Some((_, _, end)), Some(first)) = (round_two, bug_one) {
+        for n in first..end {
+            let body = unquote(doc.lines[n], quote_depth(doc.lines[n])).trim_start();
+            let body = body
+                .strip_prefix("- ")
+                .or_else(|| body.strip_prefix("* "))
+                .unwrap_or(body);
+            for beat in ["Cause", "Fix", "Guard"] {
+                if body.starts_with(&format!("**{beat}:**")) {
+                    found.push((
+                        n,
+                        format!("line {}: a bug's {beat} is answer content", n + 1),
+                    ));
+                }
+            }
+        }
+    }
+    let rows: Vec<(usize, Vec<String>)> = (0..doc.lines.len())
+        .filter(|n| !doc.in_code(*n))
+        .filter_map(|n| {
+            let body = unquote(doc.lines[n], quote_depth(doc.lines[n])).trim();
+            body.starts_with('|').then(|| {
+                let cells = body
+                    .trim_matches('|')
+                    .split('|')
+                    .map(|c| c.trim().to_string())
+                    .collect();
+                (n, cells)
+            })
+        })
+        .collect();
+    for (k, (at, head)) in rows.iter().enumerate() {
+        if k > 0 && rows[k - 1].0 + 1 == *at {
+            continue;
+        }
+        let body: Vec<&Vec<String>> = rows[k + 2.min(rows.len() - k)..]
+            .iter()
+            .enumerate()
+            .take_while(|(i, (n, _))| *n == at + 2 + i)
+            .map(|(_, (_, cells))| cells)
+            .collect();
+        for (c, title) in head.iter().enumerate() {
+            let lower = title.to_lowercase();
+            let answer_column = lower
+                .split(|ch: char| !ch.is_alphanumeric())
+                .any(|w| ["cause", "fix", "guard"].contains(&w));
+            if answer_column
+                && body
+                    .iter()
+                    .any(|row| row.get(c).is_some_and(|v| !v.is_empty()))
+            {
+                found.push((
+                    *at,
+                    format!(
+                        "line {}: the table's '{title}' column is answer content",
+                        at + 1
+                    ),
+                ));
+            }
+        }
+    }
+    for block in doc
+        .blocks
+        .iter()
+        .filter(|b| b.depth > 0 && b.info == "python")
+    {
+        if callout(doc, block.start, block.depth) == Some(("tip".to_string(), true)) {
+            for n in hint_bodies(doc, block.start, block.end, block.depth) {
+                let line: String = unquote(doc.lines[n], block.depth)
+                    .trim()
+                    .chars()
+                    .take(40)
+                    .collect();
+                found.push((
+                    n,
+                    format!(
+                        "line {}: a hint shows code beyond a signature: '{line}'",
+                        n + 1
+                    ),
+                ));
+            }
+        }
+    }
+    for (title, first, end) in doc.sections(3) {
+        if !title.starts_with("Bug ") {
+            continue;
+        }
+        for n in first..end {
+            let line = doc.lines[n];
+            if quote_depth(line) == 0 && line.contains("[[") && line.contains("_theory#") {
+                found.push((
+                    n,
+                    format!(
+                        "line {}: {title} names its concept outside the folded hint",
+                        n + 1
+                    ),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// Answer-file code runs that the Practical also shows, outside its debug drills.
+fn shown_answer_code(practical: &Doc<'_>, answers: &Doc<'_>) -> Vec<(usize, String)> {
+    let drills = practical
+        .sections(2)
+        .into_iter()
+        .find(|(title, _, _)| *title == "Round 2 - Debug round")
+        .map_or(0..0, |(_, first, end)| first..end);
+    let mut shown: BTreeMap<String, usize> = BTreeMap::new();
+    for block in practical
+        .blocks
+        .iter()
+        .filter(|b| !drills.contains(&b.start))
+    {
+        let code = code_lines(practical, block.start, block.end, block.depth);
+        for run in code.windows(WINDOW) {
+            shown.entry(run.join("\n")).or_insert(block.start);
+        }
+    }
+    let mut found = BTreeSet::new();
+    for block in &answers.blocks {
+        let code = code_lines(answers, block.start, block.end, block.depth);
+        if let Some(at) = code
+            .windows(WINDOW)
+            .find_map(|run| shown.get(&run.join("\n")))
+        {
+            found.insert((
+                *at,
+                format!(
+                    "line {}: answer code from the answer file's line {}",
+                    at + 1,
+                    block.start + 1
+                ),
+            ));
+        }
+    }
+    found.into_iter().collect()
+}
+
+fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
+    let mut problems: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut note = |kind: &str, doc: &Doc<'_>, list: Vec<(usize, String)>| {
+        for (at, problem) in list {
+            problems
+                .entry((kind.to_string(), doc.section_of(at)))
+                .or_default()
+                .push(problem);
+        }
+    };
+    let theory = inputs.document("theory");
+    let practical = inputs.document("practical");
+    let answers = inputs.document("answers");
+    if let Some(text) = &theory {
+        let doc = Doc::read(text);
+        note("theory", &doc, unfolded(&doc));
+    }
+    if let Some(text) = &practical {
+        let doc = Doc::read(text);
+        note("practical", &doc, unfolded(&doc));
+        note("practical", &doc, practical_leaks(&doc));
+        if let Some(answers) = &answers {
+            let shown = shown_answer_code(&doc, &Doc::read(answers));
+            note("practical", &doc, shown);
+        }
+    }
+    problems
+        .into_iter()
+        .map(|((document, section), list)| CheckFinding {
+            document,
+            section,
+            what: format!("No answer leaks: {}", list.join("; ")),
+            fix: "Fold every answer, and keep causes, fixes, guards and answer code out of the learner's documents"
+                .to_string(),
+        })
+        .collect()
+}

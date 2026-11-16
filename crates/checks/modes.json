@@ -16,7 +16,35 @@
       "evidence_hash": ""
     },
     {
+      "check": "answers",
+      "mode": "shadow",
+      "implementation_hash": "",
+      "texts": 0,
+      "check_right": 0,
+      "sol_right": 0,
+      "check_ms": 0,
+      "sol_ms": 0,
+      "sol_model": "",
+      "sol_effort": "",
+      "date": "",
+      "evidence_hash": ""
+    },
+    {
       "check": "coverage",
+      "mode": "shadow",
+      "implementation_hash": "",
+      "texts": 0,
+      "check_right": 0,
+      "sol_right": 0,
+      "check_ms": 0,
+      "sol_ms": 0,
+      "sol_model": "",
+      "sol_effort": "",
+      "date": "",
+      "evidence_hash": ""
+    },
+    {
+      "check": "leaks",
       "mode": "shadow",
       "implementation_hash": "",
       "texts": 0,

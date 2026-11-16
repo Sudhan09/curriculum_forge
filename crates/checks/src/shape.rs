@@ -141,7 +141,7 @@ fn concept_problems(doc: &Doc<'_>, first: usize, end: usize) -> Vec<String> {
     let code = doc
         .blocks
         .iter()
-        .filter(|(start, _, info)| inside(start) && info.starts_with("python"))
+        .filter(|b| inside(&b.start) && b.info.starts_with("python"))
         .count();
     if code > CODE_BLOCKS {
         problems.push(format!(
@@ -169,7 +169,7 @@ fn concept_problems(doc: &Doc<'_>, first: usize, end: usize) -> Vec<String> {
         || doc
             .blocks
             .iter()
-            .any(|(start, _, _)| inside(start) && *start > closed_at);
+            .any(|b| inside(&b.start) && b.start > closed_at);
     if trailing {
         problems.push("something comes after its closing answer".to_string());
     }

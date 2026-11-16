@@ -210,16 +210,6 @@ fn hardware_numbers(text: &str) -> Vec<usize> {
     found
 }
 
-/// The heading a line sits under, as a finding's section.
-fn section_of(doc: &Doc<'_>, line: usize) -> String {
-    doc.heads
-        .iter()
-        .rev()
-        .find(|(at, level, _)| *at < line && *level <= 3)
-        .map(|(_, _, title)| (*title).to_string())
-        .unwrap_or_default()
-}
-
 fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
     let mut problems: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     let report = if inputs.report.is_empty() {
@@ -248,7 +238,7 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
         let samples = report.iter().flat_map(|r| r.samples.iter());
         for sample in samples.filter(|s| s.document == path) {
             if let Some(problem) = sample_problem(sample, &text) {
-                let section = section_of(&doc, sample.line.saturating_sub(1));
+                let section = doc.section_of(sample.line.saturating_sub(1));
                 problems
                     .entry((kind.to_string(), section))
                     .or_default()
@@ -257,7 +247,7 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
         }
         for line in hardware_numbers(&text) {
             problems
-                .entry((kind.to_string(), section_of(&doc, line - 1)))
+                .entry((kind.to_string(), doc.section_of(line - 1)))
                 .or_default()
                 .push(format!(
                     "line {line}: output in a hardware callout shows numbers"

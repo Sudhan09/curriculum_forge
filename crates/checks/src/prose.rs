@@ -188,36 +188,72 @@ pub(crate) fn paragraphs(document: &str) -> Vec<Paragraph> {
     found
 }
 
-/// A document's lines, with its headings and fenced blocks found outside code.
+/// A line's quote depth: how many `>` marks open it.
+pub(crate) fn quote_depth(line: &str) -> usize {
+    line.chars()
+        .take_while(|c| *c == '>' || c.is_whitespace())
+        .filter(|c| *c == '>')
+        .count()
+}
+
+/// A line without its first `depth` quote marks.
+pub(crate) fn unquote(line: &str, depth: usize) -> &str {
+    let mut rest = line;
+    for _ in 0..depth {
+        let Some(after) = rest.trim_start().strip_prefix('>') else {
+            return rest;
+        };
+        rest = after.strip_prefix(' ').unwrap_or(after);
+    }
+    rest
+}
+
+/// One fenced block: its first and last line, its info string and the quote depth it sits at.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Block<'t> {
+    pub start: usize,
+    pub end: usize,
+    pub info: &'t str,
+    pub depth: usize,
+}
+
+/// A document's lines, with its headings outside code and its fenced blocks, in callouts too.
 pub(crate) struct Doc<'t> {
     pub lines: Vec<&'t str>,
     /// Line, level and title of each heading.
     pub heads: Vec<(usize, usize, &'t str)>,
-    /// First line, last line and info string of each fenced block.
-    pub blocks: Vec<(usize, usize, &'t str)>,
+    pub blocks: Vec<Block<'t>>,
 }
 
 impl<'t> Doc<'t> {
     pub fn read(text: &'t str) -> Doc<'t> {
         let lines: Vec<&str> = text.lines().collect();
         let (mut heads, mut blocks) = (Vec::new(), Vec::new());
-        let mut open: Option<(usize, &str, &str)> = None;
+        let mut open: Option<(usize, &str, &str, usize)> = None;
         for (n, line) in lines.iter().enumerate() {
-            let trimmed = line.trim_start();
-            let fence = ["```", "~~~"].into_iter().find(|f| trimmed.starts_with(f));
-            match (open, fence) {
-                (Some((start, mark, info)), Some(f)) if f == mark => {
-                    blocks.push((start, n, info));
+            if let Some((start, mark, info, depth)) = open {
+                if unquote(line, depth).trim() == mark {
+                    blocks.push(Block {
+                        start,
+                        end: n,
+                        info,
+                        depth,
+                    });
                     open = None;
                 }
-                (Some(_), _) => {}
-                (None, Some(f)) => open = Some((n, f, trimmed[f.len()..].trim())),
-                (None, None) => {
-                    let level = line.chars().take_while(|c| *c == '#').count();
-                    if (1..=6).contains(&level) && line[level..].starts_with(' ') {
-                        heads.push((n, level, line[level..].trim()));
-                    }
-                }
+                continue;
+            }
+            let depth = quote_depth(line);
+            let body = unquote(line, depth).trim_start();
+            if let Some(mark) = ["```", "~~~"].into_iter().find(|f| body.starts_with(f)) {
+                let fence =
+                    &body[..body.len() - body.trim_start_matches(mark.as_bytes()[0] as char).len()];
+                open = Some((n, fence, body[fence.len()..].trim(), depth));
+                continue;
+            }
+            let level = line.chars().take_while(|c| *c == '#').count();
+            if depth == 0 && (1..=6).contains(&level) && line[level..].starts_with(' ') {
+                heads.push((n, level, line[level..].trim()));
             }
         }
         Doc {
@@ -247,6 +283,16 @@ impl<'t> Doc<'t> {
     pub fn in_code(&self, line: usize) -> bool {
         self.blocks
             .iter()
-            .any(|(start, end, _)| (*start..=*end).contains(&line))
+            .any(|b| (b.start..=b.end).contains(&line))
+    }
+
+    /// The title of the nearest heading at level 3 or above before a line, as a finding's section.
+    pub fn section_of(&self, line: usize) -> String {
+        self.heads
+            .iter()
+            .rev()
+            .find(|(at, level, _)| *at < line && *level <= 3)
+            .map(|(_, _, title)| (*title).to_string())
+            .unwrap_or_default()
     }
 }
