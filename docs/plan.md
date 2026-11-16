@@ -1927,6 +1927,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:10 | M1 fix | CI's Docker job failed: Docker's root has no capabilities, so it couldn't write the run's out folder. Docker now runs as the folder's owner; Podman is unchanged | commit, push |
 | 2026-11-16 17:41 | M2.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:40 | M1 fix | Sol's M1 review: 9 findings fixed. A start during a running job leaves a request the job takes, never opening the package; only page::build makes a VerifiedPage, which package now requires; stored JSON records carry their schema; the crash tests now crash mid-write and mid-renames; unknown visualization names like toString are refused; teaching text about CSS no longer blocks a page; course and package reach files only in their storage files; the MCP server decision is recorded (design-4) | commit, push |
+| 2026-11-16 19:30 | M1 fix | Sol's re-check: all nine fixes hold; two new problems fixed. The job now runs every package whose start request waits, not only its own, so a start during another package's job is never stranded; the crash test no longer fails when the write finishes before it sees the temporary file | commit, push |
 | 2026-11-16 17:51 | M2.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:55 | M2.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:58 | M2.5 | Done in 1 attempt(s) | commit |

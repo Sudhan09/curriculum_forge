@@ -198,3 +198,11 @@ fn a_waiting_start_request_is_taken_at_the_next_open() {
         "the request is taken once"
     );
 }
+
+#[test]
+fn every_waiting_request_in_the_course_is_found() {
+    let f = fixture();
+    assert!(Package::waiting(&f.course).is_empty());
+    Package::ask(&f.course, &f.id).expect("leave a request");
+    assert_eq!(Package::waiting(&f.course), vec![f.id.clone()]);
+}

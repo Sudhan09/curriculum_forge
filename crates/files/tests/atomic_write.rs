@@ -45,14 +45,14 @@ fn atomic_write_killed_midway_leaves_the_old_file() {
         .spawn()
         .expect("start the writer");
     let started = Instant::now();
-    while !temp_has_bytes(&folder) {
+    while !temp_has_bytes(&folder) && child.try_wait().expect("the writer's state").is_none() {
         assert!(
             started.elapsed() < Duration::from_secs(30),
             "the writer never started writing"
         );
         thread::sleep(Duration::from_millis(1));
     }
-    child.kill().expect("kill the writer mid-write");
+    let _killed = child.kill();
     let _waited = child.wait();
     let bytes = fs::read(&target).expect("the file is still there");
     assert!(

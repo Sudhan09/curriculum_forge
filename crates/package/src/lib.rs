@@ -142,6 +142,16 @@ impl Package {
         store::leave_request(&Package::folder(course, id))
     }
 
+    /// Every package in the curriculum whose start request waits, in curriculum order.
+    pub fn waiting(course: &Course) -> Vec<PackageId> {
+        course
+            .curriculum()
+            .iter()
+            .filter_map(|entry| PackageId::parse(course, &entry.id).ok())
+            .filter(|id| Package::asked(course, id))
+            .collect()
+    }
+
     /// Whether a start request waits for the job to take it.
     pub fn asked(course: &Course, id: &PackageId) -> bool {
         store::request_waits(&Package::folder(course, id))

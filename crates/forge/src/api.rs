@@ -198,20 +198,18 @@ impl Api {
 
     /// Whether any package the learner asked for is still unfinished, so a job may still come.
     fn work_left(&self, course: &Course) -> bool {
-        course.curriculum().iter().any(|entry| {
-            let file = course
-                .dir()
-                .join("packages")
-                .join(&entry.id)
-                .join("state.json");
-            let asked =
-                PackageId::parse(course, &entry.id).is_ok_and(|id| Package::asked(course, &id));
-            asked
-                || fs::read(file)
+        !Package::waiting(course).is_empty()
+            || course.curriculum().iter().any(|entry| {
+                let file = course
+                    .dir()
+                    .join("packages")
+                    .join(&entry.id)
+                    .join("state.json");
+                fs::read(file)
                     .ok()
                     .and_then(|b| serde_json::from_slice::<State>(&b).ok())
                     .is_some_and(|s| s.requested && s.phase != Phase::Delivered)
-        })
+            })
     }
 
     /// Leases this window the oldest open job, waiting up to 50 seconds; wait, never done, while work is left.
@@ -276,7 +274,7 @@ impl Api {
         })
     }
 
-    /// The background job: takes the course lock and runs the package's loop until it ends.
+    /// The background job: runs the package's loop under the course lock, then any package whose start request waits.
     pub fn run_job(&self, course: Option<&Path>, package: &str) -> Result<Outcome, ApiError> {
         let course = self.course(course)?;
         let id = PackageId::parse(&course, package).map_err(ApiError::Course)?;
@@ -305,6 +303,7 @@ impl Api {
             clock: &SystemClock,
             tailor_minutes: self.settings.tailor_minutes,
         };
+        let mut current = id;
         let mut last = None;
         loop {
             let lock = match (CourseLock::take(course.dir()), last) {
@@ -312,10 +311,11 @@ impl Api {
                 (Err(FilesError::Locked { .. }), Some(outcome)) => return Ok(outcome),
                 (Err(e), _) => return Err(ApiError::Files(e)),
             };
-            let outcome = engine::run_package(&ctx, &id).map_err(ApiError::Engine)?;
+            let outcome = engine::run_package(&ctx, &current).map_err(ApiError::Engine)?;
             drop(lock);
-            if !Package::asked(&course, &id) {
-                return Ok(outcome);
+            match Package::waiting(&course).into_iter().next() {
+                Some(next) => current = next,
+                None => return Ok(outcome),
             }
             last = Some(outcome);
         }
