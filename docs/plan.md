@@ -517,9 +517,9 @@ Status: Now
 | Field | Value |
 | --- | --- |
 | Slice | Skeleton |
-| Builds | .github/workflows/checks.yml with the six jobs from the low-level design (rust, web, python, containers (podman), containers (docker), secrets), each running one check.sh group, every action pinned by full commit hash, ubuntu-24.04, a 10-minute limit per job, a read-only token, and one run per branch. Also dependabot.yml, pull_request_template.md, and a repository rule that every check.sh group has its CI job |
+| Builds | .github/workflows/checks.yml with the six jobs from the low-level design (rust, web, python, containers (podman), containers (docker), secrets), each running one check.sh group, every action pinned by full commit hash, ubuntu-24.04, a 10-minute limit per job, a read-only token, and one run per branch. Also dependabot.yml, pull_request_template.md, and a repository rule that every check.sh group has its CI job. The runs container tests honour FORGE_CONTAINER_TOOL, so the docker job really runs Docker |
 | Design links | Low-level design 10, CI rules |
-| Touches | .github, tests |
+| Touches | .github, tests, crates/runs/tests |
 | Test first | `ci_runs_every_check_group` |
 | Check | `./check.sh rust` passes |
 | Bar comes from | Low-level design 10, the jobs table |
@@ -1891,6 +1891,7 @@ decision according to my principles").
 | 2026-11-16 | N14 (resume after a plan limit) can't wake by itself any more, because a window can't wake itself | Delegated; reported to the owner at the end of stage 6 | After a plan reset the learner says "continue" once; no step is lost |
 | 2026-11-16 | Sol's review of the change found 16 problems: calibration still started Sol sessions; job ids could clash across weeks; refusal retries, the gap between jobs, submit and expiry races, accepted output, usage of dropped attempts and the ending property were loose; helpers could write the course; stale test names and counts | Delegated | All 16 fixed in design-3, low-level-design-2 and this plan: calibration scores Sol's saved replies from a visible window; job ids name the package and version; the desk folder keeps helpers out of the course, and both window tests must see an outside write fail; the proof report fails on unknown usage |
 | 2026-11-16 | Sol's re-check found 5 gaps: the parent window's own tokens went uncounted; a stale helper could spend after its usage was read; the skill had no branch for a stale reply; the door checked reply shapes before refusals were counted; preparation's ending promise ignored untaken jobs | Delegated | All 5 fixed: usage counts the parent window's turns apart from the helpers and stays pending until a helper ends, and the proof report fails on pending usage; the skill drops a stale reply and asks for the next job; reply shapes are checked inside submit_job; preparation ends as long as windows take and answer its jobs |
+| 2026-11-16 | M1.17: the runs container tests always asked for auto, which finds Podman first, so the docker CI job would never run Docker | Delegated | M1.17 also touches crates/runs/tests, whose container tests now read FORGE_CONTAINER_TOOL |
 
 ## 10. Progress log
 
