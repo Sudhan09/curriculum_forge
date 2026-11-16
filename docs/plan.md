@@ -248,7 +248,7 @@ tailoring after commit, remakes, the capstone check, ten picture types, the full
 | M1 | "One tiny package goes from start to a delivered page, through every part" | The walking skeleton, check.sh and CI | Run `./check.sh all`, then open the fixture's delivered page | 18 |
 | M2 | "A package is never delivered with an open finding, every fix loop ends, and a crash loses nothing" | The full lifecycle, the model check, the engine's repair loop, errors and logs | Run `cargo test -p package -p engine` and read the model check's output | 16 |
 | M3 | "The AI Engineering course loads from the repo engine's data" | Course parsing, the import tool and prior work | Import the repo's data into a temporary folder and load it | 5 |
-| M4 | "Agent jobs reach a Codex window and come back, and usage is read" | Staging, leak scan, briefs, the job desk in full, Codex usage, the skill's job loop | A real Codex window takes the fixture's jobs | 6 |
+| M4 | "Agent jobs reach a Codex window and come back, and usage is read" | Staging, leak scan, briefs, the job desk in full, Codex usage, the skill's job loop | A real Codex window takes the fixture's jobs | 8 |
 | M5 | "Lesson code runs in a locked-down lab, and every run is recorded" | Limits, recording ids, the full recorder, recording a package | Run `./check.sh containers` | 4 |
 | M6 | "Every exact check runs, and judges only after beating Sol" | 13 checks, the accepted-weeks test, calibration | Run the checks tests with the private folder; read modes.json | 12 |
 | M7 | "A planted problem is caught, fixed and closed, and nobody is asked" | The Package Maker, Reviewer, repair, closure, rewrite and Coach sessions | Run `cargo test -p agents -p engine` | 5 |
@@ -928,6 +928,34 @@ Status: Now
 | Depends on | M4.4 |
 | Status | Done |
 
+#### M4.7. Keep the window's loop going
+
+| Field | Value |
+| --- | --- |
+| Slice | S3 |
+| Builds | Every next_job and submit_job reply tells the window its next call: a job says to run it in a fresh helper, hand the reply in with submit_job and call next_job again in the same turn; accepted, stale and wait say to call next_job again now; refused says to have the same helper fix it once; done says to stop. The skill names the only two ways the loop ends: next_job says done, or a forge tool returns an error or a helper hits a plan or usage limit |
+| Design links | Low-level design 6 (the forge skill); section 9, M4.5 run 2 row |
+| Touches | crates/forge, skill, tests |
+| Test first | `every_job_tool_reply_names_the_next_call` |
+| Check | `cargo test -p forge --locked` and `cargo test -p repo-tests --locked` pass |
+| Bar comes from | M4.5's first result: P01 delivered with no help from the delegate |
+| Depends on | M4.6 |
+| Status | Now |
+
+#### M4.8. Run the code through its main.py
+
+| Field | Value |
+| --- | --- |
+| Slice | S3 |
+| Builds | The write-code brief asks for one entry, code/main.py, that runs the tool on a small example and prints what it shows. The skeleton recorder runs code/main.py when it exists, else the first source file that is neither an `__init__.py` nor a test, with code/ and code/src/ on the import path |
+| Design links | Low-level design 6 (runs); section 9, M4.5 run 2 row |
+| Touches | crates/runs, runners/python, briefs, crates/agents, tests |
+| Test first | `the_lab_runs_the_codes_main_py` |
+| Check | `cargo test -p runs --locked` and `./check.sh containers` pass |
+| Bar comes from | M4.5's first result: P01 delivered with no help from the delegate |
+| Depends on | M4.7 |
+| Status | Now |
+
 #### M4.5. Run a real Codex window on the fixture's jobs
 
 | Field | Value |
@@ -939,7 +967,7 @@ Status: Now
 | Test first | None: a hand-run large test |
 | Check | `forge package-status P01` on the test course shows delivered, and the progress log holds the five results, with the outside write failed |
 | Bar comes from | Brief N15; design, decision note on helpers |
-| Depends on | M4.6 |
+| Depends on | M4.8 |
 | Status | Owner |
 
 ### M5. Lab runs
@@ -998,7 +1026,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S4 |
-| Builds | record_package runs every runnable sample, shown output, given test and solution; the Practical's given tests pass on its sealed reference build within the week's time limit; code in a "Needs …" hardware callout never runs; each web link is checked once per version; it returns the RecordReport |
+| Builds | record_package runs every runnable sample, shown output, given test and solution, and runs a package of modules through its entry, never a module file alone; the Practical's given tests pass on its sealed reference build within the week's time limit; code in a "Needs …" hardware callout never runs; each web link is checked once per version; it returns the RecordReport |
 | Design links | Low-level design 5 (Output replay, Links) and 6 (runs) |
 | Touches | crates/runs, crates/testkit, Cargo.toml, Cargo.lock |
 | Test first | `a_needs_hardware_callout_never_runs` |
@@ -1923,6 +1951,7 @@ decision according to my principles").
 | 2026-11-16 | M4.5's first run, in a visible Codex window on gpt-6-luna: P01 was delivered, and helpers' writes to the course failed with "read-only file system". But the window ended its turn while a helper worked, and used send_message, which never starts a finished helper's turn; a helper listed its files as out/code/...; Codex seals a helper's task text in its log, so no helper's usage was found; Codex loads the desk's own .codex/config.toml only for a trusted folder; and Codex gives every helper the user's global AGENTS.md and memories, so a helper sees more than its brief | Delegated | Fix card M4.6 before M4.5, then M4.5 runs again on a fresh course with the fixed skill and no help from the delegate. The test trusts its desk folder in ~/.codex/config.toml, and M12.6's README step tells the learner to trust the desk folder. A helper's global instructions are Codex's own and stay; the brief still carries everything the job needs. The window's turns between handing out and handing in a job, such as its waits, are not counted, as low-level design 6 says |
 | 2026-11-16 | Sol's review of M3 found 11 problems: plan ids could escape the course folder; prior work followed links; both imports swapped folders with two renames that a crash could leave half done; the import read study_master's templates from a path the weekly folder lacks; most plan fields loaded as any JSON; bad picture rows and names vanished; prior documents weren't checked as text, matched any week's file name and could clash; prior_for took an id from another course; tone patterns weren't compiled; an unchanged prior import still rewrote the tree | Delegated | Fix all but the tone patterns in M3 fix commits. Ids are letters, digits and dashes, checked at load and at import. Prior reading refuses links. Each import restores its old folder on the next run when a crash cut the swap short, and keeps it until the new one is in place. import takes --study-master, the folder holding theory-template.md, practical-template.md and pictures.md. Plan lists hold objects, each dated one names a day of the plan, and checkpoint and interview are objects. A picture row of another shape, or a name the table lacks, stops the import with its line. Prior documents must be UTF-8 and named for their own week (w03 holds week03_theory.md, pf-1 holds pf-1_theory.md). prior_for refuses an id outside the curriculum. An unchanged prior import writes nothing. The tone lint's patterns compile at course load in M6.8, which brings the pattern engine; no lint runs before then |
 | 2026-11-16 | Sol's re-check of the M2 fixes (round 2) found: the fallback delivery skipped delivery's hash check; a post-commit step whose rename could never finish blocked every reopen; dependency conditions on unchanged, handed-in documents never closed; the closure check compared line sets, so a duplicated or moved line counted as no change; a missing lab counted toward the replay-refusal limit; evidence damaged after open read as no conditions; a caught panic printed its message through Rust's default hook; preparation's P6 doesn't track who wrote and who judged; and the M7.4 deferral is safe only if no real package is delivered before M7.4 | Delegated | Fix in an M2 fix commit: the fallback delivery checks every delivered and publication file's hash and delivers nothing otherwise; a commit moves its publication files last, and a post-commit journal that can't finish is dropped on open, so the package opens on its last durable state and delivers that; a handed-in document clears its own dependency condition through the made-from check; the closure check uses an ordered line diff; only a replay that ran and differed counts, and a replay that errors counts as a missing lab; a committed file damaged after open is an engine fault; forge's panic hook writes the panic's hash, size and place, never its text. P6 stays as is: the repair and the closure are different job kinds, each posted as its own fresh job, so a writer can't judge its own repair. The first real package, W03, is delivered at M9.2, after M7.4 |
+| 2026-11-16 | M4.5 run 2, with the M4.6 skill and a fresh course: the helper listed package paths and was accepted at once, but the window ended its turn after one job with no error, saying a tool had stopped; and the walking skeleton's recorder ran the code's first Python file, a package's __init__.py with relative imports, which failed, so forge asked for the code again with no reason in the brief | Delegated | Fix cards M4.7 and M4.8 before M4.5: forge's job tool replies name the window's next call, and the skill names the only two ways the loop ends; the write-code brief asks for code/main.py, which the skeleton recorder runs with code/src on the import path. M5.4's full recorder also runs a package of modules through its entry, never a module file alone, and M7.1's Write step resumes the session with every failure. The run's "continue" resumed the loop, as N14 says; the run was stopped after four code jobs that could only fail |
 
 ## 10. Progress log
 
