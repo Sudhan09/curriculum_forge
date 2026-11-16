@@ -5,6 +5,7 @@ import { flowMap } from "./types/flow-map";
 import { resourceBoxes } from "./types/resource-boxes";
 import { stateMap } from "./types/state-map";
 import { timeLanesType } from "./types/time-lanes";
+import { vectorNeighbours } from "./types/vector-neighbours";
 
 export { day, fonts, night, themePalette, valueColour } from "./colours";
 export type { Draw, ManifestEntry } from "./draw";
@@ -15,6 +16,7 @@ const types = new Map<string, Draw>([
   ["P03", timeLanesType],
   ["P04", resourceBoxes],
   ["P02", stateMap],
+  ["P19", vectorNeighbours],
 ]);
 
 /** Draws a manifest entry from its recording and returns the stepper the page's controls drive. */

@@ -1422,7 +1422,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | pictures.md, P19 row |
 | Depends on | M8.5 |
-| Status | Now |
+| Status | Done |
 
 #### M8.7. Build the full reading page
 
@@ -1436,7 +1436,7 @@ Status: Now
 | Check | `cargo test -p page --locked` passes |
 | Bar comes from | Low-level design 9, Page before delivery row |
 | Depends on | M8.6 |
-| Status | Waiting |
+| Status | Now |
 
 #### M8.8. Test the page in a browser
 
@@ -2146,6 +2146,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:49 | M7 fix | Sol's second review of M7 handled: every closure gets the replay report its own Close step made | commit, push |
 | 2026-11-17 01:52 | M8.5 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:56 | M7 fix | Sol's third review of M7 approved it; its one LOW is handled: the closure test proves the replay report is the fresh one | commit, push |
+| 2026-11-17 01:59 | M8.6 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

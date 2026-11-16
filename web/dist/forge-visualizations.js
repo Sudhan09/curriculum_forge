@@ -589,12 +589,132 @@ var forgeVisualizations = (() => {
     show();
   };
 
+  // src/types/vector-neighbours.ts
+  function numbers(value) {
+    return Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "number") ? value : void 0;
+  }
+  function vectorsOf(value) {
+    const entries = Array.isArray(value) ? value.map((v, n) => [String(n), v]) : value !== null && typeof value === "object" ? Object.entries(value) : [];
+    return entries.flatMap(([id, v]) => {
+      const vector = numbers(v);
+      return vector === void 0 ? [] : [[id, vector]];
+    });
+  }
+  function distanceOf(distances, id) {
+    const value = Array.isArray(distances) ? distances[Number(id)] : distances !== null && typeof distances === "object" ? distances[id] : void 0;
+    return typeof value === "number" ? value : void 0;
+  }
+  function neighbourModel(run, values) {
+    const latest = /* @__PURE__ */ new Map();
+    const names = Object.values(values);
+    return run.steps.map((step) => {
+      for (const [name2, value] of Object.entries(step.values ?? {})) {
+        if (names.includes(name2)) {
+          latest.set(name2, value);
+        }
+      }
+      const distances = values.distances === void 0 ? void 0 : latest.get(values.distances);
+      const points = vectorsOf(latest.get(values.vectors)).map(([id, vector]) => ({
+        id,
+        vector,
+        distance: distanceOf(distances, id)
+      }));
+      const chosen = values.neighbours === void 0 ? void 0 : latest.get(values.neighbours);
+      const metric = values.metric === void 0 ? void 0 : latest.get(values.metric);
+      return {
+        points,
+        query: numbers(latest.get(values.query)),
+        neighbours: Array.isArray(chosen) ? chosen.map((c) => String(c)) : [],
+        metric: typeof metric === "string" ? metric : void 0
+      };
+    });
+  }
+  var SIZE = 360;
+  var PAD5 = 28;
+  var SIDE = 230;
+  function neighbourMarkup(frames, at, p) {
+    const frame = frames[at];
+    const width = SIZE + SIDE + PAD5 * 2;
+    const height = SIZE + PAD5 * 2;
+    const parts = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Vector neighbours">`,
+      `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
+    ];
+    const text2 = (x, y, fill, body) => `<text x="${x}" y="${y}" fill="${fill}" font-family="${escapeMarkup(fonts.mono)}" font-size="12">${escapeMarkup(body)}</text>`;
+    if (frame === void 0 || frame.points.length === 0 || frame.query === void 0) {
+      parts.push(text2(PAD5, PAD5 + 12, p.muted, "no recorded vectors and query yet"), "</svg>");
+      return parts.join("");
+    }
+    const all = [...frame.points.map((pt) => pt.vector), frame.query];
+    const xs = all.map((v) => v[0] ?? 0);
+    const ys = all.map((v) => v[1] ?? 0);
+    const span = (list) => {
+      const low = Math.min(...list);
+      const high = Math.max(...list);
+      return high > low ? [low, high] : [low - 1, high + 1];
+    };
+    const [x0, x1] = span(xs);
+    const [y0, y1] = span(ys);
+    const place = (v) => [
+      PAD5 + ((v[0] ?? 0) - x0) / (x1 - x0) * SIZE,
+      PAD5 + SIZE - ((v[1] ?? 0) - y0) / (y1 - y0) * SIZE
+    ];
+    const [qx, qy] = place(frame.query);
+    for (const point of frame.points) {
+      const [x, y] = place(point.vector);
+      const near = frame.neighbours.includes(point.id);
+      if (near) {
+        parts.push(
+          `<line class="link" x1="${qx}" y1="${qy}" x2="${x}" y2="${y}" stroke="${p.accent}" stroke-width="2"/>`
+        );
+      }
+      parts.push(
+        `<circle class="point${near ? " neighbour" : ""}" cx="${x}" cy="${y}" r="7" fill="${near ? p.accent : p.surface}" stroke="${p.ink}"/>`,
+        text2(x + 10, y + 4, p.ink, point.id)
+      );
+    }
+    parts.push(
+      `<rect class="query" x="${qx - 7}" y="${qy - 7}" width="14" height="14" fill="${p.lamp}" stroke="${p.ink}"/>`,
+      text2(qx + 10, qy + 4, p.ink, "query")
+    );
+    const dimensions = Math.max(...all.map((v) => v.length));
+    const lines = [
+      `metric: ${frame.metric ?? "not recorded"}`,
+      dimensions > 2 ? `projected: first 2 of ${dimensions} numbers` : `${dimensions} numbers, drawn as recorded`,
+      "distance to the query:",
+      ...[...frame.points].sort((a, b) => (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY)).map(
+        (pt) => `${frame.neighbours.includes(pt.id) ? "\u25B6" : " "} ${pt.id}: ${pt.distance === void 0 ? "not recorded" : shown(pt.distance, 12)}`
+      )
+    ];
+    lines.forEach((line, n) => {
+      parts.push(text2(PAD5 * 2 + SIZE, PAD5 + 12 + n * 18, n === 1 && dimensions > 2 ? p.stop : p.muted, line));
+    });
+    parts.push("</svg>");
+    return parts.join("");
+  }
+  var vectorNeighbours = (container, run, stepper, entry) => {
+    const v = entry.values ?? {};
+    const frames = neighbourModel(run, {
+      vectors: v.vectors ?? "vectors",
+      query: v.query ?? "query",
+      ...v.distances === void 0 ? {} : { distances: v.distances },
+      ...v.neighbours === void 0 ? {} : { neighbours: v.neighbours },
+      ...v.metric === void 0 ? {} : { metric: v.metric }
+    });
+    const show = () => {
+      container.innerHTML = neighbourMarkup(frames, stepper.at, themePalette());
+    };
+    stepper.onChange(show);
+    show();
+  };
+
   // src/index.ts
   var types = /* @__PURE__ */ new Map([
     ["P26", flowMap],
     ["P03", timeLanesType],
     ["P04", resourceBoxes],
-    ["P02", stateMap]
+    ["P02", stateMap],
+    ["P19", vectorNeighbours]
   ]);
   function draw(entry, container, recordings) {
     const run = recordings.get(entry.recording);
