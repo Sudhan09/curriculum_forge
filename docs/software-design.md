@@ -10,7 +10,7 @@ The /software-design skill keeps this file. Each stage marks itself approved her
 | 1 Discovery | /software-design-discovery | docs/brief.md | Approved | 2026-11-16 |
 | 2 Shaping | /software-design-shaping | docs/pitch.md | Approved | 2026-11-16 |
 | 3 High-level design | /software-design-hld | docs/design.md | Approved | 2026-11-16 |
-| 4 Low-level design | /software-design-lld | docs/low-level-design.md | Not started | |
+| 4 Low-level design | /software-design-lld | docs/low-level-design.md | Approved | 2026-11-16 |
 | 5 Planning | /software-design-plan | docs/plan.md | Not started | |
 | 6 Build loop | /software-design-build | The plan's progress log | Not started | |
 | 7 Closure | /software-design-closure | CHANGELOG.md | Not started | |
@@ -28,6 +28,8 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-16 | 2 Shaping (reopened from stage 3) | Pitch changed and approved (v3, tag pitch-2) | Labs run in containers (Docker or Podman) in round 1; size limit 30, must-haves 17.5 |
 | 2026-11-16 | 2 Shaping (reopened from stage 3 review) | Pitch changed and approved (v4, tag pitch-3) | "Run my code" added (must-haves 18 of 30); the no-false-alarm rule covers only rules the accepted weeks followed; T2 is a hard gate after stage 5 |
 | 2026-11-16 | 3 High-level design | Design approved (v5, tag design-1) | One Rust program with a TypeScript reading page; agents work in staging folders; all 14 of Sol's review findings handled, the usage gap left to T2 |
+| 2026-11-16 | 3 High-level design (reopened from stage 4) | Design changed and approved (v6, tag design-2) | Rebased on the repo engine's method plus Fable's and Astra's research: preparation one package ahead, a certificate, admission in code, commit, at most three tailoring attempts, delivery with no model call; the repo's missing checks added with no overlaps; the folder map moved to crates/ |
+| 2026-11-16 | 4 Low-level design | Low-level design approved (v6, tag low-level-design-1) | One crate per module with a boundary test; orders capped (12 rounds, 3 orders, 3 sessions per writing action), no pause after commit, a delivery reserve; Sol's review (8 findings) and re-check (3 findings) all fixed; goal 20 left without a check for now (owner) |
 
 ## Earlier rounds
 

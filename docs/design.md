@@ -4,7 +4,8 @@ Owner: Hari
 Date: 2026-11-16
 Discovery brief: [brief.md](brief.md) (brief-1)
 Pitch: [pitch.md](pitch.md) (pitch-3)
-Status: Approved
+Status: Approved (design-2). First approved on 2026-11-16, then rebased the same day on the repo engine's method
+plus Fable's and Astra's research, with the repo's checks added and the folder map from the low-level design.
 
 Round 1 builds only what the five AI Engineering proof weeks need (W03, W08, W13, W20, W25). The grounds and the
 owner's 32 goals are in agreed.txt.
@@ -78,14 +79,14 @@ flowchart LR
 
 | Part | What it does | Tools | Where its data lives |
 | --- | --- | --- | --- |
-| Internal API | The one list of operations: start a package, see status, pause, resume, list packages, read a package, run my code. Everything else calls it | Rust | None of its own |
+| Internal API | The one list of operations: start a package (commits it if ready; otherwise finishes its preparation first), see status, pause, resume, list packages, read a package, run my code. Everything else calls it | Rust | None of its own |
 | MCP server | Offers the internal API's operations as tools to Claude Code and Codex, over standard input and output | Rust, the official Rust MCP kit | None |
 | Command line | The same operations typed in a terminal, and the background job that runs the loop | Rust | None |
 | Loop | Runs each package's fixed steps in order and saves the result of every step before the next starts | Rust | Package Warehouse |
 | Agent runner | Builds an agent's brief, lists every input in a manifest, scans the inputs for the target week's accepted text, starts a fresh headless session in its own staging folder, checks the reply's shape, and records the usage of every attempt | Rust; Codex and Claude Code in headless mode | Package Warehouse (sessions: manifest, brief, reply, events, usage) |
 | Agent instructions | What each agent must do and how its reply is shaped | Plain Markdown files | Ship with the engine |
 | Code runner and recorder | Runs every code sample and test in the containers the course's lab setup names, records the runs that feed visualizations, and replays shown outputs | Rust; Docker or Podman; each lesson language's own recorder (Python's ships as a small Python file) | Package Warehouse (code, runs) |
-| Checks | Exact checks in code: lines, words, template shape, plan coverage, output replay, visualization values, no accepted text in the inputs. Every code check is A/B tested against GPT-6.1 Sol at xhigh on at least 10 hand-marked texts before it judges (goals 31, 32); until it wins, its item stays with the Reviewer. Judgement (tone, connection, teaching quality) starts with the Reviewer | Rust | Package Warehouse (check reports, each tied to the hashes of the files it judged) |
+| Checks | Exact checks in code. forge's own: lines, words (sentence and concept limits), template shape, plan coverage, output replay, visualization values, no accepted text in the inputs. The repo engine's, added (owner, 2026-11-16): taught before used, every exercise answered, no answer leaks, banned content, links, Practical build flow, capstone companion, and its replay rules (given tests on the sealed reference build, hardware code never run). No two checks judge the same thing and none can clash, so the repo's line bands, layout check and word counts are left out; forge's line, word, sentence and concept limits stay. Every code check is A/B tested against GPT-6.1 Sol at xhigh on at least 10 hand-marked texts before it judges (goals 31, 32); until it wins, its item stays with the Reviewer. Judgement starts with the Reviewer, on the repo's eight review areas plus tone | Rust | Package Warehouse (check reports, each tied to the hashes of the files it judged) |
 | Reading page writer | Writes each delivered package's local reading page, with its documents and visualizations, and checks the assembled page against the package's visualization manifest before delivery | Rust; a prebuilt script for the visualizations, written in TypeScript | Package Warehouse (delivered) |
 | Run my code | Runs the learner's own Practical code in its lab container, records the run, and adds it to that part's visualizations; the reference run is never shown in its place | Rust; the code runner | Package Warehouse (learner runs) |
 
@@ -102,57 +103,66 @@ and copies it into the warehouse. Step state, check reports, recorded runs, find
 written only by the engine. The Reviewer gets a read-only snapshot of the documents and code, without the writers'
 session logs.
 
-**Clean means the final version.** Every check result and every Reviewer verdict is tied to the hashes of the files
-it judged. A dependency map says what each change invalidates: changed code invalidates every document that shows
-it, its recorded runs and their visualizations; a changed Practical invalidates its Answers. Before delivery the
-engine recomputes every hash; anything judged on an older version is judged again. The assembled reading page is
-checked last.
+**Clean means the final version.** Every check result and every Reviewer judgement is tied to the hashes of the
+files it judged. Before delivery the engine recomputes every hash; anything judged on an older version is judged
+again by code. The assembled reading page is checked last.
 
-**The loop for one package** (fixed code, never decided by an AI):
+**Built on three sources (owner, 2026-11-16).** The repo engine's method makes each package clean. Fable's and
+Astra's research (vault: fable-research.md, astra-research.md) show how delivery is guaranteed, and they reached the
+same core on their own: no design can promise that fresh AI writing passes an independent judge within three tries.
+So the writing moves ahead of the promise, and the promise starts only once a clean, certified package is in hand.
 
-```mermaid
-stateDiagram-v2
-    state "Build the code" as Build
-    state "Write the documents" as Write
-    state "Run and check" as Check
-    state "Coach tailors" as Coach
-    state "Reviewer reads" as Review
-    state "Fix the issues" as Fix
-    state "Paused for the plan limit" as Paused
-    [*] --> Build
-    Build --> Write
-    Write --> Check
-    Check --> Fix : any check fails
-    Check --> Coach : every check passes
-    Coach --> Check : the Coach changed something
-    Coach --> Review : no change needed
-    Review --> Fix : any issue
-    Review --> Delivered : zero issues
-    Fix --> Check
-    state "The interrupted step" as Interrupted
-    state "Stopped, not delivered" as Stopped
-    Build --> Paused : plan limit
-    Write --> Paused : plan limit
-    Coach --> Paused : plan limit
-    Review --> Paused : plan limit
-    Fix --> Paused : plan limit
-    Paused --> Interrupted : the plan resets
-    Fix --> Stopped : the fix ladder is used up, or the week passes one full window
-    Delivered --> [*]
-    Stopped --> [*]
-```
+| Phase | What happens | Can it fail? |
+| --- | --- | --- |
+| Preparation | Package N+1 is made with the repo engine's method (below) while the learner studies package N; the first package is made during course setup. Nothing is promised yet | Yes, harmlessly: nothing is delivered until a certified version exists |
+| Certificate | Written at Accept, for the final file hashes: every check passed, every review area passed by a Reviewer that didn't write the text, every run replays, the page is built and verified. It also binds the brief, the checks' and rules' versions, the previous package's delivered version and the learner profile used | No model is involved |
+| Admission | Code only, in seconds: the certificate matches the bytes; the previous package and the rules are unchanged; the lab images are present; the recorded runs replay on this computer; the disk has room | Yes, before the promise: the answer is "still preparing", and preparation redoes what changed |
+| Commit | The learner's "generate W03" is accepted. The promise starts, and its deadline is written once; no wait, pause or restart resets it. The certified version is pre-written for publication, with disk space reserved that tailoring can't use | No |
+| Tailoring | At most three attempts. The Coach proposes changes from the learner's latest results, each to one part of the certified package. Each change passes every exact check and a fresh Reviewer that didn't write it, and the whole package is checked again (lines, words, taught before used), or it is dropped. Any error, a plan limit, an outage or the deadline ends tailoring; a session running at the deadline is stopped | Yes, harmlessly: a dropped change keeps the certified part, and the change arrives one package later |
+| Delivery | The newest fully certified version is published: a hash check and a rename. No model call | Only if the computer or the disk fails |
 
-After a pause, the loop reruns the interrupted step and carries on from there.
+**The guarantee.** Once committed, a package is delivered within three tailoring attempts, with zero open findings,
+and it can't get stuck. This holds for every behaviour of the AI models and the AI plan, on three plain conditions:
+the computer eventually stays on, the disk keeps its files, and forge's small delivery code is correct. Fable's
+model check covered every possible run (568 states; every end after commit is "delivered"), and Astra's fallback
+test agreed (every case with a certified package delivered within three rounds). "Zero issues" means zero open
+findings against the frozen checks and review areas; a reader can still form a rule no check knows.
 
-**The fix ladder.** Fixes escalate instead of stopping early: each finding gets up to two fixes; a section that
-still fails is rewritten from scratch; a document that still fails is rewritten whole, once. If the ladder is used
-up, or the week's usage, counted across every attempt and every reset, passes one full five-hour window, the
-package stops without delivery and the engine logs it as an engine failure for the owner, triggering the pitch's
-stop rule. A learner is never handed a package problem, and nothing is delivered with an issue.
+**What stays a probability.** How long preparation takes: 3 to 10 repair rounds a week in the repo, usually 5. It
+runs ahead in the background, so it costs time, never quality and never a broken promise. Luna's rates are
+unmeasured until T1 and T2.
+
+**Round 1.** The proof weeks have no learner results, so tailoring has nothing to change and the certified package
+is delivered as it is. Preparation's usage counts toward each week's usage (N2), as Astra requires.
+
+**The repo engine's method, made lightweight.** forge prepares every package with the repo engine's loop
+(weekly/run.py, steps 1 to 7), which accepted 30 of 30 weeks. Its first reviews found about 16 findings a package
+(Theory about 22, Answers about 12). Its cost came from one huge session rereading about 530,000 tokens at every
+step, so forge keeps the method and replaces only that.
+
+| Step | The repo engine | forge |
+| --- | --- | --- |
+| 1. Plan | Freezes the brief: the week plan, its sources, the previous week's acceptance and the writer's instructions, hashed | The same, in the package folder |
+| 2. Write | One main session writes everything, with the whole history in context; before it finishes, it runs the validator and fixes every failure | Package Maker in small fresh sessions: the code and its tests first, then one session per document, each with only its brief. After each session hands in, the engine runs the exact checks on its files and resumes that session with every failure, at most twice; anything still failing becomes a condition at Examine |
+| 3. Examine | The validator and ONE independent reviewer, at the same time, on the committed candidate; the reviewer judges eight areas with evidence | The same: every exact check in Rust, and one Reviewer in a fresh read-only session on the same eight areas plus tone |
+| 4. Merge | Every finding and failed check frozen as a numbered condition | The same |
+| 5. Repair | The writer fixes every condition and marks it edited, then self-verified with evidence; it can't close its own | The same, in a fresh Package Maker session with the whole package in view |
+| 6. Close | The validator reruns; the SAME reviewer judges only the self-verified conditions against the repair's diff; a regression or unrelated change inside the diff becomes a new condition; a closed condition is never rechecked; a condition still open after 3 tries is reported | The same; the Reviewer's session is resumed, so it reads only the diff. A condition still open after 3 tries is never reported: the part it names is rewritten from scratch in a fresh order |
+| 7. Accept | Written once every condition is closed and the validator passed this exact commit, with a manifest of every file's hash | The same, then the page is built and verified and the certificate is written: the package is ready |
+
+Steps 5 and 6 repeat until every condition is closed, each round looking only at the last repair's diff. An order
+(one pass of steps 1 to 7) has at most 12 rounds; the repo's most was 10. A condition still open after its third
+try, or any condition open after round 12, ends the order, and the parts they name are rewritten from scratch in
+the next order. The repo reached this once in 30 weeks (it reported a duplicate to the owner); forge rewrites
+instead and never asks the owner. A package gets at most 3 orders. A third order that still ends open is an engine
+fault: preparation pauses for us to fix it, and nothing was promised. Fable's simulation never needed a fourth
+order at the repo's rates. A withdrawal (the Reviewer retracting its own condition) counts only when a second fresh
+Reviewer agrees (owner, 2026-11-16). Every count above only falls, so preparation always ends.
 
 ### Main sequence
 
-The most important use: the learner asks for the next week.
+The most important use: the learner asks for the next week. Preparation already ran in the background while the
+learner studied W02.
 
 ```mermaid
 sequenceDiagram
@@ -162,25 +172,31 @@ sequenceDiagram
     participant W as Course folder
     participant A as Agent sessions on the learner's plan
     participant R as Code runner
-    L->>T: generate package W03
-    T->>F: start_package W03 (MCP)
-    F-->>T: started; the loop runs in the background
+    Note over F,A: Preparation of W03, while the learner studies W02
     F->>W: read W03's plan, templates, tone rules, visualization map, and W02's real work
     F->>A: Package Maker builds the week's code
     F->>R: run the tests, record the runs
-    F->>A: Package Maker writes Theory, Practical, Answers
-    F->>R: replay every shown output
-    F->>F: every code check
+    F->>A: Package Maker writes Theory, Practical, Answers, fixing every check failure before handing in
     F->>A: Coach tailors to the learner's profile
-    F->>A: Reviewer reads, in a fresh read-only session
-    A-->>F: issues, each with its place and its fix
-    F->>A: Package Maker fixes, with the whole package in view
-    F->>F: checks again; the Reviewer re-checks only what changed
-    F->>W: deliver W03 and its reading page
+    F->>A: Reviewer examines the committed package, in a fresh read-only session
+    A-->>F: findings, frozen as numbered conditions
+    F->>A: Package Maker repairs every condition, with the whole package in view
+    F->>A: the same Reviewer judges only those conditions and the repair's diff; every check reruns
+    F->>W: accept, build and verify the page, write the certificate: W03 is ready
+    Note over L,F: The learner asks
+    L->>T: generate package W03
+    T->>F: start_package W03 (MCP)
+    F->>F: admission, in code: certificate, previous package, rules, labs, disk
+    F->>W: commit: the promise starts, its deadline written once
+    F->>A: tailoring, at most 3 attempts: Coach changes from the latest results, each judged by a fresh Reviewer
+    F->>W: deliver the newest certified version and its reading page
     T->>F: status W03 (MCP)
     F-->>T: delivered, with the reading page's location
     T-->>L: W03 is ready
 ```
+
+If W03 isn't ready when the learner asks, the same command finishes its preparation first, then commits and
+delivers by itself; status shows "still preparing" meanwhile (N3).
 
 ### Data
 
@@ -190,6 +206,7 @@ sequenceDiagram
 | Skills and sources | Research Warehouse | Scout (empty in round 1) | None | Not needed |
 | Week plans, templates, tone rules, visualization map, lab setup | Design Warehouse | Imported once from course data | The course data it came from | The Design Warehouse, once imported |
 | A package's step state, drafts, code, runs, check reports, findings, session records, usage log | Package Warehouse, that package's folder | Loop | Only the latest draft; no draft history | Not needed |
+| A package's certificate, admission record, commit record and tailoring attempts | Package Warehouse, that package's folder | Loop | None | Not needed: a certificate counts only while every hash it binds matches |
 | Delivered versions and their reading pages | Package Warehouse, delivered/v1, v2 and so on | Loop | Every delivered version is kept; a remake after the owner's findings adds a new version | The "current" mark points to the newest |
 | The learner's own Practical runs | Package Warehouse, learner-runs folder | Run my code | None | Not needed |
 | Prior real work for the proof weeks | Design Warehouse, prior folder (test course only): accepted packages, reference code, contracts and the taught-topic index of earlier weeks | Imported once by a hand-run tool | The owner's accepted weeks | The import; each proof week sees only the weeks before it, never its own |
@@ -256,17 +273,23 @@ curriculum_forge/
   Cargo.toml
   Cargo.lock
   README.md
+  AGENTS.md
   agreed.txt
-  src/
-    api/
-    mcp/
-    cli/
-    loop/
-    agents/
-    runner/
+  check.sh
+  .github/
+  crates/
+    files/
+    course/
+    package/
+    recording/
     checks/
-    warehouse/
     page/
+    agents/
+    runs/
+    engine/
+    forge/
+    testkit/
+  schemas/
   briefs/
   runners/
     python/
@@ -279,15 +302,17 @@ curriculum_forge/
 
 | Folder | What belongs here |
 | --- | --- |
-| src/api | The internal API: the list of operations and their inputs and results |
-| src/mcp | The MCP server, offering the internal API's operations as tools |
-| src/cli | The command line and the background job |
-| src/loop | A package's fixed steps, its saved step state, pause and resume |
-| src/agents | Building briefs and input manifests, scanning inputs for accepted text, starting headless sessions on Codex or Claude Code in staging folders, checking replies, reading usage |
-| src/runner | Running lesson code in lab containers, starting lab services, recording and replaying runs |
-| src/checks | Every code check, each with its passing and failing examples in its tests |
-| src/warehouse | Reading and writing the course folder's three warehouses, safely |
-| src/page | Writing a delivered package's reading page, safely escaped, and checking it against its visualization manifest |
+| crates/forge | The internal API, the MCP server, the command line, the background job and settings |
+| crates/engine | The loop: runs each action and commits its outcome |
+| crates/package | A package's phases, conditions, certificate, versions and next action |
+| crates/agents | Building briefs and input manifests, scanning inputs for accepted text, starting headless sessions on Codex or Claude Code in staging folders, checking replies, reading usage |
+| crates/runs, crates/recording | Running lesson code in lab containers, starting lab services, recording and replaying runs; the recording format |
+| crates/checks | Every code check, each with its passing and failing examples in its tests |
+| crates/files, crates/course | Safe writes, hashes and the course lock; loading and checking a course's data once. Each warehouse is owned by the module that owns its data |
+| crates/page | Writing a delivered package's reading page, safely escaped, and checking it against its visualization manifest |
+| crates/testkit | Fakes and fixture courses, used only by tests |
+| schemas | Data shapes generated from the Rust types: recordings, agent replies and MCP tools |
+| check.sh, .github | The one list of checks, and the CI that runs it |
 | briefs | One instruction file per agent and step |
 | runners/python | The Python run recorder |
 | web | The TypeScript source of the visualizations and its built script |
@@ -319,7 +344,11 @@ A course folder, on the learner's computer and never in the repository:
       learner-runs/
       checks/
       review/
+      certificate.json
+      commit.json
+      tailoring/
       usage.json
+      log.jsonl
       delivered/
         v1/
         current
@@ -336,7 +365,10 @@ A course folder, on the learner's computer and never in the repository:
 | packages/W03/drafts, code | The latest draft of the documents and the week's code |
 | packages/W03/runs, learner-runs | Recorded runs of the week's code, and of the learner's own Practical code |
 | packages/W03/checks, review | Check reports and Reviewer findings, each tied to file hashes |
+| packages/W03/certificate.json, commit.json | The certificate written at Accept; the commit record with its deadline, written once |
+| packages/W03/tailoring/ | One folder per tailoring attempt: the Coach's changes, their checks and the Reviewer's verdicts |
 | packages/W03/usage.json | Usage of every attempt, summed across resets |
+| packages/W03/log.jsonl | The background job's log for this package, one JSON line per event |
 | packages/W03/delivered/v1, current | Each delivered version with its reading page; "current" marks the newest |
 
 Agent staging folders live in a temporary folder outside the course and are deleted after their output is
@@ -346,7 +378,7 @@ copied in. The accepted weeks and calibration evidence live in a private folder 
 
 | What | Sum | Result | Target |
 | --- | --- | --- | --- |
-| Agent sessions per week | Package Maker: 1 build + 3 writing; Coach 1; Reviewer 3; fixes about 2; re-checks about 2 | About 12 | None directly; feeds usage |
+| Agent sessions per week | Preparation: code 1, writing 3, Coach 1, review 1, then about 4 rounds of repair 1 and closure 1. Tailoring: up to 3 small Coach and 3 Reviewer sessions; none in round 1 | About 14 in round 1 | None directly; feeds usage |
 | Model turns per session | A session that uses tools (building code, running tests) rereads its context each turn: the build session about 20 turns; writing, coaching and reviewing about 3 each | About 50 turns a week | None directly; feeds usage |
 | Model input per week | About 50 turns times 30,000 to 60,000 tokens of context (plan 10,000 to 20,000, templates and tone 5,000, the previous week's code summary 10,000 to 20,000, the document under review up to 30,000), most of it reread from the cache | About 1.5 to 3 million tokens | The repo engine read 120 to 380 million per week: about 50 to 100 times less |
 | Model output per week | 6,000 to 7,000 lines of documents at about 12 tokens a line, plus code, plus fixes | About 0.1 to 0.15 million tokens | The repo engine wrote 0.4 to 0.8 million |
@@ -363,20 +395,24 @@ of tokens, not half a million. It is still an estimate; only T2 can prove the dr
 
 | Part | How it fails | What users see | What the system does |
 | --- | --- | --- | --- |
-| AI plan | Usage limit reached mid-week | "Paused until HH:MM, when your plan resets" | Saves the step, waits for the reset time the tool reports (or checks every 30 minutes), then resumes the same step |
+| AI plan | Usage limit reached during preparation | "Preparing; paused until HH:MM, when your plan resets" | Saves the step, waits for the reset time the tool reports (or checks every 30 minutes), then resumes the same step; nothing was promised yet |
+| AI plan | Usage limit reached during tailoring | Nothing | Tailoring ends; the newest certified version is delivered |
+| Admission | The certificate doesn't match, the previous package was remade, the rules changed, a lab image is missing, or the disk is full | "W03 is still being prepared" | Preparation redoes what changed, then admission runs again; nothing was promised yet |
 | AI tool session | Hangs or runs too long | Nothing; the package is still in progress | Stops the session at its time limit and reruns the step once with the same brief |
-| AI tool session | Reply has the wrong shape | Nothing | Retries once with the shape error added; then reruns the step fresh once; then the step climbs the fix ladder |
+| AI tool session | Reply has the wrong shape | Nothing | Retries once with the shape error added; then reruns the step fresh once |
 | AI model service | Outage or network error | Nothing at first, then "Paused: the AI service is unavailable" | Waits 1, 2, 4 and 8 minutes, each plus up to a minute at random, up to an hour in all; then pauses and retries every 30 minutes |
 | AI tool | Logged out, or not installed | "Please sign in to Codex again" | Pauses; this is one of the few things only the learner can fix |
 | Agent's code | Fails its tests | Nothing | Goes back to Package Maker as an issue, with the failing output |
 | Lesson code run | Hangs or uses too much memory | Nothing | Stopped by its time and memory limits; reported as an issue |
 | Recorded run | Missing or corrupt | Nothing | Records it again once; then reruns the step that made the code |
-| A check | Crashes, or its report is missing | Nothing | Counts as failed, so delivery stays blocked; reruns once; if it crashes again, the package stops and an engine failure is logged |
-| Reading page writer | Fails, or the assembled page misses a visualization | Nothing | Delivery stays blocked; rewrites the page once; then the package stops and an engine failure is logged |
+| A check | Crashes, or its report is missing | Nothing | Counts as failed; reruns once. In preparation, a second crash is an engine fault that pauses preparation, flagged for us. In tailoring, it drops that change |
+| Reading page writer | Fails, or the assembled page misses a visualization | Nothing | In preparation, a missing visualization is a condition and a writer crash is an engine fault, flagged for us. In tailoring, the change is dropped and the certified page stays |
+| After commit | Any row in this table | Nothing | Nothing pauses after commit: the failing change is dropped or tailoring ends, and the certified version is delivered. Delivery needs only the package folder and its reserved space, not the AI tool or the lab |
 | Lab service (Postgres, a local model) | Down or won't start | Nothing at first | Restarts its container once from the lab setup; if it still fails, pauses with "Lab service X won't start" |
 | Container tool | Not installed or not running | "Please install or start Docker or Podman" | Pauses before any run; one of the few things only the learner can fix |
-| Fixes | Don't converge | Nothing; the package stays in progress | Climbs the fix ladder; if it is used up, or the week passes one full window, the package stops without delivery and an engine failure is logged for the owner |
-| Computer | Restarts mid-week | The package resumes when forge starts again | Reruns the interrupted step from its last commit mark; half-written files are discarded |
+| Repair rounds | A condition stays open | Nothing | It goes back to the next repair with the reviewer's reason; after 3 tries, or after round 12, its part is rewritten from scratch in the next order (at most 3 orders); never reported to anyone |
+| Tailoring | A Coach change fails a check or the Reviewer, three times, or the deadline passes | Nothing | Each failed change is dropped; the newest certified version is delivered |
+| Computer | Restarts mid-week | The package resumes when forge starts again | Reruns the interrupted step from its last commit mark; half-written files are discarded. After commit, the deadline is unchanged and delivery needs no model |
 | Disk | Full | "Free some disk space" | Pauses before writing |
 | Course data | A plan or template is malformed | "Course data error in FILE: REASON" at import | Rejects the import; nothing runs on bad course data |
 
@@ -411,8 +447,9 @@ stateDiagram-v2
 | 15 visualization types | One recorder per lesson language feeds one data format; the TypeScript script draws each type from it; checks compare every shown value with the recorded run |
 | Labs | The course's lab setup names its container images, services and limits; the runner starts what it names in Docker or Podman |
 | Accepted weeks were bigger than the line target | The line check rules; Package Maker's brief states each document's line target and the word limits. The no-false-alarm test covers only rules the accepted weeks followed (owner, 2026-11-16): each rule records which accepted weeks must pass it. The line target is new, so it is tested on hand-marked texts instead, never weakened to pass old weeks |
-| Agents on two tools | One small adapter per tool in src/agents; the brief and reply shape are the same for both |
-| Fixes converge | Findings name a place and a fix; fixes see the whole package; escalation rewrites from scratch; the stop rule at session 10 watches it |
+| Agents on two tools | One small adapter per tool in crates/agents; the brief and reply shape are the same for both |
+| Fixes converge | The repo engine's method: frozen numbered conditions, closure by the same reviewer on the repair's diff only, closed conditions never rechecked; a part still open after 3 tries is rewritten fresh in a new order, at most 3 orders |
+| Delivery must never fail | Preparation one package ahead, a certificate, admission in code, then commit; after commit no step needs a model, and the certified version is always there to deliver (Fable, Astra) |
 | Build size limits (30 sessions; visualizations at most 6) | Counted in the status file at the end of every build session; the builder stops and reshapes with the owner when a limit is reached |
 
 ## Security
@@ -476,7 +513,7 @@ flowchart LR
 
 | Part | Speed | Traffic | Errors | How full | Alert |
 | --- | --- | --- | --- | --- | --- |
-| Loop | Time per step and per package | Packages per day | Failed steps, fix rounds, rewrites | Steps waiting | The status tool shows "in progress", "paused until HH:MM" or "delivered" |
+| Loop | Time per step and per package | Packages per day | Failed steps, orders and rounds used, findings per review, tailoring changes dropped | Steps waiting | The status tool shows "preparing", "paused until HH:MM", "ready", "tailoring" or "delivered" |
 | Agent runner | Time per session | Sessions per package | Wrong-shape replies, hung sessions | Usage per session and per week, as a share of the window | A week over 50% of a window is flagged in its usage log |
 | Code runner | Time per run | Runs per package | Failed or killed runs | Disk used by recorded runs | A lab service that won't start pauses the job with its name |
 | Course folder | Not needed | Not needed | Write errors | Free disk | Pauses before writing when the disk is nearly full |
@@ -493,6 +530,8 @@ flowchart LR
 | Plain files, no database | Two-way while the data is small | Not needed |
 | Labs in containers (Docker or Podman), not bubblewrap | Two-way: the runner is one module | Not needed (owner's choice, agreed.txt A18) |
 | The official Rust MCP kit | Two-way; the MCP layer is thin | Not needed |
+| The repo engine's method, in small fresh sessions | One-way: the loop, the Reviewer's replies and the package data rest on it | Written |
+| Prepare one package ahead; the promise starts at commit | One-way: the phases, the certificate and the status the learner sees rest on it | Written |
 | Agents work only in staging folders; the engine owns all evidence | One-way | Written |
 | Keep every delivered version; keep only the latest draft | One-way: a deleted draft can't be recovered | Written |
 
@@ -513,6 +552,22 @@ flowchart LR
 > **Visualizations come only from recorded runs.** A stepped visualization replays a recorded run of real code,
 > and checks compare every shown value with it. A cited source alone supports only a still. Nothing is drawn by
 > guess.
+
+> **The repo engine's method, in small fresh sessions (owner, 2026-11-16).** The repo engine delivered 30 of 30
+> weeks clean, because its finding lists stayed small and its closure looked only at each repair's diff, so every
+> round was smaller than the last. forge copies that method step for step. Only the huge session that rereads
+> everything at every step is replaced, by small fresh sessions and checks in code, which is where the usage saving
+> comes from. The losing options were a hard three-attempt cap, which can't promise delivery, and study_master's
+> design, whose 138-item model checklist per week and 39 checks produced lists too long to converge.
+
+> **Prepare one package ahead; the promise starts at commit (owner, 2026-11-16).** Fable and Astra each found that
+> a capped write-and-check loop always keeps some chance that all its tries fail, and that the only way to promise
+> delivery is to hold a clean result before promising. So the repo engine's method runs ahead, as preparation, and
+> admission in code decides when the promise can start. After commit, the certified version is always there to
+> deliver, so no model, plan limit or failed tailoring can stop it. The cost: the first package of a course waits
+> for its preparation, and a tailoring change that fails arrives one package late. The losing option was Astra's
+> bounded design without a stock, which ends "withheld" when three attempts fail (Fable put that at one course in
+> four).
 
 > **Agents work only in staging folders; the engine owns all evidence.** An agent can't change state, check reports,
 > recordings, findings or delivered versions, so "clean" can't be faked. The cost is one copy step after each
@@ -546,7 +601,7 @@ Reviewer: GPT-6.1 Sol at xhigh, in a fresh session, on 2026-11-16.
 | 8. Proof weeks lack the earlier weeks' work | Fixed: earlier weeks' real work imported per proof week, never the target week's accepted text |
 | 9. Calibration fights the new line target | Fixed (owner): the no-false-alarm test covers only rules the accepted weeks followed; new rules use hand-marked texts |
 | 10. No path for the learner's own runs | Fixed (owner): "Run my code" plus a checked visualization manifest per Practical part |
-| 11. Unlimited fixes can pass the stop rule | Fixed: usage summed across resets; the package stops past one window; build limits counted in the status file |
+| 11. Unlimited fixes can pass the stop rule | Superseded (owner, 2026-11-16): forge follows the repo engine's method; usage is measured by T2 |
 | 12. Some failures have no safe outcome | Fixed: bounded retries, visible paused states, and any missing or failed check blocks delivery |
 | 13. Remakes have no version model | Fixed: v1, v2 and a "current" mark; only the latest draft kept; decision note added |
 | 14. Runtime files have no home | Fixed: sessions, learner runs, versions, prior work and calibration placed in the folder map |
@@ -562,4 +617,4 @@ Reviewer: GPT-6.1 Sol at xhigh, in a fresh session, on 2026-11-16.
 
 ## Approval
 
-The owner approved this design on 2026-11-16.
+The owner approved this design on 2026-11-16 (design-1), and approved the rebased design on 2026-11-16 (design-2).
