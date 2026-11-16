@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::fs;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use runs::{Lab, RunError, RunResult, RunSpec};
 
@@ -14,6 +15,8 @@ pub struct FakeLab {
     pub missing: Vec<String>,
     /// Outputs the next runs print, in order; once empty, each run prints 6.
     pub outputs: Mutex<VecDeque<String>>,
+    /// How many of the next runs panic, standing in for a bug in forge.
+    pub panics: AtomicU32,
 }
 
 const STEPS: &str = "{\"event\": \"call\", \"line\": 1, \"function\": \"double\"}\n\
@@ -22,6 +25,11 @@ const STEPS: &str = "{\"event\": \"call\", \"line\": 1, \"function\": \"double\"
 
 impl Lab for FakeLab {
     fn run(&self, spec: &RunSpec) -> Result<RunResult, RunError> {
+        let panicking = self
+            .panics
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok();
+        assert!(!panicking, "a planted bug in the lab");
         if let Ok(mut specs) = self.specs.lock() {
             specs.push(spec.clone());
         }

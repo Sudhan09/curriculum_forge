@@ -3,15 +3,17 @@
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::panic::AssertUnwindSafe;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agents::{AgentError, AgentJob, AgentRequest, Agents, JobDesk, Timing};
 use checks::{CheckFinding, CheckInputs, CheckReport, Mode};
 use course::{Course, PackageId};
+use files::FilesError;
 use package::{
     Action, AdmissionFacts, Closure, Condition, ConditionStatus, Examination, Package,
-    PackageError, PauseKind, Repair, RepairMark, ReviewVerdict, SecondOpinion, SessionOutcome,
-    StepOutcome, Tailoring, Verdict,
+    PackageError, PauseKind, Phase, Repair, RepairMark, ReviewVerdict, SecondOpinion,
+    SessionOutcome, StepOutcome, Tailoring, Verdict,
 };
 use runs::{Lab, RunError, Runs};
 use serde_json::{Value, json};
@@ -91,6 +93,8 @@ pub enum EngineError {
     Run(RunError),
     Page(Vec<String>),
     Adapter(String),
+    /// A fault in forge itself: a panic, a check that crashed twice, or a step the loop can't run.
+    Bug(String),
 }
 
 impl fmt::Display for EngineError {
@@ -101,6 +105,7 @@ impl fmt::Display for EngineError {
             EngineError::Run(e) => write!(f, "{e}"),
             EngineError::Page(findings) => write!(f, "the page failed: {}", findings.join("; ")),
             EngineError::Adapter(why) => write!(f, "{why}"),
+            EngineError::Bug(why) => write!(f, "forge hit a fault: {why}"),
         }
     }
 }
@@ -159,11 +164,14 @@ fn page_report(course: &Course, inputs: &CheckInputs) -> CheckReport {
 }
 
 /// Every check's report and the page's, as JSON by check name.
-fn check_reports(course: &Course, files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+fn check_reports(
+    course: &Course,
+    files: BTreeMap<String, Vec<u8>>,
+) -> Result<BTreeMap<String, Vec<u8>>, EngineError> {
     let inputs = CheckInputs::new(course, files);
-    let mut reports = checks::run_all(&inputs);
+    let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
     reports.push(page_report(course, &inputs));
-    reports
+    Ok(reports
         .into_iter()
         .map(|r| {
             (
@@ -171,7 +179,29 @@ fn check_reports(course: &Course, files: BTreeMap<String, Vec<u8>>) -> BTreeMap<
                 serde_json::to_vec_pretty(&r).unwrap_or_default(),
             )
         })
-        .collect()
+        .collect())
+}
+
+/// Whether a report is the one checks writes when its check panicked.
+fn crashed(report: &CheckReport) -> bool {
+    let crash = format!("the {} check crashed", report.check);
+    report.findings.iter().any(|f| f.what == crash)
+}
+
+/// Runs the checks again once if one crashed; a second crash is a fault in forge, never a finding.
+fn rerun_a_crash_once(run: impl Fn() -> Vec<CheckReport>) -> Result<Vec<CheckReport>, EngineError> {
+    let first = run();
+    if !first.iter().any(crashed) {
+        return Ok(first);
+    }
+    let second = run();
+    match second.iter().find(|r| crashed(r)) {
+        Some(report) => Err(EngineError::Bug(format!(
+            "the {} check crashed twice",
+            report.check
+        ))),
+        None => Ok(second),
+    }
 }
 
 /// The conditions a helper must act on, as JSON for it to read.
@@ -326,17 +356,6 @@ fn agent_job<D: JobDesk, L: Lab>(
 /// The forge version a fault pause records, so a newer forge retries it at once.
 const FORGE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The pause an agent error calls for in preparation; None for an error that isn't the agents' to pause.
-fn agent_pause(error: &AgentError) -> Option<(PauseKind, String)> {
-    match error {
-        AgentError::WrongShape { .. } | AgentError::LeakFound { .. } => {
-            Some((PauseKind::EngineFault, error.to_string()))
-        }
-        AgentError::PrivateCorpusMissing { .. } => Some((PauseKind::Automatic, error.to_string())),
-        AgentError::Io { .. } | AgentError::DeadlinePassed { .. } => None,
-    }
-}
-
 /// Runs the package's loop until it is delivered, ready and waiting for the learner, or paused.
 pub fn run_package<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
@@ -346,27 +365,91 @@ pub fn run_package<D: JobDesk, L: Lab>(
     package.use_forge_version(FORGE_VERSION);
     loop {
         package.use_time(ctx.clock.now_unix());
-        let (outcome, finished_job) = match package.next_action() {
+        let action = package.next_action();
+        let (outcome, finished_job) = match action {
             Action::Done(version) => return Ok(Outcome::Delivered(version)),
             Action::Wait => return Ok(Outcome::Ready),
             Action::Paused => return Ok(Outcome::Paused),
-            action => match step(ctx, &package, action) {
+            ref action => match guarded(|| step(ctx, &package, action.clone())) {
                 Ok(done) => done,
-                Err(EngineError::Agent(error)) => {
-                    let Some((kind, reason)) = agent_pause(&error) else {
-                        return Err(EngineError::Agent(error));
-                    };
-                    package.pause(kind, &reason).map_err(EngineError::Package)?;
+                Err(error) => {
+                    settle(&mut package, action, error)?;
                     continue;
                 }
-                Err(error) => return Err(error),
             },
         };
-        package.apply(outcome).map_err(EngineError::Package)?;
+        if let Err(error) = guarded(|| package.apply(outcome).map_err(EngineError::Package)) {
+            package = Package::open(ctx.course, id).map_err(EngineError::Package)?;
+            package.use_forge_version(FORGE_VERSION);
+            package.use_time(ctx.clock.now_unix());
+            settle(&mut package, &action, error)?;
+            continue;
+        }
         if let Some(done) = finished_job {
             ctx.agents.get()?.finish(&done);
         }
     }
+}
+
+/// Runs part of a step and turns a panic into a fault, so one bug pauses one step instead of the job.
+fn guarded<T>(work: impl FnOnce() -> Result<T, EngineError>) -> Result<T, EngineError> {
+    std::panic::catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|payload| {
+        let why = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic".to_string());
+        Err(EngineError::Bug(why))
+    })
+}
+
+/// Settles a failed step: after commit it kills that tailoring attempt; before, it pauses that step.
+fn settle(package: &mut Package, action: &Action, error: EngineError) -> Result<(), EngineError> {
+    if package.state().phase == Phase::Committed {
+        return match action {
+            Action::Tailor(_) => package
+                .apply(StepOutcome::Tailored(Tailoring::Dead))
+                .map_err(EngineError::Package),
+            _ => Err(error),
+        };
+    }
+    let (kind, reason) = pause_for(&error);
+    package.pause(kind, &reason).map_err(|_| error)
+}
+
+/// The pause an error calls for in preparation: automatic for the lab, the disk and files, a fault for forge's own bugs.
+fn pause_for(error: &EngineError) -> (PauseKind, String) {
+    let automatic = match error {
+        EngineError::Package(PackageError::Files(FilesError::DiskFull { .. })) => {
+            return (
+                PauseKind::Automatic,
+                format!("free some disk space: {error}"),
+            );
+        }
+        EngineError::Package(PackageError::Files(FilesError::Io { .. }))
+        | EngineError::Agent(AgentError::Io { .. } | AgentError::PrivateCorpusMissing { .. })
+        | EngineError::Run(_)
+        | EngineError::Adapter(_) => true,
+        EngineError::Package(
+            PackageError::Data { .. }
+            | PackageError::OutcomeRejected { .. }
+            | PackageError::NotInProgress
+            | PackageError::Files(FilesError::Locked { .. }),
+        )
+        | EngineError::Agent(
+            AgentError::WrongShape { .. }
+            | AgentError::LeakFound { .. }
+            | AgentError::DeadlinePassed { .. },
+        )
+        | EngineError::Page(_)
+        | EngineError::Bug(_) => false,
+    };
+    let kind = if automatic {
+        PauseKind::Automatic
+    } else {
+        PauseKind::EngineFault
+    };
+    (kind, error.to_string())
 }
 
 /// Does one step and returns its outcome, with the agent job to tidy once the outcome is committed.
@@ -379,7 +462,7 @@ fn step<D: JobDesk, L: Lab>(
     let mut finished_job = None;
     let outcome = match action {
         Action::Done(_) | Action::Wait | Action::Paused => {
-            return Err(EngineError::Adapter(format!(
+            return Err(EngineError::Bug(format!(
                 "{action:?} ends the loop; it isn't a step"
             )));
         }
@@ -432,7 +515,7 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Examine => {
             let files = judged(package);
-            let reports = check_reports(ctx.course, files.clone());
+            let reports = check_reports(ctx.course, files.clone())?;
             let review = agent_job(ctx, package, AgentJob::Review, files)?;
             let findings = texts(&review.reply, "findings");
             finished_job = Some(review);
@@ -467,7 +550,7 @@ fn step<D: JobDesk, L: Lab>(
             StepOutcome::Repaired(Repair { files, marks })
         }
         Action::Close => {
-            let reports = check_reports(ctx.course, judged(package));
+            let reports = check_reports(ctx.course, judged(package))?;
             let diff = package.closure_diff();
             let reviewers = |c: &Condition| {
                 c.status == ConditionStatus::SelfVerified && !c.finding.from_check()
@@ -566,9 +649,124 @@ fn step<D: JobDesk, L: Lab>(
             tailor_minutes: ctx.tailor_minutes,
         },
         Action::StartTailoring(_) => StepOutcome::TailoringStarted,
-        // The Coach isn't wired in yet, so no attempt proposes a change.
-        Action::Tailor(_) => StepOutcome::Tailored(Tailoring::NoChange),
+        Action::Tailor(_) => {
+            ctx.agents.get()?;
+            ctx.runs.get()?;
+            // The Coach isn't wired in yet, so no attempt proposes a change.
+            StepOutcome::Tailored(Tailoring::NoChange)
+        }
         Action::Deliver => StepOutcome::Delivered,
     };
     Ok((outcome, finished_job))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, reason = "tests may unwrap")]
+
+    use std::cell::Cell;
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn report(check: &str, crashed: bool) -> CheckReport {
+        let findings = if crashed {
+            vec![CheckFinding {
+                document: String::new(),
+                what: format!("the {check} check crashed"),
+                fix: String::new(),
+            }]
+        } else {
+            Vec::new()
+        };
+        CheckReport {
+            schema: 1,
+            check: check.to_string(),
+            implementation_hash: String::new(),
+            rule_data_hash: String::new(),
+            mode: Mode::Judging,
+            judged: BTreeMap::new(),
+            passed: findings.is_empty(),
+            findings,
+        }
+    }
+
+    #[test]
+    fn a_crashing_check_reruns_once() {
+        let runs = Cell::new(0);
+        let reports = rerun_a_crash_once(|| {
+            runs.set(runs.get() + 1);
+            vec![report("lines", runs.get() == 1)]
+        })
+        .expect("the rerun passes");
+        assert_eq!(runs.get(), 2);
+        assert!(!crashed(&reports[0]));
+    }
+
+    #[test]
+    fn a_check_that_crashes_twice_is_a_fault() {
+        let result = rerun_a_crash_once(|| vec![report("lines", true)]);
+        assert!(matches!(result, Err(EngineError::Bug(why)) if why.contains("lines")));
+    }
+
+    #[test]
+    fn every_error_has_its_pause_kind() {
+        let path = PathBuf::from("/course/packages/P01/state.json");
+        let cases = [
+            (
+                EngineError::Package(PackageError::Files(FilesError::DiskFull {
+                    path: path.clone(),
+                })),
+                PauseKind::Automatic,
+            ),
+            (
+                EngineError::Package(PackageError::Files(FilesError::Io {
+                    path: path.clone(),
+                    source: std::io::Error::other("permission denied"),
+                })),
+                PauseKind::Automatic,
+            ),
+            (
+                EngineError::Package(PackageError::Data {
+                    file: path.clone(),
+                    reason: "not JSON".to_string(),
+                }),
+                PauseKind::EngineFault,
+            ),
+            (
+                EngineError::Package(PackageError::OutcomeRejected {
+                    action: "Record".to_string(),
+                    why: "no run".to_string(),
+                }),
+                PauseKind::EngineFault,
+            ),
+            (
+                EngineError::Run(RunError::ContainerToolMissing),
+                PauseKind::Automatic,
+            ),
+            (
+                EngineError::Bug("a panic".to_string()),
+                PauseKind::EngineFault,
+            ),
+        ];
+        for (error, kind) in cases {
+            let (found, reason) = pause_for(&error);
+            assert_eq!(found, kind, "{error}");
+            if !matches!(
+                error,
+                EngineError::Run(_)
+                    | EngineError::Bug(_)
+                    | EngineError::Package(PackageError::OutcomeRejected { .. })
+            ) {
+                assert!(reason.contains("state.json"), "the path is named: {reason}");
+            }
+        }
+        assert!(
+            pause_for(&EngineError::Package(PackageError::Files(
+                FilesError::DiskFull { path }
+            )))
+            .1
+            .starts_with("free some disk space")
+        );
+    }
 }
