@@ -68,6 +68,8 @@ pub struct Examination {
     pub findings: Vec<String>,
     /// replay/report.json as the checks saw it; empty keeps the stored one.
     pub report: Vec<u8>,
+    /// The Reviewer's job id, which a closure continues; empty when no Reviewer ran.
+    pub reviewer: String,
 }
 
 /// The facts admission needs that only the engine can gather, in seconds and with no model.
@@ -107,6 +109,26 @@ pub struct FileHashes {
     pub schema: u32,
     pub files: BTreeMap<String, String>,
 }
+
+/// review/session.json: the job of the Reviewer that last judged the package, which the next closure continues.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewerSession {
+    pub schema: u32,
+    pub job_id: String,
+}
+
+impl ReviewerSession {
+    fn new(job_id: String) -> ReviewerSession {
+        ReviewerSession {
+            schema: SCHEMA,
+            job_id,
+        }
+    }
+}
+
+/// Where the Reviewer's latest job id is kept.
+pub(crate) const REVIEWER: &str = "review/session.json";
 
 /// review/findings.json: the Reviewer's findings, each as its JSON text.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,6 +194,13 @@ fn draft(kind: &str) -> String {
 }
 
 impl Package {
+    /// The job id of the Reviewer that last judged the package, for the next closure to continue.
+    pub fn reviewer_session(&self) -> Option<String> {
+        self.read(REVIEWER)
+            .and_then(|b| serde_json::from_slice::<ReviewerSession>(&b).ok())
+            .map(|s| s.job_id)
+    }
+
     /// The next action, a pure function of the committed evidence: the first matching rule wins.
     pub fn next_action(&self) -> Action {
         let state = &self.state;
@@ -342,6 +371,12 @@ impl Package {
                     }),
                 );
                 writes.insert("examination.json".to_string(), json(&hashes(judged)));
+                if !examination.reviewer.is_empty() {
+                    writes.insert(
+                        REVIEWER.to_string(),
+                        json(&ReviewerSession::new(examination.reviewer)),
+                    );
+                }
             }
             (Action::Merge, StepOutcome::Merged) => {
                 writes.insert("conditions.json".to_string(), json(&self.merged()));
@@ -384,6 +419,12 @@ impl Package {
                 }
                 if !closure.report.is_empty() {
                     writes.insert(REPORT.to_string(), closure.report);
+                }
+                if !closure.reviewer.is_empty() {
+                    writes.insert(
+                        REVIEWER.to_string(),
+                        json(&ReviewerSession::new(closure.reviewer)),
+                    );
                 }
                 writes.insert("conditions.json".to_string(), json(&conditions));
                 writes.extend(self.base_writes());

@@ -269,3 +269,54 @@ fn conditions_lost_after_open_are_a_fault_not_a_clean_package() {
     std::fs::remove_file(package.dir().join("conditions.json")).expect("lose the conditions");
     assert!(matches!(package.next_action(), package::Action::Fault(_)));
 }
+
+#[test]
+fn a_repair_mark_without_evidence_only_edits_the_condition() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    package
+        .apply(StepOutcome::Repaired(Repair {
+            files: BTreeMap::from([(
+                "drafts/theory.md".to_string(),
+                b"# Theory\nFixed.\n".to_vec(),
+            )]),
+            marks: vec![RepairMark {
+                number: 1,
+                evidence: "  ".to_string(),
+            }],
+        }))
+        .expect("repair");
+    assert_eq!(status(&package, 1), ConditionStatus::Edited);
+}
+
+#[test]
+fn the_reviewers_latest_job_is_kept_for_the_closure_to_continue() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    common::written(&mut package);
+    package
+        .apply(StepOutcome::Examined(package::Examination {
+            findings: vec![reviewer_finding("Concept 1")],
+            reviewer: "P01-v1-0007-review-a1".to_string(),
+            ..Default::default()
+        }))
+        .expect("examine");
+    assert_eq!(
+        package.reviewer_session().as_deref(),
+        Some("P01-v1-0007-review-a1")
+    );
+    package.apply(StepOutcome::Merged).expect("merge");
+    repair_all(&mut package, "# Theory\nFixed.\n");
+    package
+        .apply(StepOutcome::Closed(Closure {
+            verdicts: vec![verdict(1, Verdict::Fixed)],
+            reviewer: "P01-v1-0009-close-a1".to_string(),
+            ..Closure::default()
+        }))
+        .expect("close");
+    assert_eq!(
+        package.reviewer_session().as_deref(),
+        Some("P01-v1-0009-close-a1")
+    );
+}

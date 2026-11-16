@@ -28,6 +28,8 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
             "drafts/theory.md",
             "code/tool.py",
             "runs/a1.json",
+            "replay/report.json",
+            "tone.md",
         ],
         AgentJob::Coach => vec!["drafts/theory.md", "profile.json"],
         AgentJob::Review => vec![

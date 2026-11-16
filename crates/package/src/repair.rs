@@ -46,6 +46,8 @@ pub struct Closure {
     pub findings: Vec<String>,
     /// replay/report.json as the checks saw it; empty keeps the stored one.
     pub report: Vec<u8>,
+    /// The closing Reviewer's job id, which the next closure continues; empty when no Reviewer ran.
+    pub reviewer: String,
 }
 
 /// One code or draft file the repairs changed since the last closure.
@@ -517,7 +519,7 @@ impl Package {
             if c.status == ConditionStatus::Open {
                 step(c, ConditionStatus::Edited, Actor::Repair, how);
             }
-            if c.status == ConditionStatus::Edited {
+            if c.status == ConditionStatus::Edited && !mark.evidence.trim().is_empty() {
                 step(
                     c,
                     ConditionStatus::SelfVerified,

@@ -25,7 +25,7 @@ pub use conditions::{
 pub use flow::{
     Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, FileHashes,
     MAX_REPLAY_REFUSALS, REPORT, RESERVE_BYTES, Recordings, Refusal, ReviewFindings,
-    SessionOutcome, StepOutcome,
+    ReviewerSession, SessionOutcome, StepOutcome,
 };
 pub use orders::{CODE, MAX_ORDERS, MAX_ROUNDS, MAX_SESSIONS, Measure, Order};
 pub use pause::{

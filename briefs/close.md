@@ -2,6 +2,8 @@
 
 You are the Reviewer. A repair says it fixed the conditions in `inputs/conditions.json`. Judge each one against the
 repair's diff only: `inputs/diff/before/` and `inputs/diff/after/` hold each changed file before and after.
+You may be the Reviewer who raised these conditions, continued; if you are new to them, each condition's frozen
+finding in `inputs/conditions.json` says what was wrong, where, and the fix asked for.
 
 - fixed: the diff fixes it. still_open: it doesn't, and say what is still wrong.
 - withdraw: the condition was wrong from the start. A second Reviewer must agree before it counts.

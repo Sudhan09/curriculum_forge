@@ -946,11 +946,13 @@ fn step<D: JobDesk, L: Lab>(
             let reports = check_reports(ctx.course, package, judged(package), &report)?;
             let review = run_job(ctx, &review_request(ctx, package, &report))?;
             let findings = texts(&review.reply, "findings");
+            let reviewer = review.job_id.clone();
             finished.push(review);
             StepOutcome::Examined(Examination {
                 reports,
                 findings,
                 report,
+                reviewer,
             })
         }
         Action::Merge => StepOutcome::Merged,
@@ -958,6 +960,8 @@ fn step<D: JobDesk, L: Lab>(
             let mut inputs = committed(package, "brief.json");
             inputs.extend(committed(package, "runs/"));
             inputs.extend(judged(package));
+            inputs.extend(committed(package, package::REPORT));
+            inputs.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
             let open = conditions_input(package, |c| {
                 matches!(c.status, ConditionStatus::Open | ConditionStatus::Edited)
             });
@@ -1000,7 +1004,9 @@ fn step<D: JobDesk, L: Lab>(
                         }
                     }
                 }
-                let review = agent_job(ctx, package, AgentJob::Close, inputs)?;
+                let mut request = job_request(ctx, package, AgentJob::Close, inputs);
+                request.continue_helper = package.reviewer_session();
+                let review = run_job(ctx, &request)?;
                 let verdicts = review.reply["verdicts"]
                     .as_array()
                     .map(|items| {
@@ -1017,12 +1023,14 @@ fn step<D: JobDesk, L: Lab>(
                     })
                     .unwrap_or_default();
                 let findings = texts(&review.reply, "findings");
+                let reviewer = review.job_id.clone();
                 finished.push(review);
                 StepOutcome::Closed(Closure {
                     reports,
                     verdicts,
                     findings,
                     report,
+                    reviewer,
                 })
             } else {
                 StepOutcome::Closed(Closure {

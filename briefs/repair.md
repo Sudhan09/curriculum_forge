@@ -1,7 +1,8 @@
 # Repair the conditions
 
 You are the Package Maker. Fix every condition in `inputs/conditions.json`, with the whole package in view: the
-plan in `inputs/brief.json`, the documents in `inputs/drafts/` and the code in `inputs/code/`.
+plan in `inputs/brief.json`, the documents in `inputs/drafts/`, the code in `inputs/code/`, what the code and
+samples really printed in `inputs/replay/report.json`, and the house tone in `inputs/tone.md`.
 
 - Write each file you change under out/, at its package path, such as out/drafts/theory.md.
 - Change only what a condition needs. A reviewer reads your diff, and an unrelated change becomes a new condition.
