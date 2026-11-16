@@ -17,6 +17,9 @@ pub struct FakeDesk {
     pub posted: Arc<Mutex<Vec<JobTicket>>>,
     script: Arc<Mutex<BTreeMap<String, VecDeque<Reply>>>>,
     answered: Arc<Mutex<BTreeMap<String, Reply>>>,
+    delays: Arc<Mutex<BTreeMap<String, VecDeque<VecDeque<JobState>>>>>,
+    pending: Arc<Mutex<BTreeMap<String, VecDeque<JobState>>>>,
+    post_errors: Arc<Mutex<VecDeque<AgentError>>>,
 }
 
 fn files_under(root: &Path, folder: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
@@ -58,6 +61,33 @@ impl FakeDesk {
         self
     }
 
+    /// Makes the next job of this role show these states, in order, before its reply.
+    pub fn delay(&self, role: &str, states: Vec<JobState>) -> &FakeDesk {
+        if let Ok(mut delays) = self.delays.lock() {
+            delays
+                .entry(role.to_string())
+                .or_default()
+                .push_back(states.into());
+        }
+        self
+    }
+
+    /// Makes the next post fail with this error, as a leak scan or a missing private folder would.
+    pub fn fail_next_post(&self, error: AgentError) -> &FakeDesk {
+        if let Ok(mut errors) = self.post_errors.lock() {
+            errors.push_back(error);
+        }
+        self
+    }
+
+    /// The job ids of every job posted so far, in order.
+    pub fn job_ids(&self) -> Vec<String> {
+        self.posted
+            .lock()
+            .map(|posted| posted.iter().map(|t| t.job_id.clone()).collect())
+            .unwrap_or_default()
+    }
+
     /// The roles of every job posted so far, in order.
     pub fn roles(&self) -> Vec<String> {
         self.posted
@@ -86,18 +116,41 @@ impl FakeDesk {
 
 impl JobDesk for FakeDesk {
     fn post(&self, ticket: &JobTicket) -> Result<(), AgentError> {
+        if let Some(error) = self.post_errors.lock().ok().and_then(|mut e| e.pop_front()) {
+            return Err(error);
+        }
         if let Ok(mut posted) = self.posted.lock() {
             posted.push(ticket.clone());
+        }
+        let states = self
+            .delays
+            .lock()
+            .ok()
+            .and_then(|mut delays| delays.get_mut(&ticket.role)?.pop_front())
+            .unwrap_or_default();
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.insert(ticket.job_id.clone(), states);
         }
         Ok(())
     }
 
     fn poll(&self, ticket: &JobTicket) -> Result<JobState, AgentError> {
+        let delayed = self
+            .pending
+            .lock()
+            .ok()
+            .and_then(|mut pending| pending.get_mut(&ticket.job_id)?.pop_front());
+        if let Some(state) = delayed {
+            return Ok(state);
+        }
         let (reply, files) = self.reply_for(ticket);
         Ok(JobState::Replied { reply, files })
     }
 
-    fn close(&self, _ticket: &JobTicket, _why: &str) -> Result<JobState, AgentError> {
+    fn close(&self, ticket: &JobTicket, _why: &str) -> Result<JobState, AgentError> {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.insert(ticket.job_id.clone(), VecDeque::from([JobState::Closed]));
+        }
         Ok(JobState::Closed)
     }
 }

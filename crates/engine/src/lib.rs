@@ -10,8 +10,8 @@ use checks::{CheckFinding, CheckInputs, CheckReport, Mode};
 use course::{Course, PackageId};
 use package::{
     Action, AdmissionFacts, Closure, Condition, ConditionStatus, Examination, Package,
-    PackageError, Repair, RepairMark, ReviewVerdict, SecondOpinion, SessionOutcome, StepOutcome,
-    Verdict,
+    PackageError, PauseKind, Repair, RepairMark, ReviewVerdict, SecondOpinion, SessionOutcome,
+    StepOutcome, Tailoring, Verdict,
 };
 use runs::{Lab, RunError, Runs};
 use serde_json::{Value, json};
@@ -323,212 +323,252 @@ fn agent_job<D: JobDesk, L: Lab>(
         .map_err(EngineError::Agent)
 }
 
-/// Runs the package's loop until it is delivered, or ready and waiting for the learner.
+/// The forge version a fault pause records, so a newer forge retries it at once.
+const FORGE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The pause an agent error calls for in preparation; None for an error that isn't the agents' to pause.
+fn agent_pause(error: &AgentError) -> Option<(PauseKind, String)> {
+    match error {
+        AgentError::WrongShape { .. } | AgentError::LeakFound { .. } => {
+            Some((PauseKind::EngineFault, error.to_string()))
+        }
+        AgentError::PrivateCorpusMissing { .. } => Some((PauseKind::Automatic, error.to_string())),
+        AgentError::Io { .. } | AgentError::DeadlinePassed { .. } => None,
+    }
+}
+
+/// Runs the package's loop until it is delivered, ready and waiting for the learner, or paused.
 pub fn run_package<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     id: &PackageId,
 ) -> Result<Outcome, EngineError> {
     let mut package = Package::open(ctx.course, id).map_err(EngineError::Package)?;
+    package.use_forge_version(FORGE_VERSION);
     loop {
-        let mut finished_job = None;
-        let outcome = match package.next_action() {
+        package.use_time(ctx.clock.now_unix());
+        let (outcome, finished_job) = match package.next_action() {
             Action::Done(version) => return Ok(Outcome::Delivered(version)),
             Action::Wait => return Ok(Outcome::Ready),
             Action::Paused => return Ok(Outcome::Paused),
-            Action::Fault(_) => StepOutcome::Faulted,
-            Action::Resume => StepOutcome::Resumed,
-            Action::Plan => {
-                let plan = ctx.course.week_plan(id);
-                let brief = json!({
-                    "schema": 1,
-                    "package": id.as_str(),
-                    "objective": plan.map(|p| p.objective.clone()),
-                    "concepts": plan.map(|p| p.concepts.clone()),
-                    "line_targets": {
-                        "theory": ctx.course.settings().line_targets.theory,
-                        "practical": ctx.course.settings().line_targets.practical,
-                        "answers": ctx.course.settings().line_targets.answers,
-                    },
-                });
-                StepOutcome::Planned {
-                    brief: serde_json::to_vec_pretty(&brief).unwrap_or_default(),
+            action => match step(ctx, &package, action) {
+                Ok(done) => done,
+                Err(EngineError::Agent(error)) => {
+                    let Some((kind, reason)) = agent_pause(&error) else {
+                        return Err(EngineError::Agent(error));
+                    };
+                    package.pause(kind, &reason).map_err(EngineError::Package)?;
+                    continue;
                 }
-            }
-            Action::WriteCode => {
-                let done = agent_job(
-                    ctx,
-                    &package,
-                    AgentJob::WriteCode,
-                    committed(&package, "brief.json"),
-                )?;
-                let files = done.files.clone();
-                finished_job = Some(done);
-                StepOutcome::Session(SessionOutcome { files })
-            }
-            Action::Record => {
-                let runs = ctx.runs.get()?;
-                StepOutcome::Recorded(
-                    runs.record_package(ctx.course, &committed(&package, "code/"))
-                        .map_err(EngineError::Run)?,
-                )
-            }
-            Action::WriteDocument(kind) => {
-                let mut inputs = committed(&package, "brief.json");
-                inputs.extend(committed(&package, "code/"));
-                inputs.extend(committed(&package, "runs/"));
-                inputs.extend(committed(&package, "drafts/"));
-                let done = agent_job(ctx, &package, AgentJob::WriteDocument(kind), inputs)?;
-                let files = done.files.clone();
-                finished_job = Some(done);
-                StepOutcome::Session(SessionOutcome { files })
-            }
-            Action::Examine => {
-                let files = judged(&package);
-                let reports = check_reports(ctx.course, files.clone());
-                let review = agent_job(ctx, &package, AgentJob::Review, files)?;
-                let findings = texts(&review.reply, "findings");
-                finished_job = Some(review);
-                StepOutcome::Examined(Examination { reports, findings })
-            }
-            Action::Merge => StepOutcome::Merged,
-            Action::Repair => {
-                let mut inputs = committed(&package, "brief.json");
-                inputs.extend(committed(&package, "runs/"));
-                inputs.extend(judged(&package));
-                let open = conditions_input(&package, |c| {
-                    matches!(c.status, ConditionStatus::Open | ConditionStatus::Edited)
-                });
-                inputs.insert("conditions.json".to_string(), open);
-                let done = agent_job(ctx, &package, AgentJob::Repair, inputs)?;
-                let marks = done.reply["marks"]
-                    .as_array()
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(|m| {
-                                Some(RepairMark {
-                                    number: number(m)?,
-                                    evidence: evidence(m),
-                                })
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let files = done.files.clone();
-                finished_job = Some(done);
-                StepOutcome::Repaired(Repair { files, marks })
-            }
-            Action::Close => {
-                let reports = check_reports(ctx.course, judged(&package));
-                let diff = package.closure_diff();
-                let reviewers = |c: &Condition| {
-                    c.status == ConditionStatus::SelfVerified && !c.finding.from_check()
-                };
-                if !diff.is_empty() || package.conditions().iter().any(reviewers) {
-                    let mut inputs = BTreeMap::from([(
-                        "conditions.json".to_string(),
-                        conditions_input(&package, reviewers),
-                    )]);
-                    for change in diff {
-                        for (side, bytes) in [("before", change.before), ("after", change.after)] {
-                            if let Some(bytes) = bytes {
-                                inputs.insert(format!("diff/{side}/{}", change.path), bytes);
-                            }
-                        }
-                    }
-                    let review = agent_job(ctx, &package, AgentJob::Close, inputs)?;
-                    let verdicts = review.reply["verdicts"]
-                        .as_array()
-                        .map(|items| {
-                            items
-                                .iter()
-                                .filter_map(|v| {
-                                    Some(ReviewVerdict {
-                                        number: number(v)?,
-                                        verdict: verdict(v)?,
-                                        evidence: evidence(v),
-                                    })
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let findings = texts(&review.reply, "findings");
-                    finished_job = Some(review);
-                    StepOutcome::Closed(Closure {
-                        reports,
-                        verdicts,
-                        findings,
-                    })
-                } else {
-                    StepOutcome::Closed(Closure {
-                        reports,
-                        ..Closure::default()
-                    })
-                }
-            }
-            Action::SecondReview => {
-                let mut inputs = judged(&package);
-                let proposed = conditions_input(&package, |c| {
-                    c.status == ConditionStatus::WithdrawalProposed
-                });
-                inputs.insert("conditions.json".to_string(), proposed);
-                let done = agent_job(ctx, &package, AgentJob::SecondReview, inputs)?;
-                let opinions = done.reply["opinions"]
-                    .as_array()
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(|o| {
-                                Some(SecondOpinion {
-                                    number: number(o)?,
-                                    agrees: o["agrees"].as_bool()?,
-                                    evidence: evidence(o),
-                                })
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                finished_job = Some(done);
-                StepOutcome::SecondReviewed(opinions)
-            }
-            Action::Accept => StepOutcome::Accepted,
-            Action::Certify => {
-                let documents = package::DOCUMENTS
-                    .iter()
-                    .filter_map(|kind| {
-                        package.read(&format!("drafts/{kind}.md")).map(|b| {
-                            (
-                                (*kind).to_string(),
-                                String::from_utf8_lossy(&b).into_owned(),
-                            )
-                        })
-                    })
-                    .collect();
-                match page::build(ctx.course, &documents) {
-                    Ok(verified) => StepOutcome::Certified { page: verified },
-                    Err(findings) => {
-                        return Err(EngineError::Page(
-                            findings.into_iter().map(|f| f.0).collect(),
-                        ));
-                    }
-                }
-            }
-            Action::Admit => StepOutcome::Admission(admission_facts(ctx, &package)),
-            Action::Commit => StepOutcome::Committed {
-                at_unix: ctx.clock.now_unix(),
-                tailor_minutes: ctx.tailor_minutes,
+                Err(error) => return Err(error),
             },
-            Action::StartTailoring(_) => StepOutcome::TailoringStarted,
-            Action::Tailor(_) => {
-                return Err(EngineError::Adapter(
-                    "this engine can't run tailoring yet".to_string(),
-                ));
-            }
-            Action::Deliver => StepOutcome::Delivered,
         };
         package.apply(outcome).map_err(EngineError::Package)?;
         if let Some(done) = finished_job {
             ctx.agents.get()?.finish(&done);
         }
     }
+}
+
+/// Does one step and returns its outcome, with the agent job to tidy once the outcome is committed.
+fn step<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    package: &Package,
+    action: Action,
+) -> Result<(StepOutcome, Option<agents::SessionOutcome>), EngineError> {
+    let id = package.id();
+    let mut finished_job = None;
+    let outcome = match action {
+        Action::Done(_) | Action::Wait | Action::Paused => {
+            return Err(EngineError::Adapter(format!(
+                "{action:?} ends the loop; it isn't a step"
+            )));
+        }
+        Action::Fault(_) => StepOutcome::Faulted,
+        Action::Resume => StepOutcome::Resumed,
+        Action::Plan => {
+            let plan = ctx.course.week_plan(id);
+            let brief = json!({
+                "schema": 1,
+                "package": id.as_str(),
+                "objective": plan.map(|p| p.objective.clone()),
+                "concepts": plan.map(|p| p.concepts.clone()),
+                "line_targets": {
+                    "theory": ctx.course.settings().line_targets.theory,
+                    "practical": ctx.course.settings().line_targets.practical,
+                    "answers": ctx.course.settings().line_targets.answers,
+                },
+            });
+            StepOutcome::Planned {
+                brief: serde_json::to_vec_pretty(&brief).unwrap_or_default(),
+            }
+        }
+        Action::WriteCode => {
+            let done = agent_job(
+                ctx,
+                package,
+                AgentJob::WriteCode,
+                committed(package, "brief.json"),
+            )?;
+            let files = done.files.clone();
+            finished_job = Some(done);
+            StepOutcome::Session(SessionOutcome { files })
+        }
+        Action::Record => {
+            let runs = ctx.runs.get()?;
+            StepOutcome::Recorded(
+                runs.record_package(ctx.course, &committed(package, "code/"))
+                    .map_err(EngineError::Run)?,
+            )
+        }
+        Action::WriteDocument(kind) => {
+            let mut inputs = committed(package, "brief.json");
+            inputs.extend(committed(package, "code/"));
+            inputs.extend(committed(package, "runs/"));
+            inputs.extend(committed(package, "drafts/"));
+            let done = agent_job(ctx, package, AgentJob::WriteDocument(kind), inputs)?;
+            let files = done.files.clone();
+            finished_job = Some(done);
+            StepOutcome::Session(SessionOutcome { files })
+        }
+        Action::Examine => {
+            let files = judged(package);
+            let reports = check_reports(ctx.course, files.clone());
+            let review = agent_job(ctx, package, AgentJob::Review, files)?;
+            let findings = texts(&review.reply, "findings");
+            finished_job = Some(review);
+            StepOutcome::Examined(Examination { reports, findings })
+        }
+        Action::Merge => StepOutcome::Merged,
+        Action::Repair => {
+            let mut inputs = committed(package, "brief.json");
+            inputs.extend(committed(package, "runs/"));
+            inputs.extend(judged(package));
+            let open = conditions_input(package, |c| {
+                matches!(c.status, ConditionStatus::Open | ConditionStatus::Edited)
+            });
+            inputs.insert("conditions.json".to_string(), open);
+            let done = agent_job(ctx, package, AgentJob::Repair, inputs)?;
+            let marks = done.reply["marks"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|m| {
+                            Some(RepairMark {
+                                number: number(m)?,
+                                evidence: evidence(m),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let files = done.files.clone();
+            finished_job = Some(done);
+            StepOutcome::Repaired(Repair { files, marks })
+        }
+        Action::Close => {
+            let reports = check_reports(ctx.course, judged(package));
+            let diff = package.closure_diff();
+            let reviewers = |c: &Condition| {
+                c.status == ConditionStatus::SelfVerified && !c.finding.from_check()
+            };
+            if !diff.is_empty() || package.conditions().iter().any(reviewers) {
+                let mut inputs = BTreeMap::from([(
+                    "conditions.json".to_string(),
+                    conditions_input(package, reviewers),
+                )]);
+                for change in diff {
+                    for (side, bytes) in [("before", change.before), ("after", change.after)] {
+                        if let Some(bytes) = bytes {
+                            inputs.insert(format!("diff/{side}/{}", change.path), bytes);
+                        }
+                    }
+                }
+                let review = agent_job(ctx, package, AgentJob::Close, inputs)?;
+                let verdicts = review.reply["verdicts"]
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|v| {
+                                Some(ReviewVerdict {
+                                    number: number(v)?,
+                                    verdict: verdict(v)?,
+                                    evidence: evidence(v),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let findings = texts(&review.reply, "findings");
+                finished_job = Some(review);
+                StepOutcome::Closed(Closure {
+                    reports,
+                    verdicts,
+                    findings,
+                })
+            } else {
+                StepOutcome::Closed(Closure {
+                    reports,
+                    ..Closure::default()
+                })
+            }
+        }
+        Action::SecondReview => {
+            let mut inputs = judged(package);
+            let proposed =
+                conditions_input(package, |c| c.status == ConditionStatus::WithdrawalProposed);
+            inputs.insert("conditions.json".to_string(), proposed);
+            let done = agent_job(ctx, package, AgentJob::SecondReview, inputs)?;
+            let opinions = done.reply["opinions"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|o| {
+                            Some(SecondOpinion {
+                                number: number(o)?,
+                                agrees: o["agrees"].as_bool()?,
+                                evidence: evidence(o),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            finished_job = Some(done);
+            StepOutcome::SecondReviewed(opinions)
+        }
+        Action::Accept => StepOutcome::Accepted,
+        Action::Certify => {
+            let documents = package::DOCUMENTS
+                .iter()
+                .filter_map(|kind| {
+                    package.read(&format!("drafts/{kind}.md")).map(|b| {
+                        (
+                            (*kind).to_string(),
+                            String::from_utf8_lossy(&b).into_owned(),
+                        )
+                    })
+                })
+                .collect();
+            match page::build(ctx.course, &documents) {
+                Ok(verified) => StepOutcome::Certified { page: verified },
+                Err(findings) => {
+                    return Err(EngineError::Page(
+                        findings.into_iter().map(|f| f.0).collect(),
+                    ));
+                }
+            }
+        }
+        Action::Admit => StepOutcome::Admission(admission_facts(ctx, package)),
+        Action::Commit => StepOutcome::Committed {
+            at_unix: ctx.clock.now_unix(),
+            tailor_minutes: ctx.tailor_minutes,
+        },
+        Action::StartTailoring(_) => StepOutcome::TailoringStarted,
+        // The Coach isn't wired in yet, so no attempt proposes a change.
+        Action::Tailor(_) => StepOutcome::Tailored(Tailoring::NoChange),
+        Action::Deliver => StepOutcome::Delivered,
+    };
+    Ok((outcome, finished_job))
 }

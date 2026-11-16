@@ -122,6 +122,10 @@ pub enum AgentError {
     DeadlinePassed { job_id: String },
     /// A job file or staging folder could not be read or written.
     Io { path: PathBuf, reason: String },
+    /// An input holds the target week's accepted text, so nothing was posted.
+    LeakFound { job_id: String, input: String },
+    /// A proof course has no readable accepted text for the target week, so nothing was posted.
+    PrivateCorpusMissing { path: PathBuf },
 }
 
 impl fmt::Display for AgentError {
@@ -132,6 +136,16 @@ impl fmt::Display for AgentError {
             }
             AgentError::DeadlinePassed { job_id } => write!(f, "job {job_id}: the deadline passed"),
             AgentError::Io { path, reason } => write!(f, "can't use {}: {reason}", path.display()),
+            AgentError::LeakFound { job_id, input } => {
+                write!(f, "job {job_id}: input {input} holds accepted text")
+            }
+            AgentError::PrivateCorpusMissing { path } => {
+                write!(
+                    f,
+                    "the accepted-weeks folder is missing: {}",
+                    path.display()
+                )
+            }
         }
     }
 }

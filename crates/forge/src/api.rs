@@ -180,6 +180,13 @@ impl Api {
             Phase::Ready if !requested => {
                 format!("{package} is ready; start it to have it delivered")
             }
+            Phase::Preparing
+                if requested && FileDesk::new(course.dir()).waiting_for_window(id.as_str()) =>
+            {
+                format!(
+                    "{package} is preparing; waiting for your AI tool. Open it and say continue"
+                )
+            }
             _ if requested => {
                 format!("{package} is being made; keep your AI tool open so it can take its jobs")
             }

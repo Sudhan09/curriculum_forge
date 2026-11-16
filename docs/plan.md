@@ -742,7 +742,7 @@ Status: Now
 | Check | `cargo test -p engine --locked` passes |
 | Bar comes from | Brief N14, read as the design's open question records it (one "continue" after the reset); low-level design 9, every error and job case |
 | Depends on | M2.13 |
-| Status | Now |
+| Status | Done |
 
 #### M2.15. Handle faults, disk and file errors in the engine
 
@@ -756,7 +756,7 @@ Status: Now
 | Check | `cargo test -p engine --locked` passes |
 | Bar comes from | Low-level design 9, Phase: one end and every error rows |
 | Depends on | M2.14 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.16. Log each step as JSON lines
 
@@ -1943,6 +1943,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:25 | M2.11 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:32 | M2.12 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:34 | M2.13 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:38 | M2.14 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

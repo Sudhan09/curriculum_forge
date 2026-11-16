@@ -1,0 +1,187 @@
+//! Agent jobs that wait, go stale, come back refused or can't be posted, each handled as the error table says.
+#![allow(clippy::expect_used, reason = "tests may unwrap")]
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use agents::{AgentError, AgentSettings, Agents, JobState};
+use course::{Course, PackageId};
+use engine::{Clock, Context, OnFirstUse, Outcome, run_package};
+use package::{Package, PauseKind};
+use runs::Runs;
+use testkit::{FakeClock, FakeDesk, FakeLab, TempDir};
+
+const JOB_MINUTES: u64 = 30;
+const POLL_SECONDS: u64 = 5;
+
+struct Fixture {
+    _dir: TempDir,
+    desk_dir: TempDir,
+    course: Course,
+    id: PackageId,
+    desk: FakeDesk,
+    clock: FakeClock,
+}
+
+fn fixture() -> Fixture {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let desk_dir = TempDir::new("desk").expect("a desk folder");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    Package::open(&course, &id)
+        .expect("open P01")
+        .request()
+        .expect("the learner asks");
+    Fixture {
+        _dir: dir,
+        desk_dir,
+        course,
+        id,
+        desk: FakeDesk::default(),
+        clock: FakeClock::at(1_000),
+    }
+}
+
+fn run(f: &Fixture) -> Outcome {
+    let desk = f.desk.clone();
+    let desk_dir = f.desk_dir.path().to_path_buf();
+    let agents = OnFirstUse::new(move || {
+        Ok(Agents::new(
+            desk.clone(),
+            AgentSettings {
+                desk_dir: desk_dir.clone(),
+                job_minutes: JOB_MINUTES,
+                poll_every: Duration::from_secs(POLL_SECONDS),
+            },
+        ))
+    });
+    let runs = OnFirstUse::new(|| Ok(Runs::new(FakeLab::default())));
+    let ctx = Context {
+        course: &f.course,
+        agents: &agents,
+        runs: &runs,
+        clock: &f.clock,
+        tailor_minutes: 60,
+    };
+    run_package(&ctx, &f.id).expect("the loop ends")
+}
+
+fn count(roles: &[String], role: &str) -> usize {
+    roles.iter().filter(|r| *r == role).count()
+}
+
+fn pause_kind(f: &Fixture) -> Option<PauseKind> {
+    Package::open(&f.course, &f.id)
+        .expect("open P01")
+        .pause_record()
+        .map(|p| p.kind)
+}
+
+#[test]
+fn a_job_nobody_takes_for_hours_loses_no_step() {
+    let f = fixture();
+    let hours = 3 * 3600 / POLL_SECONDS;
+    f.desk.delay(
+        "write-theory",
+        vec![JobState::Waiting; usize::try_from(hours).expect("a count")],
+    );
+    assert_eq!(run(&f), Outcome::Delivered(1));
+    assert!(f.clock.now_unix() >= 1_000 + 3 * 3600, "it waited hours");
+    let roles = f.desk.roles();
+    for role in ["write-code", "write-theory", "write-practical", "review"] {
+        assert_eq!(count(&roles, role), 1, "{role} ran once");
+    }
+}
+
+#[test]
+fn a_taken_job_unanswered_is_posted_fresh_and_no_step_is_lost() {
+    let f = fixture();
+    let polls = usize::try_from(JOB_MINUTES * 60 / POLL_SECONDS + 10).expect("a count");
+    f.desk.delay(
+        "write-theory",
+        vec![JobState::Taken { since_unix: 1_000 }; polls],
+    );
+    assert_eq!(run(&f), Outcome::Delivered(1));
+    let theory: Vec<String> = f
+        .desk
+        .job_ids()
+        .into_iter()
+        .filter(|id| id.contains("write-theory"))
+        .collect();
+    assert_eq!(theory.len(), 2, "closed as stale and posted fresh");
+    assert!(theory[0].ends_with("-a1") && theory[1].ends_with("-a2"));
+    assert_eq!(
+        count(&f.desk.roles(), "write-code"),
+        1,
+        "the code step stayed done"
+    );
+}
+
+#[test]
+fn a_reply_refused_twice_is_posted_fresh() {
+    let f = fixture();
+    f.desk.delay("write-theory", vec![JobState::RefusedTwice]);
+    assert_eq!(run(&f), Outcome::Delivered(1));
+    assert_eq!(count(&f.desk.roles(), "write-theory"), 2);
+}
+
+#[test]
+fn refused_twice_again_is_an_engine_fault_pause() {
+    let f = fixture();
+    f.desk.delay("write-theory", vec![JobState::RefusedTwice]);
+    f.desk.delay("write-theory", vec![JobState::RefusedTwice]);
+    assert_eq!(run(&f), Outcome::Paused);
+    assert_eq!(pause_kind(&f), Some(PauseKind::EngineFault));
+    let package = Package::open(&f.course, &f.id).expect("open P01");
+    assert_eq!(
+        package.pause_record().map(|p| p.action),
+        Some("WriteDocument(\"theory\")".to_string()),
+        "only that step paused"
+    );
+    assert!(package.read("drafts/theory.md").is_none());
+    assert!(
+        package.read("brief.json").is_some(),
+        "earlier steps stay done"
+    );
+}
+
+#[test]
+fn a_leak_is_an_engine_fault_pause() {
+    let f = fixture();
+    f.desk.fail_next_post(AgentError::LeakFound {
+        job_id: "P01-v1-0002-write-code-a1".to_string(),
+        input: "brief.json".to_string(),
+    });
+    assert_eq!(run(&f), Outcome::Paused);
+    assert_eq!(pause_kind(&f), Some(PauseKind::EngineFault));
+    assert!(f.desk.roles().is_empty(), "nothing was posted");
+}
+
+#[test]
+fn a_missing_private_folder_pauses_until_it_returns() {
+    let f = fixture();
+    f.desk.fail_next_post(AgentError::PrivateCorpusMissing {
+        path: PathBuf::from("/private/accepted"),
+    });
+    assert_eq!(run(&f), Outcome::Paused);
+    assert_eq!(pause_kind(&f), Some(PauseKind::Automatic));
+    f.clock
+        .sleep(Duration::from_secs(package::AUTOMATIC_WAIT_SECONDS));
+    assert_eq!(
+        run(&f),
+        Outcome::Delivered(1),
+        "the pause wakes by itself once the folder is back"
+    );
+}
+
+#[test]
+fn an_engine_fault_pause_retries_after_ten_minutes() {
+    let f = fixture();
+    f.desk.delay("write-theory", vec![JobState::RefusedTwice]);
+    f.desk.delay("write-theory", vec![JobState::RefusedTwice]);
+    assert_eq!(run(&f), Outcome::Paused);
+    f.clock.sleep(Duration::from_secs(9 * 60));
+    assert_eq!(run(&f), Outcome::Paused, "not yet");
+    f.clock.sleep(Duration::from_secs(60));
+    assert_eq!(run(&f), Outcome::Delivered(1));
+}

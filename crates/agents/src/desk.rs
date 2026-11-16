@@ -150,6 +150,13 @@ impl FileDesk {
         jobs
     }
 
+    /// Whether a job of this package is posted and no window has taken it.
+    pub fn waiting_for_window(&self, package: &str) -> bool {
+        self.open_jobs()
+            .iter()
+            .any(|(ticket, folder)| ticket.package == package && !folder.join(LEASE).exists())
+    }
+
     /// The MCP side: gives this window the job it already holds, or leases it the oldest free one.
     pub fn take(&self, window: &str, tool: &str, now_unix: u64) -> Result<Taken, AgentError> {
         let jobs = self.open_jobs();

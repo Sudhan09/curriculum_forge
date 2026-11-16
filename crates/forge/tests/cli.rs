@@ -230,3 +230,47 @@ fn the_example_settings_file_loads() {
     .expect("copy the example");
     assert_eq!(status(&s)["phase"], "preparing");
 }
+
+#[test]
+fn status_says_waiting_for_your_ai_tool_while_a_job_is_untaken() {
+    use agents::{FileDesk, JobDesk, JobTicket};
+    let s = setup();
+    let course = Course::open(s.course.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    Package::open(&course, &id)
+        .expect("open P01")
+        .request()
+        .expect("the learner asks");
+    let staging = s.desk.path().join("P01-v1-0002-write-code-a1");
+    fs::create_dir_all(&staging).expect("a staging folder");
+    for name in ["brief.md", "manifest.json"] {
+        fs::write(staging.join(name), "{}").expect("a staged file");
+    }
+    let ticket = JobTicket {
+        job_id: "P01-v1-0002-write-code-a1".to_string(),
+        package: "P01".to_string(),
+        role: "write-code".to_string(),
+        staging_folder: staging.clone(),
+        brief_path: staging.join("brief.md"),
+        reply_schema_path: None,
+        continue_helper: None,
+        posted_unix: 1_000,
+    };
+    let desk = FileDesk::new(s.course.path());
+    desk.post(&ticket).expect("the job is posted");
+    let message = status(&s)["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        message.contains("waiting for your AI tool"),
+        "status said: {message}"
+    );
+    desk.take("window-1", "codex", 1_010)
+        .expect("a window takes it");
+    let message = status(&s)["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(!message.contains("waiting for your AI tool"));
+}
