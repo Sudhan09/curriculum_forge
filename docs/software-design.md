@@ -8,8 +8,8 @@ The /software-design skill keeps this file. Each stage marks itself approved her
 | Stage | Command | Doc | Status | Approved on |
 | --- | --- | --- | --- | --- |
 | 1 Discovery | /software-design-discovery | docs/brief.md | Approved | 2026-11-16 |
-| 2 Shaping | /software-design-shaping | docs/pitch.md | In progress | |
-| 3 High-level design | /software-design-hld | docs/design.md | Not started | |
+| 2 Shaping | /software-design-shaping | docs/pitch.md | Approved | 2026-11-16 |
+| 3 High-level design | /software-design-hld | docs/design.md | In progress | |
 | 4 Low-level design | /software-design-lld | docs/low-level-design.md | Not started | |
 | 5 Planning | /software-design-plan | docs/plan.md | Not started | |
 | 6 Build loop | /software-design-build | The plan's progress log | Not started | |
@@ -24,6 +24,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | Date | Stage | Decision | Note |
 | --- | --- | --- | --- |
 | 2026-11-16 | 1 Discovery | Brief approved (v1, tag brief-1) | Round 1 covers only the five AI Engineering proof weeks; all tests wait until stage 5 is approved |
+| 2026-11-16 | 2 Shaping | Go; pitch approved (v2, tag pitch-1) | Size limit 29 sessions, must-haves 17; engine drives the loop; MCP is round 1's front door; warehouses are plain folders |
 
 ## Earlier rounds
 

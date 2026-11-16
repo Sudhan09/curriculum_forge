@@ -185,6 +185,33 @@ A15. Scout and Designer, in order, before any package is made (owner, 2026-11-16
 - Name: "Designer" everywhere. Its visualization plan is per topic: one main visualization and at most one helper;
   a concept or exercise that works differently names its own (owner, 2026-11-16).
 
+A16. Own engine, internal API and MCP server, all in V1 (owner, 2026-11-16, corrected the same day)
+- V1 has both: a rigorous, reliable and efficient internal API and orchestration engine that runs the whole
+  workflow (Scout, Designer, Package Maker, Coach, Independent Reviewer), and an MCP server that gives outside
+  AI agents and apps standard access to the engine's tools.
+- Internal API: connects curriculum_forge's parts and manages curriculum generation, package creation, agent
+  coordination and quality review.
+- Shared core: the internal API and the MCP server use the same engine, with no duplicated functions.
+- The agents do not need MCP to talk to or coordinate with each other.
+- The engine drives the loop as fixed code, step by step, and starts each agent as a fresh session on the
+  learner's own AI plan. The forge skill only passes commands to it (owner, 2026-11-16).
+- The MCP server is built in round 1 as the front door from Claude Code and Codex to the engine (owner, 2026-11-16).
+- Priority: a robust, autonomous orchestration system with strict quality control, efficient resource use and
+  reliable agent coordination, meeting all 32 goals without study_master's overengineering.
+
+A17. Three warehouse layers, logical only (owner proposal, Claude agreed, 2026-11-16)
+- Research Warehouse: verified skills, sources, subject knowledge and research findings (filled by the Scout).
+- Design Warehouse: curriculum structures, learning paths, adaptability rules and visualization plans (filled by
+  the Designer).
+- Package Warehouse: generated packages, revisions, quality reports and approved learning materials (filled by the
+  Package Maker, Coach and Reviewer loop).
+- Every agent reaches them through the same internal API.
+- Logical layers only: plain folders inside each course on the learner's computer, never separate services or
+  databases.
+- Revisions keep only delivered versions plus the latest draft; no full version system (study_master's was overhead).
+- Why it helps: research is made once and reused by every package (a big usage saving), and pause and resume are
+  simple because each agent's finished work is already saved in its layer.
+
 ====================================================================
 PART B. THE OWNER'S 32 GOALS (from ~/goals.txt, every principle kept)
 ====================================================================
