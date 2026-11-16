@@ -6,7 +6,7 @@ Brief: [brief.md](brief.md) (brief-1)
 Pitch: [pitch.md](pitch.md) (pitch-3)
 High-level design: [design.md](design.md) (design-2)
 Low-level design: [low-level-design.md](low-level-design.md) (low-level-design-1)
-Status: Approved
+Status: Running
 
 The build loop runs this plan one card at a time. A newcomer who reads it from the top can build round 1 without
 asking anyone. Each fact decided earlier stays in its own doc, and the cards link to it.
