@@ -662,6 +662,7 @@ impl<L: Lab> Runs<L> {
                 shown: sample.shown.clone(),
                 output: None,
                 failed: true,
+                varies: sample.varies,
             })
             .collect();
         let inputs_of = |section: usize| {

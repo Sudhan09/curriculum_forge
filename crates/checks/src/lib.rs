@@ -3,6 +3,7 @@
 mod coverage;
 mod lines;
 mod prose;
+mod replay;
 mod shape;
 mod words;
 
@@ -58,6 +59,8 @@ pub struct CheckInputs {
     pub line_targets: BTreeMap<String, u32>,
     /// The package's week plan, when the course has one for it.
     pub plan: Option<WeekPlan>,
+    /// replay/report.json for these files, which Output replay reads; it is never one of the judged files.
+    pub report: Vec<u8>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub hashes: BTreeMap<String, String>,
 }
@@ -78,6 +81,7 @@ impl CheckInputs {
         CheckInputs {
             line_targets,
             plan: None,
+            report: Vec::new(),
             files,
             hashes,
         }
@@ -109,6 +113,13 @@ impl CheckInputs {
         self
     }
 
+    /// The same inputs with the replay report the Record step made for these files.
+    #[must_use]
+    pub fn with_report(mut self, report: Vec<u8>) -> CheckInputs {
+        self.report = report;
+        self
+    }
+
     /// A draft document's text by kind, if the package has it.
     pub fn document(&self, kind: &str) -> Option<String> {
         self.files
@@ -134,7 +145,13 @@ pub(crate) struct Check {
     pub run: fn(&CheckInputs) -> Vec<CheckFinding>,
 }
 
-const CHECKS: &[Check] = &[coverage::CHECK, lines::CHECK, shape::CHECK, words::CHECK];
+const CHECKS: &[Check] = &[
+    coverage::CHECK,
+    lines::CHECK,
+    replay::CHECK,
+    shape::CHECK,
+    words::CHECK,
+];
 
 fn report(check: &Check, inputs: &CheckInputs, findings: Vec<CheckFinding>) -> CheckReport {
     CheckReport {

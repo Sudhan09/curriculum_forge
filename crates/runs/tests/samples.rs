@@ -238,3 +238,13 @@ fn a_link_in_two_documents_is_fetched_once() {
     .expect("recorded");
     assert_eq!(links.asked.lock().expect("asked").len(), 1);
 }
+
+#[test]
+fn output_said_to_vary_is_marked() {
+    let found = runs::find(
+        "## A\n\n```python\nprint(time())\n```\n\nIt prints something like:\n\n```text\n0.12\n```\n\n\
+```python\n>>> time()\n0.5\n```\n\nThe number will differ on your machine.\n\n```python\nprint(1)\n```\n\n```text\n1\n```\n",
+    );
+    let varies: Vec<bool> = found.samples.iter().map(|s| s.varies).collect();
+    assert_eq!(varies, [true, true, false]);
+}

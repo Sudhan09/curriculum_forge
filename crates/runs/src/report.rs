@@ -30,6 +30,9 @@ pub struct SampleRun {
     pub shown: Option<String>,
     pub output: Option<String>,
     pub failed: bool,
+    /// Its output varies between runs, so a check masks the digits.
+    #[serde(default)]
+    pub varies: bool,
 }
 
 /// A web link's answer: its HTTP status, or 0 when nothing answered.

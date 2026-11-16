@@ -1154,7 +1154,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | Brief N12, N13 |
 | Depends on | M6.4 |
-| Status | Now |
+| Status | Done |
 
 #### M6.6. Check for accepted text and terms taught before use
 
@@ -1168,7 +1168,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | Brief N6, N11; the repo's G7 |
 | Depends on | M6.5 |
-| Status | Waiting |
+| Status | Now |
 
 #### M6.7. Check answers and answer leaks
 
@@ -2091,6 +2091,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 23:40 | M4 fix | Sol's three review rounds of M4 are closed: round 1's nine and round 2's five fixed; round 3's four fixed and proved by tests that fail without them (a pipe swapped in during a hand-in, a tilde fence, usage while paused or delivered, a later turn's pending tokens) | commit, push |
 | 2026-11-16 22:39 | M6.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 22:41 | M6.4 | Done in 1 attempt(s) | commit |
+| 2026-11-16 22:47 | M6.5 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

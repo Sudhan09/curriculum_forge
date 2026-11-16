@@ -245,9 +245,12 @@ fn check_reports(
     course: &Course,
     package: &Package,
     files: BTreeMap<String, Vec<u8>>,
+    report: &[u8],
 ) -> Result<BTreeMap<String, Vec<u8>>, EngineError> {
     let runs = committed(package, "runs/");
-    let inputs = CheckInputs::new(course, files).with_plan(course.week_plan(package.id()));
+    let inputs = CheckInputs::new(course, files)
+        .with_plan(course.week_plan(package.id()))
+        .with_report(report.to_vec());
     let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
     reports.push(page_report(course, &inputs));
     reports.push(runs_report(&runs, &inputs));
@@ -747,8 +750,9 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Examine => {
             let report = replay_report(ctx, package)?;
-            let files = judged(package);
-            let reports = check_reports(ctx.course, package, files.clone())?;
+            let mut files = judged(package);
+            let reports = check_reports(ctx.course, package, files.clone(), &report)?;
+            files.insert(package::REPORT.to_string(), report.clone());
             let review = agent_job(ctx, package, AgentJob::Review, files)?;
             let findings = texts(&review.reply, "findings");
             finished_job = Some(review);
@@ -788,7 +792,7 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Close => {
             let report = replay_report(ctx, package)?;
-            let reports = check_reports(ctx.course, package, judged(package))?;
+            let reports = check_reports(ctx.course, package, judged(package), &report)?;
             let diff = package.closure_diff();
             let reviewers = |c: &Condition| {
                 c.status == ConditionStatus::SelfVerified && !c.finding.from_check()

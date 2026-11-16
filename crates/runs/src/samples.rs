@@ -21,6 +21,8 @@ pub struct Sample {
     pub kind: SampleKind,
     pub code: String,
     pub shown: Option<String>,
+    /// The words before the shown output say it varies ("something like", "will differ"), so its digits are masked.
+    pub varies: bool,
 }
 
 /// A text block a document names as a file, which the code after it reads.
@@ -49,6 +51,8 @@ struct Block {
     /// Paragraphs between the block before it and this one, when that block was code.
     after_code: Option<usize>,
     hardware: bool,
+    /// The line of its closing fence, counted from 0.
+    end: usize,
 }
 
 /// The text inside the backticks right after a marker, as in "Save this as `x.py`".
@@ -121,6 +125,7 @@ fn blocks(text: &str, links: &mut Vec<String>) -> Vec<Block> {
                 raw.to_string()
             };
             if line.trim_start().starts_with("```") {
+                block.end = n;
                 found.push(open.take().unwrap_or_else(|| unreachable!()));
                 intro.clear();
                 paragraphs = 0;
@@ -154,6 +159,7 @@ fn blocks(text: &str, links: &mut Vec<String>) -> Vec<Block> {
                 intro: intro.join("\n"),
                 after_code: last_was_code.then_some(paragraphs),
                 hardware: callout == "hardware",
+                end: n,
                 language: language.clone(),
             });
             last_was_code = language == "python" || language == "py";
@@ -182,6 +188,7 @@ fn blocks(text: &str, links: &mut Vec<String>) -> Vec<Block> {
 
 /// Finds the samples, input files and web links in one document's text.
 pub fn find(text: &str) -> Found {
+    let lines: Vec<&str> = text.lines().collect();
     let mut found = Found::default();
     let mut paired: Option<usize> = None;
     for block in blocks(text, &mut found.links) {
@@ -204,6 +211,7 @@ pub fn find(text: &str) -> Found {
                 .filter(|_| block.after_code.is_some_and(|p| p <= 1))
             {
                 found.samples[i].shown = Some(block.text);
+                found.samples[i].varies = varies(&block.intro);
             }
             continue;
         }
@@ -225,11 +233,16 @@ pub fn find(text: &str) -> Found {
             _ => SampleKind::Script,
         };
         let session = matches!(kind, SampleKind::Session(_));
+        let after = lines
+            .get(block.end + 1..lines.len().min(block.end + 4))
+            .unwrap_or_default()
+            .join("\n");
         found.samples.push(Sample {
             line: block.line,
             section: block.section,
             kind,
             shown: session.then(|| block.text.clone()),
+            varies: session && varies(&after),
             code: block.text,
         });
         if !session {
@@ -237,6 +250,12 @@ pub fn find(text: &str) -> Found {
         }
     }
     found
+}
+
+/// Whether prose says the output after it varies, as G5 reads it.
+fn varies(prose: &str) -> bool {
+    let prose = prose.to_lowercase();
+    prose.contains("something like") || prose.contains("will differ")
 }
 
 /// A session's statements: each `>>>` line with its `...` lines.
