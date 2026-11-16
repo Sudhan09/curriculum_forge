@@ -11,6 +11,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "testkit",
+ "tracing",
 ]
 
 [[package]]
@@ -107,6 +108,7 @@ dependencies = [
  "runs",
  "serde_json",
  "testkit",
+ "tracing",
 ]
 
 [[package]]
@@ -129,6 +131,7 @@ dependencies = [
  "serde",
  "serde_json",
  "testkit",
+ "tracing",
 ]
 
 [[package]]
@@ -163,6 +166,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "once_cell"
+version = "1.21.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
 name = "package"
 version = "0.1.0"
 dependencies = [
@@ -184,6 +193,12 @@ dependencies = [
  "sha2",
  "testkit",
 ]
+
+[[package]]
+name = "pin-project-lite"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
 name = "proc-macro2"
@@ -379,6 +394,25 @@ dependencies = [
  "engine",
  "runs",
  "serde_json",
+]
+
+[[package]]
+name = "tracing"
+version = "0.1.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+dependencies = [
+ "pin-project-lite",
+ "tracing-core",
+]
+
+[[package]]
+name = "tracing-core"
+version = "0.1.36"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+dependencies = [
+ "once_cell",
 ]
 
 [[package]]

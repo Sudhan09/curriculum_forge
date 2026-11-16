@@ -9,6 +9,7 @@ publish.workspace = true
 files = { path = "../files" }
 serde.workspace = true
 serde_json.workspace = true
+tracing.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]

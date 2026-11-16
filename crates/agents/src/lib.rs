@@ -198,6 +198,40 @@ impl<D: JobDesk> Agents<D> {
                 (timing.now_unix)(),
             )?;
             self.desk.post(&ticket)?;
+            let brief = std::fs::read(&ticket.brief_path).unwrap_or_default();
+            tracing::info!(
+                event = "job_posted",
+                package = %request.package,
+                step = request.step,
+                session = %ticket.job_id,
+                role = %ticket.role,
+                inputs = request.inputs.len(),
+                brief_bytes = brief.len(),
+                brief_hash = %staging::hash(&brief),
+            );
+            let mut taken = false;
+            let answered = |reply: &Value, files: &BTreeMap<String, Vec<u8>>| {
+                let text = reply.to_string();
+                tracing::info!(
+                    event = "job_answered",
+                    package = %request.package,
+                    step = request.step,
+                    session = %ticket.job_id,
+                    reply_bytes = text.len(),
+                    reply_hash = %staging::hash(text.as_bytes()),
+                    files = files.len(),
+                    duration_ms = (timing.now_unix)().saturating_sub(ticket.posted_unix) * 1000,
+                );
+            };
+            let reissued = |why: &str| {
+                tracing::warn!(
+                    event = "job_reissued",
+                    package = %request.package,
+                    step = request.step,
+                    session = %ticket.job_id,
+                    why,
+                );
+            };
             loop {
                 if request
                     .deadline_unix
@@ -206,6 +240,7 @@ impl<D: JobDesk> Agents<D> {
                     if let JobState::Replied { reply, files } =
                         self.desk.close(&ticket, "deadline")?
                     {
+                        answered(&reply, &files);
                         return Ok(SessionOutcome {
                             job_id: ticket.job_id,
                             reply,
@@ -218,14 +253,24 @@ impl<D: JobDesk> Agents<D> {
                 }
                 match self.desk.poll(&ticket)? {
                     JobState::Replied { reply, files } => {
+                        answered(&reply, &files);
                         return Ok(SessionOutcome {
                             job_id: ticket.job_id,
                             reply,
                             files,
                         });
                     }
-                    JobState::Closed => break,
+                    JobState::Closed => {
+                        reissued("closed");
+                        break;
+                    }
                     JobState::RefusedTwice => {
+                        tracing::warn!(
+                            event = "reply_refused",
+                            package = %request.package,
+                            step = request.step,
+                            session = %ticket.job_id,
+                        );
                         self.desk.close(&ticket, "refused twice")?;
                         if fresh_after_refusals {
                             return Err(AgentError::WrongShape {
@@ -233,6 +278,7 @@ impl<D: JobDesk> Agents<D> {
                             });
                         }
                         fresh_after_refusals = true;
+                        reissued("refused twice");
                         break;
                     }
                     JobState::Taken { since_unix }
@@ -242,13 +288,25 @@ impl<D: JobDesk> Agents<D> {
                         if let JobState::Replied { reply, files } =
                             self.desk.close(&ticket, "no reply in time")?
                         {
+                            answered(&reply, &files);
                             return Ok(SessionOutcome {
                                 job_id: ticket.job_id,
                                 reply,
                                 files,
                             });
                         }
+                        reissued("no reply in time");
                         break;
+                    }
+                    JobState::Taken { .. } if !taken => {
+                        taken = true;
+                        tracing::info!(
+                            event = "job_taken",
+                            package = %request.package,
+                            step = request.step,
+                            session = %ticket.job_id,
+                        );
+                        (timing.sleep)(self.settings.poll_every)
                     }
                     JobState::Waiting | JobState::Taken { .. } => {
                         (timing.sleep)(self.settings.poll_every)

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use serde::Serialize;
 
 use crate::api::{Api, ApiError};
+use crate::log::{JsonLines, Sink};
 use crate::settings::Settings;
 
 const USAGE: &str = "usage: forge start-package ID [--remake] [--course DIR] | forge package-status ID [--course DIR] | forge mcp";
@@ -58,6 +59,14 @@ fn api_failure(e: &ApiError) -> ExitCode {
     fail(&format!("{} ({})", e, e.code()), 1)
 }
 
+/// Serves MCP with its log lines on standard error, since standard output carries MCP messages.
+fn serve_logged(api: &Api) -> std::io::Result<()> {
+    let sink = Sink::Stream(std::sync::Mutex::new(Box::new(std::io::stderr())));
+    let level = api.settings().log_level.clone();
+    let _set = tracing::subscriber::set_global_default(JsonLines::new(sink, &level));
+    crate::mcp::serve(api)
+}
+
 /// Runs one command from the program's arguments.
 pub fn main(args: &[String]) -> ExitCode {
     let settings = match Settings::load() {
@@ -80,11 +89,18 @@ pub fn main(args: &[String]) -> ExitCode {
         ("package-status", Some(id)) => api
             .package_status(course, id)
             .map_or_else(|e| api_failure(&e), |s| print(&s)),
-        ("job", Some(id)) => match api.run_job(course, id) {
-            Ok(_) => ExitCode::SUCCESS,
-            Err(e) => api_failure(&e),
-        },
-        ("mcp", None) => match crate::mcp::serve(&api) {
+        ("job", Some(id)) => {
+            if let Ok(dir) = api.settings().course_dir(course) {
+                let sink = Sink::Packages(dir, std::sync::Mutex::new(Box::new(std::io::stderr())));
+                let level = api.settings().log_level.clone();
+                let _set = tracing::subscriber::set_global_default(JsonLines::new(sink, &level));
+            }
+            match api.run_job(course, id) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(e) => api_failure(&e),
+            }
+        }
+        ("mcp", None) => match serve_logged(&api) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fail(&e.to_string(), 1),
         },

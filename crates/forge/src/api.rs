@@ -232,6 +232,13 @@ impl Api {
         loop {
             let now = SystemClock.now_unix();
             if let Taken::Job(ticket) = desk.take(window, tool, now).map_err(ApiError::Agent)? {
+                tracing::info!(
+                    event = "job_taken",
+                    package = %ticket.package,
+                    session = %ticket.job_id,
+                    role = %ticket.role,
+                    tool,
+                );
                 return Ok(NextJob::Job(ticket));
             }
             if !self.work_left(&course) {
@@ -263,7 +270,10 @@ impl Api {
         let (result, error, message) = match result {
             Submitted::Accepted => ("accepted", None, "Kept; ask for the next job".to_string()),
             Submitted::Refused(why) => (
-                "refused",
+                {
+                    tracing::warn!(event = "reply_refused", session = job_id, error = %why);
+                    "refused"
+                },
                 Some(why),
                 "Fix the reply once with the same helper, then hand it in again".to_string(),
             ),

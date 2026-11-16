@@ -4,7 +4,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::panic::AssertUnwindSafe;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use agents::{AgentError, AgentJob, AgentRequest, Agents, JobDesk, Timing};
 use checks::{CheckFinding, CheckInputs, CheckReport, Mode};
@@ -191,9 +191,10 @@ fn crashed(report: &CheckReport) -> bool {
 /// Runs the checks again once if one crashed; a second crash is a fault in forge, never a finding.
 fn rerun_a_crash_once(run: impl Fn() -> Vec<CheckReport>) -> Result<Vec<CheckReport>, EngineError> {
     let first = run();
-    if !first.iter().any(crashed) {
+    let Some(crash) = first.iter().find(|r| crashed(r)) else {
         return Ok(first);
-    }
+    };
+    tracing::warn!(event = "check_rerun", check = %crash.check);
     let second = run();
     match second.iter().find(|r| crashed(r)) {
         Some(report) => Err(EngineError::Bug(format!(
@@ -366,6 +367,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
     loop {
         package.use_time(ctx.clock.now_unix());
         let action = package.next_action();
+        let started = Instant::now();
         let (outcome, finished_job) = match action {
             Action::Done(version) => return Ok(Outcome::Delivered(version)),
             Action::Wait => return Ok(Outcome::Ready),
@@ -385,9 +387,42 @@ pub fn run_package<D: JobDesk, L: Lab>(
             settle(&mut package, &action, error)?;
             continue;
         }
+        log_step(&package, &action, started);
         if let Some(done) = finished_job {
             ctx.agents.get()?.finish(&done);
         }
+    }
+}
+
+/// One info line for the committed step, and one more for the steps the events table names.
+fn log_step(package: &Package, action: &Action, started: Instant) {
+    let id = package.id().as_str();
+    let state = package.state();
+    tracing::info!(
+        event = "step_committed",
+        package = id,
+        step = state.step,
+        action = ?action,
+        duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+    );
+    let version = state.version;
+    match action {
+        Action::Certify => tracing::info!(
+            event = "package_certified",
+            package = id,
+            version = version + 1
+        ),
+        Action::Admit if state.phase != Phase::Ready => {
+            let stale = package
+                .read("admission-refused.json")
+                .and_then(|b| serde_json::from_slice::<package::Refusal>(&b).ok())
+                .map(|r| r.stale.join(", "))
+                .unwrap_or_default();
+            tracing::info!(event = "admission_refused", package = id, stale);
+        }
+        Action::Commit => tracing::info!(event = "package_committed", package = id),
+        Action::Deliver => tracing::info!(event = "version_delivered", package = id, version),
+        _ => {}
     }
 }
 
@@ -405,16 +440,36 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, EngineError>) -> Result<T, Engine
 
 /// Settles a failed step: after commit it kills that tailoring attempt; before, it pauses that step.
 fn settle(package: &mut Package, action: &Action, error: EngineError) -> Result<(), EngineError> {
+    let id = package.id().as_str().to_string();
     if package.state().phase == Phase::Committed {
         return match action {
-            Action::Tailor(_) => package
-                .apply(StepOutcome::Tailored(Tailoring::Dead))
-                .map_err(EngineError::Package),
+            Action::Tailor(attempt) => {
+                tracing::info!(event = "tailoring_change_dropped", package = id, attempt, error = %error);
+                package
+                    .apply(StepOutcome::Tailored(Tailoring::Dead))
+                    .map_err(EngineError::Package)
+            }
             _ => Err(error),
         };
     }
     let (kind, reason) = pause_for(&error);
-    package.pause(kind, &reason).map_err(|_| error)
+    let step = package.state().step;
+    let event = pause_event(&error, kind);
+    tracing::error!(event, package = id, step, action = ?action, error = %reason);
+    package.pause(kind, &reason).map_err(|_| error)?;
+    tracing::info!(event = "package_paused", package = id, step, kind = ?kind);
+    Ok(())
+}
+
+/// The error event's name: a fault in forge, or what the learner can fix.
+fn pause_event(error: &EngineError, kind: PauseKind) -> &'static str {
+    match error {
+        _ if kind == PauseKind::EngineFault => "engine_fault",
+        EngineError::Run(_) | EngineError::Adapter(_) => "lab_unavailable",
+        EngineError::Package(PackageError::Files(FilesError::DiskFull { .. })) => "disk_full",
+        EngineError::Agent(AgentError::PrivateCorpusMissing { .. }) => "private_folder_missing",
+        _ => "files_unusable",
+    }
 }
 
 /// The pause an error calls for in preparation: automatic for the lab, the disk and files, a fault for forge's own bugs.
@@ -481,9 +536,14 @@ fn step<D: JobDesk, L: Lab>(
                     "answers": ctx.course.settings().line_targets.answers,
                 },
             });
-            StepOutcome::Planned {
-                brief: serde_json::to_vec_pretty(&brief).unwrap_or_default(),
-            }
+            let brief = serde_json::to_vec_pretty(&brief).unwrap_or_default();
+            tracing::debug!(
+                event = "brief_size",
+                package = id.as_str(),
+                brief_bytes = brief.len(),
+                brief_hash = %files::FileHash::of(&brief),
+            );
+            StepOutcome::Planned { brief }
         }
         Action::WriteCode => {
             let done = agent_job(

@@ -770,7 +770,7 @@ Status: Now
 | Check | `cargo test -p forge -p engine --locked` passes |
 | Bar comes from | Low-level design 7, the never-log table |
 | Depends on | M2.15 |
-| Status | Now |
+| Status | Done |
 
 ### M3. Course data
 
@@ -792,7 +792,7 @@ Status: Waiting
 | Check | `cargo test -p course --locked` passes |
 | Bar comes from | Low-level design 9, the course row |
 | Depends on | M2.16 |
-| Status | Waiting |
+| Status | Now |
 
 #### M3.2. Load templates, tone rules, the picture map, the lab and the profile
 
@@ -1946,6 +1946,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:34 | M2.13 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:38 | M2.14 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:43 | M2.15 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:47 | M2.16 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
