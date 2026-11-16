@@ -2091,6 +2091,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 22:06 | M6.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 23:10 | M5 fix | Sol's M5 review round 1: twelve fixed (safe file names, link-free bounded reads, pytest never shadowed, a size check after each run, capped sample output, per-section folders) | commit, push |
 | 2026-11-16 23:40 | M4 fix | Sol's three review rounds of M4 are closed: round 1's nine and round 2's five fixed; round 3's four fixed and proved by tests that fail without them (a pipe swapped in during a hand-in, a tilde fence, usage while paused or delivered, a later turn's pending tokens) | commit, push |
+| 2026-11-17 00:10 | M5 fix | Sol's M5 review is closed after three rounds: round 2's three fixed, and round 3's three fixed and proved by tests that fail without them (a big set of large items within the lab's memory, a surrogate failing its print, nothing kept after a cut) | commit, push |
 | 2026-11-16 22:39 | M6.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 22:41 | M6.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 22:47 | M6.5 | Done in 1 attempt(s) | commit |

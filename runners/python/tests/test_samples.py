@@ -74,3 +74,17 @@ def test_the_output_limit_counts_bytes(tmp_path: Path) -> None:
     [done] = run(tmp_path, [[wide]])
     assert done["cut"] and done["failed"]
     assert len(done["output"].encode()) <= 1024 * 1024
+
+
+def test_a_surrogate_fails_the_print_as_in_a_terminal(tmp_path: Path) -> None:
+    odd = {"kind": "script", "code": "print('before' + chr(0xD800) + 'after')\n"}
+    [done] = run(tmp_path, [[odd]])
+    assert done["failed"]
+    assert "UnicodeEncodeError" in done["output"]
+
+
+def test_nothing_is_kept_after_the_cut(tmp_path: Path) -> None:
+    code = "import sys\nsys.stdout.write('y' * (1024 * 1024 - 1))\nsys.stdout.write('\u00e9')\nsys.stdout.write('Z')\n"
+    [done] = run(tmp_path, [[{"kind": "script", "code": code}]])
+    assert done["cut"]
+    assert done["output"] == "y" * (1024 * 1024 - 1), "the kept output is what the run began to print"

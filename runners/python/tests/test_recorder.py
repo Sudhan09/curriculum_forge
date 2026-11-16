@@ -1,4 +1,6 @@
+import hashlib
 import json
+import resource
 import subprocess
 import sys
 from pathlib import Path
@@ -94,8 +96,11 @@ def test_records_local_values_as_json_safe_data(tmp_path: Path) -> None:
     assert last["table"] == {"1": "one"}
     assert last["clash"] == {"1": "int", "1#2": "text"}, "keys that read alike both stay"
     assert last["many"] == sorted(range(300), key=str)[:200], "a big set keeps its smallest items, whatever their order"
-    alike = sorted(("x" * 250 + str(n) for n in range(300)), key=repr)[:200]
-    assert last["alike"] == alike, "items alike in their first 200 characters still sort by all of them"
+    alike = sorted(
+        ("x" * 250 + str(n) for n in range(300)),
+        key=lambda s: (repr(s)[:200], hashlib.sha256(repr(s).encode()).hexdigest()),
+    )[:200]
+    assert last["alike"] == alike, "items alike in their first 200 characters still sort by all of their text"
     assert last["odd"] == "nan"
     assert "0x" not in last["box"] and "Box" in last["box"]
     assert last["grid"] == [[1, 2], [3, 4]]
@@ -120,3 +125,17 @@ def test_stops_writing_at_its_size_limit(tmp_path: Path) -> None:
     assert (tmp_path / "run.jsonl").stat().st_size <= 4000
     assert (tmp_path / "run.jsonl.truncated").exists()
     assert events, "it kept what fit"
+
+
+def test_a_big_set_of_large_items_stays_within_the_labs_memory(tmp_path: Path) -> None:
+    source = (
+        "def look():\n"
+        "    big = b'x' * 3 * 1024 * 1024\n"
+        "    items = {(big, n) for n in range(201)}\n"
+        "    return len(items)\n\n"
+        "print(look())\n"
+    )
+    code, _ = record(tmp_path, source)
+    assert code == 0
+    peak_kib = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    assert peak_kib < 200 * 1024, f"the recorder peaked at {peak_kib // 1024} MiB; the lab allows 512"

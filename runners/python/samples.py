@@ -21,13 +21,15 @@ class Capped(io.StringIO):
         self.size = 0
 
     def write(self, text: str) -> int:
-        data = text.encode("utf-8", "surrogatepass")
+        data = text.encode("utf-8")
+        if self.cut:
+            return len(text)
         room = max(LIMIT - self.size, 0)
         if len(data) > room:
             self.cut = True
             data = data[:room]
         kept = data.decode("utf-8", "ignore")
-        self.size += len(kept.encode("utf-8", "surrogatepass"))
+        self.size += len(kept.encode("utf-8"))
         super().write(kept)
         return len(text)
 

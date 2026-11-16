@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import heapq
 import inspect
 import json
@@ -36,6 +37,12 @@ def text(value: Any) -> str:
     return whole_text(value)[:TEXT]
 
 
+def sort_key(value: Any) -> tuple[str, str]:
+    """A short key that orders values by their whole text: its first TEXT characters, then a hash of all of it."""
+    shown = whole_text(value)
+    return shown[:TEXT], hashlib.sha256(shown.encode("utf-8", "surrogatepass")).hexdigest()
+
+
 def safe(value: Any, depth: int = 0) -> Any:
     """A JSON-safe copy of a value: arrays, tuples and sets as lists, anything else as text."""
     if value is None or isinstance(value, (bool, int, str)):
@@ -56,7 +63,7 @@ def safe(value: Any, depth: int = 0) -> Any:
     if isinstance(value, (list, tuple)):
         return [safe(v, depth + 1) for v in value[:ITEMS]]
     if isinstance(value, (set, frozenset)):
-        return [safe(v, depth + 1) for v in heapq.nsmallest(ITEMS, value, key=whole_text)]
+        return [safe(v, depth + 1) for v in heapq.nsmallest(ITEMS, value, key=sort_key)]
     tolist = getattr(value, "tolist", None)
     if callable(tolist):
         try:
