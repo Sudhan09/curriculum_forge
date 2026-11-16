@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::conditions::ConditionStatus;
+use crate::orders::{CODE, MAX_ORDERS, Order, cap, dropped};
 use crate::repair::{Closure, Repair, SecondOpinion};
 use crate::{Package, PackageError, Phase, SCHEMA, VerifiedPage};
 
@@ -28,6 +29,8 @@ pub enum Action {
     Admit,
     Commit,
     Deliver,
+    Fault(&'static str),
+    Paused,
     Wait,
     Done(u32),
 }
@@ -75,6 +78,16 @@ pub enum StepOutcome {
     Admission(AdmissionFacts),
     Committed { at_unix: u64, tailor_minutes: u64 },
     Delivered,
+    Faulted,
+}
+
+/// pause.json: why preparation paused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PauseRecord {
+    pub schema: u32,
+    pub kind: String,
+    pub reason: String,
 }
 
 /// examination.json, acceptance.json and admission.json: every committed file's hash when the step ran.
@@ -143,7 +156,14 @@ impl Package {
             Phase::Ready if state.requested && has("admission.json") => return Action::Commit,
             Phase::Ready if state.requested => return Action::Admit,
             Phase::Ready => return Action::Wait,
-            Phase::Preparing | Phase::Paused => {}
+            Phase::Paused => return Action::Paused,
+            Phase::Preparing => {}
+        }
+        if self.order_end().is_some() {
+            if self.order().number >= MAX_ORDERS {
+                return Action::Fault("a third order ended open");
+            }
+            return Action::Plan;
         }
         if !has("brief.json") {
             return Action::Plan;
@@ -153,6 +173,9 @@ impl Package {
         }
         if !has_prefix(&state.index, "runs/") {
             return Action::Record;
+        }
+        if self.runs_failed() && !self.has_document() {
+            return Action::WriteCode;
         }
         if let Some(kind) = DOCUMENTS.into_iter().find(|kind| !has(&draft(kind))) {
             return Action::WriteDocument(kind);
@@ -190,17 +213,40 @@ impl Package {
         let mut writes: BTreeMap<String, Vec<u8>> = BTreeMap::new();
         match (&action, outcome) {
             (Action::Plan, StepOutcome::Planned { brief }) => {
+                let order = self.order();
+                let number = match self.order_end() {
+                    Some(parts) => {
+                        if let Some(conditions) = self.read("conditions.json") {
+                            writes.insert(
+                                format!("orders/{}/conditions.json", order.number),
+                                conditions,
+                            );
+                        }
+                        next.index.retain(|path, _| !dropped(path, &parts));
+                        order.number + 1
+                    }
+                    None => order.number.max(1),
+                };
+                let order = Order {
+                    schema: SCHEMA,
+                    number,
+                    rounds: 0,
+                    sessions: BTreeMap::new(),
+                };
+                writes.insert("order.json".to_string(), json(&order));
                 writes.insert("brief.json".to_string(), brief);
             }
             (Action::WriteCode, StepOutcome::Session(session)) => {
-                writes.extend(
-                    session
-                        .files
-                        .into_iter()
-                        .filter(|(path, _)| path.starts_with("code/")),
-                );
-                if writes.is_empty() {
-                    return Err(rejected(&action, "the code session handed in no code"));
+                writes.insert("order.json".to_string(), json(&self.session_used(CODE)));
+                let code: BTreeMap<String, Vec<u8>> = session
+                    .files
+                    .into_iter()
+                    .filter(|(path, _)| path.starts_with("code/"))
+                    .collect();
+                if !code.is_empty() {
+                    next.index
+                        .retain(|path, _| !path.starts_with("code/") && !path.starts_with("runs/"));
+                    writes.extend(code);
                 }
             }
             (Action::Record, StepOutcome::Recorded(recordings)) => {
@@ -212,12 +258,11 @@ impl Package {
                 }
             }
             (Action::WriteDocument(kind), StepOutcome::Session(mut session)) => {
+                writes.insert("order.json".to_string(), json(&self.session_used(kind)));
                 let path = draft(kind);
-                let text = session
-                    .files
-                    .remove(&path)
-                    .ok_or_else(|| rejected(&action, "the document is missing"))?;
-                writes.insert(path, text);
+                if let Some(text) = session.files.remove(&path) {
+                    writes.insert(path, text);
+                }
             }
             (Action::Examine, StepOutcome::Examined(examination)) => {
                 let judged = self.state.index.clone();
@@ -238,12 +283,17 @@ impl Package {
                 writes.extend(self.base_writes());
             }
             (Action::Repair, StepOutcome::Repaired(repair)) => {
-                let (changed, conditions) = self.repaired(repair);
+                let mut order = self.order();
+                order.rounds += 1;
+                let (changed, mut conditions) = self.repaired(repair);
+                cap(&mut conditions.conditions, order.rounds);
                 writes.extend(changed);
                 writes.insert("conditions.json".to_string(), json(&conditions));
+                writes.insert("order.json".to_string(), json(&order));
             }
             (Action::Close, StepOutcome::Closed(closure)) => {
-                let conditions = self.closed(&closure);
+                let mut conditions = self.closed(&closure);
+                cap(&mut conditions.conditions, self.order().rounds);
                 for (name, report) in closure.reports {
                     writes.insert(format!("checks/{name}.json"), report);
                 }
@@ -251,10 +301,18 @@ impl Package {
                 writes.extend(self.base_writes());
             }
             (Action::SecondReview, StepOutcome::SecondReviewed(opinions)) => {
-                writes.insert(
-                    "conditions.json".to_string(),
-                    json(&self.second_reviewed(&opinions)),
-                );
+                let mut conditions = self.second_reviewed(&opinions);
+                cap(&mut conditions.conditions, self.order().rounds);
+                writes.insert("conditions.json".to_string(), json(&conditions));
+            }
+            (Action::Fault(reason), StepOutcome::Faulted) => {
+                let record = PauseRecord {
+                    schema: SCHEMA,
+                    kind: "engine_fault".to_string(),
+                    reason: (*reason).to_string(),
+                };
+                writes.insert("pause.json".to_string(), json(&record));
+                next.phase = Phase::Paused;
             }
             (Action::Accept, StepOutcome::Accepted) => {
                 writes.insert(
@@ -331,6 +389,13 @@ impl Package {
             (_, outcome) => return Err(rejected(&action, &format!("{outcome:?}"))),
         }
         self.commit(&writes, next)
+    }
+
+    /// The running order with one more session used by this writing action.
+    fn session_used(&self, part: &str) -> Order {
+        let mut order = self.order();
+        *order.sessions.entry(part.to_string()).or_insert(0) += 1;
+        order
     }
 
     /// Whether the certificate's hashes still match every committed file it binds.

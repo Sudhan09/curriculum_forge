@@ -31,7 +31,7 @@ fn outcome_for(action: &Action) -> StepOutcome {
         },
         Action::WriteCode => StepOutcome::Session(files(&[("code/double.py", "print(2 * 3)\n")])),
         Action::Record => StepOutcome::Recorded(Recordings {
-            runs: BTreeMap::from([("a".repeat(64), b"{}".to_vec())]),
+            runs: BTreeMap::from([("a".repeat(64), br#"{"exit_code": 0}"#.to_vec())]),
         }),
         Action::WriteDocument(kind) => StepOutcome::Session(files(&[(
             &format!("drafts/{kind}.md"),
@@ -47,7 +47,13 @@ fn outcome_for(action: &Action) -> StepOutcome {
             tailor_minutes: 60,
         },
         Action::Deliver => StepOutcome::Delivered,
-        Action::Repair | Action::Close | Action::SecondReview | Action::Wait | Action::Done(_) => {
+        Action::Repair
+        | Action::Close
+        | Action::SecondReview
+        | Action::Fault(_)
+        | Action::Paused
+        | Action::Wait
+        | Action::Done(_) => {
             panic!("{action:?} is not on the clean path")
         }
     }

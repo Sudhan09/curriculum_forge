@@ -38,7 +38,7 @@ pub fn written(package: &mut Package) {
                 StepOutcome::Session(session(&[("code/double.py", "print(2 * 3)\n")]))
             }
             Action::Record => StepOutcome::Recorded(Recordings {
-                runs: BTreeMap::from([("a".repeat(64), b"{}".to_vec())]),
+                runs: BTreeMap::from([("a".repeat(64), br#"{"exit_code": 0}"#.to_vec())]),
             }),
             Action::WriteDocument(kind) => StepOutcome::Session(session(&[(
                 &format!("drafts/{kind}.md"),

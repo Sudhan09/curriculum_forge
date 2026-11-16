@@ -78,6 +78,7 @@ pub struct Context<'a, D: JobDesk, L: Lab> {
 pub enum Outcome {
     Delivered(u32),
     Ready,
+    Paused,
 }
 
 /// Why the loop stopped before an end.
@@ -178,6 +179,8 @@ pub fn run_package<D: JobDesk, L: Lab>(
         let outcome = match package.next_action() {
             Action::Done(version) => return Ok(Outcome::Delivered(version)),
             Action::Wait => return Ok(Outcome::Ready),
+            Action::Paused => return Ok(Outcome::Paused),
+            Action::Fault(_) => StepOutcome::Faulted,
             Action::Plan => {
                 let plan = ctx.course.week_plan(id);
                 let brief = json!({

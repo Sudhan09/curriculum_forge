@@ -96,7 +96,7 @@ fn a_committed_package_delivers_without_making_the_agents_or_the_lab() {
             },
             Action::WriteCode => session("code/double.py", "print(6)\n"),
             Action::Record => StepOutcome::Recorded(Recordings {
-                runs: BTreeMap::from([("a".repeat(64), b"{}".to_vec())]),
+                runs: BTreeMap::from([("a".repeat(64), br#"{"exit_code": 0}"#.to_vec())]),
             }),
             Action::WriteDocument(kind) => session(&format!("drafts/{kind}.md"), "# Text\n"),
             Action::Examine => StepOutcome::Examined(Examination::default()),
