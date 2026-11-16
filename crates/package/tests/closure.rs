@@ -227,6 +227,40 @@ fn a_duplicated_line_counts_as_a_change() {
 }
 
 #[test]
+fn a_change_at_both_ends_of_a_long_document_leaves_its_middle_unchanged() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(
+        &mut package,
+        &[],
+        vec![reviewer_finding("Concept 1"), reviewer_finding("Concept 2")],
+    );
+    let middle: String = (0..2_099).map(|n| format!("line {n}\n")).collect();
+    repair_all(&mut package, &format!("first\n{middle}last\n"));
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::Fixed), verdict(2, Verdict::StillOpen)],
+        Vec::new(),
+    );
+    repair(
+        &mut package,
+        "drafts/theory.md",
+        &format!("FIRST\n{middle}LAST\n"),
+        &[2],
+    );
+    close(
+        &mut package,
+        vec![verdict(2, Verdict::Fixed)],
+        vec![regression("theory", "correctness", "line 1000")],
+    );
+    assert_eq!(
+        package.conditions().len(),
+        2,
+        "a finding on an unchanged middle line is outside the diff"
+    );
+}
+
+#[test]
 fn conditions_lost_after_open_are_a_fault_not_a_clean_package() {
     let (_dir, course, id) = open();
     let mut package = Package::open(&course, &id).expect("open");

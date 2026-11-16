@@ -136,6 +136,10 @@ fn finish(dir: &Path, journal: &Journal, stop_after: CommitStage) -> Result<(), 
         let temp = dir.join(&m.temp);
         let target = dir.join(&m.target);
         if temp.exists() {
+            let kept = dir.join(kept_name(&m.target, journal.step));
+            if target.is_file() && !kept.exists() {
+                fs::hard_link(&target, &kept).map_err(|e| std_io(&kept, e))?;
+            }
             fs::rename(&temp, &target).map_err(|e| std_io(&target, e))?;
             if let Some(folder) = target.parent() {
                 sync_folder(folder)?;
@@ -163,7 +167,38 @@ fn finish(dir: &Path, journal: &Journal, stop_after: CommitStage) -> Result<(), 
         return Ok(());
     }
     let path = dir.join(journal_name(journal.step));
-    fs::remove_file(&path).map_err(|e| std_io(&path, e))
+    fs::remove_file(&path).map_err(|e| std_io(&path, e))?;
+    for m in &journal.moves {
+        fs::remove_file(dir.join(kept_name(&m.target, journal.step))).ok();
+    }
+    Ok(())
+}
+
+/// Where a commit keeps the file a move replaces, until the commit ends or is dropped.
+fn kept_name(target: &str, step: u64) -> String {
+    format!("{target}{TEMP_MARK}kept-{step}")
+}
+
+/// Undoes a dropped commit: every replaced file comes back, and every file it added goes.
+fn put_back(dir: &Path, journal: &Journal, state: &State) -> Result<(), PackageError> {
+    for m in journal.moves.iter().rev() {
+        let target = dir.join(&m.target);
+        let kept = dir.join(kept_name(&m.target, journal.step));
+        if kept.exists() {
+            fs::rename(&kept, &target).map_err(|e| std_io(&target, e))?;
+        } else if !state.index.contains_key(&m.target)
+            && target.is_file()
+            && files::hash_file(&target).is_ok_and(|h| h.to_string() == m.hash)
+        {
+            fs::remove_file(&target).map_err(|e| std_io(&target, e))?;
+        } else {
+            continue;
+        }
+        if let Some(folder) = target.parent() {
+            sync_folder(folder)?;
+        }
+    }
+    Ok(())
 }
 
 const REQUEST_FILE: &str = "start.request";
@@ -251,11 +286,14 @@ pub(crate) fn recover(dir: &Path, state: Option<State>) -> Result<Option<State>,
                 live.extend(journal.moves.iter().map(|m| m.temp.clone()));
                 state = Some(journal.state);
             }
-            Err(e) if after_commit(state.as_ref(), &journal) => {
-                let _cannot_finish = e;
-                fs::remove_file(&path).map_err(|e| std_io(&path, e))?;
-            }
-            Err(e) => return Err(e),
+            Err(e) => match state.as_ref().filter(|s| after_commit(s, &journal)) {
+                Some(old) => {
+                    let _cannot_finish = e;
+                    put_back(dir, &journal, old)?;
+                    fs::remove_file(&path).map_err(|e| std_io(&path, e))?;
+                }
+                None => return Err(e),
+            },
         }
     }
     remove_orphan_temps(dir, dir, &live)?;
@@ -263,9 +301,8 @@ pub(crate) fn recover(dir: &Path, state: Option<State>) -> Result<Option<State>,
 }
 
 /// Whether a journal is an optional step after commit, which the package may drop to stay on its last durable state.
-fn after_commit(state: Option<&State>, journal: &Journal) -> bool {
-    state.is_some_and(|s| s.phase == crate::Phase::Committed)
-        && journal.state.phase == crate::Phase::Committed
+fn after_commit(state: &State, journal: &Journal) -> bool {
+    state.phase == crate::Phase::Committed && journal.state.phase == crate::Phase::Committed
 }
 
 fn remove_orphan_temps(root: &Path, folder: &Path, live: &[String]) -> Result<(), PackageError> {

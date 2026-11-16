@@ -255,3 +255,27 @@ fn a_change_its_author_reviewed_or_missing_a_check_is_dropped() {
         vec![Some("dropped".to_string()), Some("dropped".to_string())]
     );
 }
+
+#[test]
+fn a_tailoring_step_that_cannot_finish_puts_back_the_files_it_replaced() {
+    let (_dir, course, id, mut package) = committed();
+    package.use_time(BEFORE_DEADLINE);
+    assert_eq!(package.next_action(), Action::StartTailoring(1));
+    package.apply(StepOutcome::TailoringStarted).expect("start");
+    fs::create_dir_all(package.dir().join("tailoring/a1/review.json")).expect("block review.json");
+    let passing = change(&package, "# theory\ntailored\n", true, true);
+    assert!(
+        package.apply(StepOutcome::Tailored(passing)).is_err(),
+        "the rename onto a folder fails after tailoring.json was replaced"
+    );
+    drop(package);
+    let mut reopened = Package::open(&course, &id).expect("the reopen drops the stuck journal");
+    let index: Vec<String> = reopened.state().index.keys().cloned().collect();
+    for path in index {
+        assert!(reopened.read(&path).is_some(), "{path} matches its hash");
+    }
+    reopened
+        .deliver_now()
+        .expect("deliver the certified version");
+    assert_eq!(delivered(&reopened, "theory"), "# theory\n");
+}

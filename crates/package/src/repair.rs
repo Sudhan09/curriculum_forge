@@ -166,10 +166,7 @@ fn reviewer_finding(text: &str, judged: &BTreeMap<String, String>) -> Finding {
 /// The source of a condition the dependency map raises: a document made from older code or runs.
 pub const DEPENDENCY: &str = "dependency";
 
-/// The most line pairs the ordered diff compares; past it every line between the common ends counts as changed.
-const DIFF_CELLS: usize = 4_000_000;
-
-/// The lines a change added or removed, by an ordered diff that keeps repeats, moves and spacing.
+/// The lines a change added or removed, by an exact ordered diff that keeps repeats, moves and spacing.
 fn changed_lines(before: &str, after: &str) -> Vec<String> {
     let (old, new): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
     let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
@@ -180,39 +177,73 @@ fn changed_lines(before: &str, after: &str) -> Vec<String> {
         .take_while(|(a, b)| a == b)
         .count();
     let (old, new) = (&old[head..old.len() - tail], &new[head..new.len() - tail]);
-    if old.len().saturating_mul(new.len()) > DIFF_CELLS {
-        return old
-            .iter()
-            .chain(new.iter())
-            .map(|l| (*l).to_string())
-            .collect();
-    }
-    let width = new.len() + 1;
-    let mut common = vec![0u32; (old.len() + 1) * width];
-    for i in (0..old.len()).rev() {
-        for j in (0..new.len()).rev() {
-            common[i * width + j] = if old[i] == new[j] {
-                common[(i + 1) * width + j + 1] + 1
-            } else {
-                common[(i + 1) * width + j].max(common[i * width + j + 1])
-            };
+    let mut ids = BTreeMap::new();
+    let (a, b) = (number(old, &mut ids), number(new, &mut ids));
+    let mut unmatched = (Vec::new(), Vec::new());
+    split_diff(&a, &b, (0, 0), &mut unmatched);
+    let (removed, added) = unmatched;
+    removed
+        .iter()
+        .map(|i| old[*i])
+        .chain(added.iter().map(|j| new[*j]))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Each line as a small number, the same for equal lines, so the diff compares numbers.
+fn number<'t>(lines: &[&'t str], ids: &mut BTreeMap<&'t str, usize>) -> Vec<usize> {
+    lines
+        .iter()
+        .map(|line| {
+            let next = ids.len();
+            *ids.entry(*line).or_insert(next)
+        })
+        .collect()
+}
+
+/// Hirschberg's diff: collects the lines of a and b outside one longest common run, in linear memory.
+fn split_diff(a: &[usize], b: &[usize], at: (usize, usize), out: &mut (Vec<usize>, Vec<usize>)) {
+    match (a, b) {
+        ([], _) => out.1.extend(at.1..at.1 + b.len()),
+        (_, []) => out.0.extend(at.0..at.0 + a.len()),
+        ([line], _) => match b.iter().position(|x| x == line) {
+            Some(k) => out
+                .1
+                .extend((at.1..at.1 + b.len()).filter(|j| *j != at.1 + k)),
+            None => {
+                out.0.push(at.0);
+                out.1.extend(at.1..at.1 + b.len());
+            }
+        },
+        _ => {
+            let mid = a.len() / 2;
+            let front = common_row(a[..mid].iter(), b.iter(), b.len());
+            let back = common_row(a[mid..].iter().rev(), b.iter().rev(), b.len());
+            let split = (0..=b.len())
+                .max_by_key(|k| front[*k] + back[b.len() - k])
+                .unwrap_or(0);
+            split_diff(&a[..mid], &b[..split], at, out);
+            split_diff(&a[mid..], &b[split..], (at.0 + mid, at.1 + split), out);
         }
     }
-    let (mut i, mut j, mut changed) = (0, 0, Vec::new());
-    while i < old.len() || j < new.len() {
-        if i < old.len() && j < new.len() && old[i] == new[j] {
-            (i, j) = (i + 1, j + 1);
-        } else if j < new.len()
-            && (i == old.len() || common[i * width + j + 1] >= common[(i + 1) * width + j])
-        {
-            changed.push(new[j].to_string());
-            j += 1;
-        } else {
-            changed.push(old[i].to_string());
-            i += 1;
+}
+
+/// The longest common run of all of a against each prefix of b.
+fn common_row<'l>(
+    a: impl Iterator<Item = &'l usize>,
+    b: impl Iterator<Item = &'l usize> + Clone,
+    width: usize,
+) -> Vec<usize> {
+    let mut row = vec![0; width + 1];
+    for x in a {
+        let mut diagonal = 0;
+        for (j, y) in b.clone().enumerate() {
+            let up = row[j + 1];
+            row[j + 1] = if x == y { diagonal + 1 } else { up.max(row[j]) };
+            diagonal = up;
         }
     }
-    changed
+    row
 }
 
 /// Whether a finding's evidence quotes a line the change added, altered or removed.
