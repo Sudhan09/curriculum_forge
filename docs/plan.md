@@ -397,7 +397,7 @@ Status: Now
 | Check | `cargo test -p recording -p repo-tests --locked` passes |
 | Bar comes from | Low-level design 9, the recording row |
 | Depends on | M1.4 |
-| Status | Now |
+| Status | Done |
 
 #### M1.9. Store a package's state with the commit protocol
 
@@ -411,7 +411,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, commit protocol rows |
 | Depends on | M1.7 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.10. Take a package down the clean path
 
@@ -1907,6 +1907,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:03 | M1.5 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:05 | M1.6 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:07 | M1.7 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:09 | M1.8 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

@@ -90,3 +90,5 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.6: The course lock uses the standard library's file locks (File::try_lock), so it needs no extra crate.
 - M1.7: testkit::fixture_course copies a fixture course into a temporary folder that is deleted when dropped; tests change only the copy.
 - M1.7: The fixture lab pins python:3.14-slim by its multi-arch digest sha256:ac25e5af..., pulled and checked with Podman on 2026-11-16.
+- M1.8: Generated schemas are refreshed with FORGE_WRITE_SCHEMAS=1 cargo test -p repo-tests generated_schemas_are_current; the rule fails while one is stale.
+- M1.8: The recorder writes steps as JSON lines (Step::parse_lines); runs wraps them into a RecordedRun with the id, image digest, output and exit code.

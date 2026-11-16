@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RecordedRun",
+  "description": "One recorded run of lesson code, with every input that made it.",
+  "type": "object",
+  "properties": {
+    "code_file": {
+      "type": "string"
+    },
+    "code_hash": {
+      "type": "string"
+    },
+    "entry": {
+      "type": "string"
+    },
+    "exit_code": {
+      "type": "integer",
+      "format": "int32"
+    },
+    "image_digest": {
+      "type": "string"
+    },
+    "output": {
+      "type": "string"
+    },
+    "recording_id": {
+      "type": "string"
+    },
+    "schema": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Step"
+      }
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "recording_id",
+    "code_file",
+    "code_hash",
+    "entry",
+    "image_digest",
+    "steps",
+    "output",
+    "exit_code",
+    "truncated"
+  ],
+  "$defs": {
+    "Event": {
+      "description": "What happened at one step of a run, as the recorder saw it.",
+      "type": "string",
+      "enum": [
+        "call",
+        "line",
+        "return",
+        "exception"
+      ]
+    },
+    "Step": {
+      "description": "One step of a run: the event, where it happened, and the values seen there.",
+      "type": "object",
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/Event"
+        },
+        "exception": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "function": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "line",
+        "function"
+      ]
+    }
+  }
+}

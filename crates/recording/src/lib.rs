@@ -1,1 +1,118 @@
-//! The recorded run: its format, reading it and finding values in it.
+//! Defines the recorded run, reads it, and finds values in it.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The schema number of a recorded run in round 1.
+pub const SCHEMA: u32 = 1;
+
+/// A recording that is missing, corrupt or in an unknown shape.
+#[derive(Debug)]
+pub struct BadRecording(pub String);
+
+impl fmt::Display for BadRecording {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "bad recording: {}", self.0)
+    }
+}
+
+impl std::error::Error for BadRecording {}
+
+/// What happened at one step of a run, as the recorder saw it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Event {
+    Call,
+    Line,
+    Return,
+    Exception,
+}
+
+/// One step of a run: the event, where it happened, and the values seen there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    pub event: Event,
+    pub line: u32,
+    pub function: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exception: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, Value>,
+}
+
+impl Step {
+    /// Reads the recorder's output: one JSON step per line, in time order.
+    pub fn parse_lines(bytes: &[u8]) -> Result<Vec<Step>, BadRecording> {
+        let text = std::str::from_utf8(bytes).map_err(|e| BadRecording(e.to_string()))?;
+        text.lines()
+            .enumerate()
+            .filter(|(_, line)| !line.trim().is_empty())
+            .map(|(n, line)| {
+                serde_json::from_str(line).map_err(|e| BadRecording(format!("line {}: {e}", n + 1)))
+            })
+            .collect()
+    }
+}
+
+/// One recorded run of lesson code, with every input that made it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecordedRun {
+    pub schema: u32,
+    pub recording_id: String,
+    pub code_file: String,
+    pub code_hash: String,
+    pub entry: String,
+    pub image_digest: String,
+    pub steps: Vec<Step>,
+    pub output: String,
+    pub exit_code: i32,
+    pub truncated: bool,
+}
+
+fn is_hash(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
+impl RecordedRun {
+    /// Reads a recorded run and checks its schema number and hashes.
+    pub fn parse(bytes: &[u8]) -> Result<RecordedRun, BadRecording> {
+        let run: RecordedRun =
+            serde_json::from_slice(bytes).map_err(|e| BadRecording(e.to_string()))?;
+        if run.schema != SCHEMA {
+            return Err(BadRecording(format!(
+                "schema {} is not {SCHEMA}",
+                run.schema
+            )));
+        }
+        if !is_hash(&run.recording_id) || !is_hash(&run.code_hash) {
+            return Err(BadRecording(
+                "the recording id and code hash must be SHA-256 hex".to_string(),
+            ));
+        }
+        Ok(run)
+    }
+
+    /// The value a name held at one step; None when that step didn't see it.
+    pub fn value_at(&self, step: usize, name: &str) -> Option<&Value> {
+        self.steps.get(step)?.values.get(name)
+    }
+
+    /// The run as pretty JSON, the form stored in a package's runs folder.
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_default() + "\n"
+    }
+}
+
+/// The recorded run's JSON Schema, as committed in schemas/recording.schema.json.
+pub fn schema_json() -> String {
+    serde_json::to_string_pretty(&schemars::schema_for!(RecordedRun)).unwrap_or_default() + "\n"
+}

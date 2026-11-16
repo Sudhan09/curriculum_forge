@@ -633,3 +633,29 @@ fn short_comments_and_comments_inside_bodies_pass() {
     assert_eq!(long_comments(Language::TypeScript, typescript), []);
     assert_eq!(long_comments(Language::Python, python), []);
 }
+
+/// A function that makes one generated schema's text.
+type MakeSchema = fn() -> String;
+
+/// Each generated schema file and the Rust function that makes it.
+const GENERATED_SCHEMAS: &[(&str, MakeSchema)] =
+    &[("schemas/recording.schema.json", recording::schema_json)];
+
+#[test]
+fn generated_schemas_are_current() {
+    let write = std::env::var("FORGE_WRITE_SCHEMAS").is_ok_and(|v| v == "1");
+    for (path, make) in GENERATED_SCHEMAS {
+        let file = repo_root().join(path);
+        let fresh = make();
+        if write {
+            std::fs::create_dir_all(file.parent().expect("a schema sits in a folder"))
+                .expect("make schemas/");
+            std::fs::write(&file, &fresh).expect("write the schema");
+        }
+        let committed = std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(
+            committed == fresh,
+            "{path} is stale; run FORGE_WRITE_SCHEMAS=1 cargo test -p repo-tests generated_schemas_are_current"
+        );
+    }
+}
