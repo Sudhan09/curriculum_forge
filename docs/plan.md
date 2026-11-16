@@ -1338,7 +1338,7 @@ Goal in the owner's words: "W03's five picture types and the reading page work."
 What exists at the end: the visualization framework, P26, P03, P04, P02 and P19, the full reading page, and its browser tests.
 How the owner tries it: open a fixture page in a browser and step through a picture.
 Main check: `./check.sh web`, passes when every type's test, the browser tests and the build pass. Bar from brief N12.
-Status: Now
+Status: Pushed
 
 #### M8.1. Build the visualization framework
 
@@ -1458,7 +1458,7 @@ Goal in the owner's words: "W03 is made by the engine on Luna and delivered clea
 What exists at the end: the proof report and a delivered W03 in the AI Engineering course.
 How the owner tries it: read W03's reading page, then run the proof report for W03.
 Main check: `cargo run -q -p forge-tools -- proof-report W03`, passes when W03 is delivered with a holding certificate and no open condition. Bar from brief N1 to N6 and the pitch's W03 stop rule.
-Status: Waiting
+Status: Now
 
 #### M9.1. Report on proof weeks
 
@@ -2151,6 +2151,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:59 | M8.6 | Done in 1 attempt(s) | commit |
 | 2026-11-17 02:05 | M8.7 | Done in 1 attempt(s) | commit |
 | 2026-11-17 02:11 | M8.8 | Done in 1 attempt(s) | commit |
+| 2026-11-17 02:11 | M8 | Main check passed | push |
 
 ## Approval
 
