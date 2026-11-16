@@ -102,11 +102,12 @@ fn a_sessions_last_output_may_wait_for_a_folded_answer() {
     let theory = format!(
         "{THEORY}\n```python\n>>> x = 2\n>>> x * 21\n```\n\nWhat prints?\n\n> [!answer]- Answer\n> 42\n"
     );
-    let session = sample(
+    let mut session = sample(
         "session",
         ">>> x = 2\n>>> x * 21\n",
         ">>> x = 2\n>>> x * 21\n42\n",
     );
+    session.line = 9;
     assert_eq!(findings_for(&theory, vec![session.clone()], Vec::new()), []);
     assert_eq!(
         findings_for(THEORY, vec![session], Vec::new()).len(),
@@ -182,4 +183,37 @@ fn output_in_a_hardware_callout_shows_no_numbers() {
     );
     let words = theory.replace("took 3.2 s", "took a few seconds");
     assert_eq!(findings_for(&words, Vec::new(), Vec::new()), []);
+}
+
+#[test]
+fn a_runnable_block_or_given_test_with_no_run_is_a_finding() {
+    let theory = "# Week 1 Theory - Objects\n\n## Part A - Objects\n\n### Concept 1 - Identity\n\n\
+```python\nprint(1)\n```\n\n> [!hardware] On a GPU\n> ```python\n> print(2)\n> ```\n";
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let files = BTreeMap::from([
+        ("drafts/theory.md".to_string(), theory.as_bytes().to_vec()),
+        (
+            "code/tests/test_load.py".to_string(),
+            b"def test_load(): pass\n".to_vec(),
+        ),
+    ]);
+    for report in [Vec::new(), b"{\"schema\": 1, \"samples\": []}".to_vec()] {
+        let inputs = CheckInputs::new(&course, files.clone()).with_report(report);
+        let found = run_all(&inputs)
+            .into_iter()
+            .find(|r| r.check == "replay")
+            .expect("a replay report")
+            .findings;
+        let all: String = found.iter().map(|f| f.what.clone()).collect();
+        assert!(all.contains("line 7: the sample has no run"), "{all}");
+        assert!(
+            all.contains("the given test code/tests/test_load.py has no run"),
+            "{all}"
+        );
+        assert!(
+            !all.contains("line 12"),
+            "a hardware sample never runs: {all}"
+        );
+    }
 }

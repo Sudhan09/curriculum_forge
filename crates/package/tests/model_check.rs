@@ -48,6 +48,7 @@ fn load(dir: &TempDir, late: bool) -> (Course, Package) {
         package::CheckVersion {
             implementation_hash: LINES.to_string(),
             rule_data_hash: String::new(),
+            mode: "judging".to_string(),
         },
     )]));
     (course, package)

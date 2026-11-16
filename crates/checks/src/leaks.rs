@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::prose::{Doc, quote_depth, unquote};
+use crate::prose::{Doc, callout, quote_depth, unquote};
 use crate::{Check, CheckFinding, CheckInputs};
 
 pub(crate) const CHECK: Check = Check {
@@ -62,6 +62,25 @@ fn bracket_balance(line: &str) -> i64 {
         .sum()
 }
 
+/// What follows a signature's closing colon on a line, entered at a bracket depth; None while the brackets stay open.
+fn after_colon(line: &str, mut depth: i64) -> Option<&str> {
+    for (at, c) in line.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ':' if depth == 0 => return Some(line[at + 1..].trim()),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether the text after a signature's colon is a body: anything but nothing, `...` or `pass`, a comment aside.
+fn is_body(rest: &str) -> bool {
+    let code = rest.split('#').next().unwrap_or_default().trim();
+    !(code.is_empty() || code == "..." || code == "pass")
+}
+
 /// The lines of a hint's code that go past signatures, fields, docstrings and `...` bodies.
 fn hint_bodies(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<usize> {
     let mut found = Vec::new();
@@ -70,7 +89,11 @@ fn hint_bodies(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<usi
     for n in start + 1..end {
         let line = unquote(doc.lines[n], depth).trim();
         if open_signature > 0 {
+            let entered = open_signature;
             open_signature += bracket_balance(line);
+            if open_signature <= 0 && after_colon(line, entered).is_some_and(is_body) {
+                found.push(n);
+            }
             continue;
         }
         let quotes = line.matches("\"\"\"").count() + line.matches("'''").count();
@@ -85,27 +108,14 @@ fn hint_bodies(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<usi
             .any(|s| line.starts_with(s))
         {
             open_signature = bracket_balance(line).max(0);
+            if open_signature == 0 && after_colon(line, 0).is_some_and(is_body) {
+                found.push(n);
+            }
         } else if !line.is_empty() && !is_signature(line) {
             found.push(n);
         }
     }
     found
-}
-
-/// The callout a quoted line sits in at a depth: its type and whether it starts folded.
-fn callout(doc: &Doc<'_>, line: usize, depth: usize) -> Option<(String, bool)> {
-    (0..=line)
-        .rev()
-        .take_while(|n| quote_depth(doc.lines[*n]) >= depth)
-        .find_map(|n| {
-            let body = unquote(doc.lines[n], depth - 1)
-                .trim_start()
-                .strip_prefix('>')?
-                .trim_start();
-            let kind = body.strip_prefix("[!")?;
-            let (name, rest) = kind.split_once(']')?;
-            Some((name.to_lowercase(), rest.starts_with('-')))
-        })
 }
 
 /// Unfolded answer, question and tip callouts.
@@ -232,7 +242,9 @@ fn practical_leaks(doc: &Doc<'_>) -> Vec<(usize, String)> {
         }
         for n in first..end {
             let line = doc.lines[n];
-            if quote_depth(line) == 0 && line.contains("[[") && line.contains("_theory#") {
+            let hinted = (1..=quote_depth(line))
+                .any(|depth| callout(doc, n, depth) == Some(("tip".to_string(), true)));
+            if !hinted && line.contains("[[") && line.contains("_theory#") {
                 found.push((
                     n,
                     format!(
@@ -246,6 +258,30 @@ fn practical_leaks(doc: &Doc<'_>) -> Vec<(usize, String)> {
     found
 }
 
+/// A block's lines, spaces squeezed, without blank lines; signatures kept.
+fn all_lines(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<String> {
+    (start + 1..end)
+        .map(|n| {
+            unquote(doc.lines[n], depth)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
+/// Whether a short answer block is a whole definition: a def or class line and a body under WINDOW lines.
+fn short_definition(all: &[String], body: &[String]) -> bool {
+    !body.is_empty()
+        && body.len() < WINDOW
+        && all.iter().any(|l| {
+            ["def ", "async def ", "class "]
+                .iter()
+                .any(|s| l.starts_with(s))
+        })
+}
+
 /// Answer-file code runs that the Practical also shows, outside its debug drills.
 fn shown_answer_code(practical: &Doc<'_>, answers: &Doc<'_>) -> Vec<(usize, String)> {
     let drills = practical
@@ -254,6 +290,7 @@ fn shown_answer_code(practical: &Doc<'_>, answers: &Doc<'_>) -> Vec<(usize, Stri
         .find(|(title, _, _)| *title == "Round 2 - Debug round")
         .map_or(0..0, |(_, first, end)| first..end);
     let mut shown: BTreeMap<String, usize> = BTreeMap::new();
+    let mut whole: Vec<(usize, Vec<String>)> = Vec::new();
     for block in practical
         .blocks
         .iter()
@@ -263,13 +300,31 @@ fn shown_answer_code(practical: &Doc<'_>, answers: &Doc<'_>) -> Vec<(usize, Stri
         for run in code.windows(WINDOW) {
             shown.entry(run.join("\n")).or_insert(block.start);
         }
+        whole.push((
+            block.start,
+            all_lines(practical, block.start, block.end, block.depth),
+        ));
     }
     let mut found = BTreeSet::new();
     for block in &answers.blocks {
         let code = code_lines(answers, block.start, block.end, block.depth);
+        let all = all_lines(answers, block.start, block.end, block.depth);
+        let shown_whole = || {
+            short_definition(&all, &code)
+                .then(|| {
+                    whole
+                        .iter()
+                        .find(|(_, lines)| {
+                            lines.windows(all.len()).any(|run| run == all.as_slice())
+                        })
+                        .map(|(at, _)| at)
+                })
+                .flatten()
+        };
         if let Some(at) = code
             .windows(WINDOW)
             .find_map(|run| shown.get(&run.join("\n")))
+            .or_else(shown_whole)
         {
             found.insert((
                 *at,

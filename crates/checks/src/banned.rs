@@ -358,7 +358,12 @@ fn document_problems(
         }
         let text = prose_text(p, line);
         for (rule, regexes) in tone {
-            for m in regexes.iter().flat_map(|r| r.find_iter(&text)) {
+            let whole = rule.kind != "regex";
+            for m in regexes
+                .iter()
+                .flat_map(|r| r.find_iter(&text))
+                .filter(|m| !whole || whole_word(&text, m))
+            {
                 found.push((
                     n,
                     format!(
@@ -382,6 +387,27 @@ fn document_problems(
     found
 }
 
+/// A tone rule's patterns: words and phrases ignore case, a regex is used as written.
+fn tone_regexes(rule: &course::ToneRule) -> Option<Vec<Regex>> {
+    rule.patterns
+        .iter()
+        .map(|p| match rule.kind.as_str() {
+            "regex" => Regex::new(p).ok(),
+            _ => Regex::new(&format!("(?i)(?:{p})")).ok(),
+        })
+        .collect()
+}
+
+/// Whether a match is a whole word or phrase: no word character glued to an edge that is itself a word character.
+fn whole_word(text: &str, m: &regex::Match<'_>) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let glued_before = m.as_str().chars().next().is_some_and(word)
+        && text[..m.start()].chars().next_back().is_some_and(word);
+    let glued_after = m.as_str().chars().next_back().is_some_and(word)
+        && text[m.end()..].chars().next().is_some_and(word);
+    !glued_before && !glued_after
+}
+
 fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
     let Some(p) = PATTERNS.as_ref() else {
         return Vec::new();
@@ -390,7 +416,7 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
         .tone_lint
         .iter()
         .filter(|r| !r.patterns.iter().all(|pat| pat == &EM_DASH.to_string()))
-        .filter_map(|r| r.regexes().ok().map(|regexes| (r, regexes)))
+        .filter_map(|r| tone_regexes(r).map(|regexes| (r, regexes)))
         .collect();
     let texts: Vec<(&str, String)> = ["theory", "practical", "answers"]
         .into_iter()

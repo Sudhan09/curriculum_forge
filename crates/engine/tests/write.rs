@@ -122,15 +122,10 @@ fn run(f: &Fixture, lab: FakeLab) -> Outcome {
     run_package(&ctx, &f.id).expect("the loop ends")
 }
 
-/// The canned Theory with one more line.
-fn theory(extra: &str) -> BTreeMap<String, Vec<u8>> {
-    let (_, files) = testkit::canned("write-theory");
-    let mut text = String::from_utf8(files["drafts/theory.md"].clone()).expect("UTF-8");
-    text.push_str(extra);
-    BTreeMap::from([("drafts/theory.md".to_string(), text.into_bytes())])
+/// A blank Theory, which the page check, always judging, fails.
+fn blank_theory() -> BTreeMap<String, Vec<u8>> {
+    BTreeMap::from([("drafts/theory.md".to_string(), b"  \n".to_vec())])
 }
-
-const DASH: &str = "\nA dash \u{2014} breaks the rule.\n";
 
 fn hand_in_theory(f: &Fixture, files: BTreeMap<String, Vec<u8>>) {
     f.desk.desk.then(
@@ -161,12 +156,12 @@ fn conditions(f: &Fixture) -> Vec<package::Condition> {
 fn a_writer_is_resumed_with_check_failures_at_most_twice() {
     let f = fixture();
     for _ in 0..3 {
-        hand_in_theory(&f, theory(DASH));
+        hand_in_theory(&f, blank_theory());
     }
     let (_, clean) = testkit::canned("write-theory");
     f.desk.desk.then(
         "repair",
-        json!({"files": ["drafts/theory.md"], "marks": [{"number": 1, "evidence": "took the dash out"}]}),
+        json!({"files": ["drafts/theory.md"], "marks": [{"number": 1, "evidence": "wrote it"}]}),
         clean,
     );
     assert_eq!(run(&f, FakeLab::default()), Outcome::Delivered(1));
@@ -189,18 +184,21 @@ fn a_writer_is_resumed_with_check_failures_at_most_twice() {
         assert!(
             failures
                 .iter()
-                .all(|f| f["check"] == "banned" && f["document"] == "theory"),
+                .all(|f| f["check"] == "page" && f["document"] == "theory"),
             "only judging checks' failures on this document: {failures:?}"
         );
         assert!(!failures.is_empty());
-        assert!(resumed.inputs["drafts/theory.md"].contains('\u{2014}'));
+        assert_eq!(
+            resumed.inputs["drafts/theory.md"], "  \n",
+            "the draft it handed in"
+        );
     }
     let all = conditions(&f);
-    let dash = all
+    let blank = all
         .iter()
-        .find(|c| c.finding.source == "banned" && c.finding.document == "theory")
+        .find(|c| c.finding.source == "page" && c.finding.document == "theory")
         .expect("what still failed became a condition at Examine");
-    assert_eq!(dash.status, ConditionStatus::Closed);
+    assert_eq!(blank.status, ConditionStatus::Closed);
     assert_eq!(
         jobs(&f, "write-practical").len(),
         1,
@@ -211,8 +209,9 @@ fn a_writer_is_resumed_with_check_failures_at_most_twice() {
 #[test]
 fn a_resume_that_passes_its_checks_ends_the_writing() {
     let f = fixture();
-    hand_in_theory(&f, theory(DASH));
-    hand_in_theory(&f, theory(""));
+    hand_in_theory(&f, blank_theory());
+    let (_, clean) = testkit::canned("write-theory");
+    hand_in_theory(&f, clean);
     assert_eq!(run(&f, FakeLab::default()), Outcome::Delivered(1));
     assert_eq!(jobs(&f, "write-theory").len(), 2);
     assert!(conditions(&f).is_empty(), "nothing failed at Examine");

@@ -48,6 +48,16 @@ fn a_record_judges_only_when_it_beats_sol_on_the_current_code() {
         !judging(10, 10, 9, 5, 9_000).beats_sol("other"),
         "made on older code"
     );
+    let other = CheckRecord {
+        sol_model: "gpt-5".to_string(),
+        ..judging(10, 10, 9, 5, 9_000)
+    };
+    assert!(!other.beats_sol("h"), "beaten by a judge that isn't Sol");
+    let lower = CheckRecord {
+        sol_effort: "low".to_string(),
+        ..judging(10, 10, 9, 5, 9_000)
+    };
+    assert!(!lower.beats_sol("h"), "beaten by Sol at a lower effort");
     let shadow = CheckRecord {
         mode: Mode::Shadow,
         ..judging(10, 10, 9, 5, 9_000)
@@ -72,12 +82,18 @@ fn an_uncalibrated_check_is_shadow_and_its_rule_goes_to_the_reviewer() {
     let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
     let course = Course::open(dir.path()).expect("the fixture course loads");
     let reports = run_all(&CheckInputs::new(&course, BTreeMap::new()));
+    let hashes = checks::implementation_hashes();
     for report in &reports {
         let record = records
             .iter()
             .find(|r| r.check == report.check)
             .expect("every check has a record");
-        assert_eq!(report.mode, record.mode, "{}", report.check);
+        let mode = if record.beats_sol(&hashes[&report.check]) {
+            Mode::Judging
+        } else {
+            Mode::Shadow
+        };
+        assert_eq!(report.mode, mode, "{}", report.check);
         if record.texts == 0 {
             assert_eq!(report.mode, Mode::Shadow, "{}", report.check);
         }

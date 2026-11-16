@@ -105,15 +105,21 @@ pub fn taken_jobs(course_dir: &Path, package: &str) -> Vec<TakenJob> {
 }
 
 /// Each job's manifest.json for a package, by job id: what its helper was given.
+/// A job folder, or a sessions folder, that can't be read is kept as empty bytes, which no manifest parses as.
 pub fn session_manifests(course_dir: &Path, package: &str) -> BTreeMap<String, Vec<u8>> {
     let sessions = course_dir.join("packages").join(package).join("sessions");
-    fs::read_dir(&sessions)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let bytes = read_plain(&entry.path().join("manifest.json"))?;
-            Some((entry.file_name().to_string_lossy().into_owned(), bytes))
+    let entries = match fs::read_dir(&sessions) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return BTreeMap::new(),
+        Err(_) => return BTreeMap::from([("sessions".to_string(), Vec::new())]),
+    };
+    entries
+        .map(|entry| match entry {
+            Ok(entry) => (
+                entry.file_name().to_string_lossy().into_owned(),
+                read_plain(&entry.path().join("manifest.json")).unwrap_or_default(),
+            ),
+            Err(_) => ("sessions".to_string(), Vec::new()),
         })
         .collect()
 }

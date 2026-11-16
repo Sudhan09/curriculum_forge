@@ -21,6 +21,7 @@ fn versions(implementation_hash: &str) -> BTreeMap<String, CheckVersion> {
         CheckVersion {
             implementation_hash: implementation_hash.to_string(),
             rule_data_hash: "r".to_string(),
+            mode: "judging".to_string(),
         },
     )])
 }

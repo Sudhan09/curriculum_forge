@@ -150,3 +150,67 @@ fn a_signature_over_several_lines_is_not_a_leak() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_whole_short_answer_shown_in_the_practical_is_a_leak() {
+    let solution = "```python\ndef dedupe(rows):\n    return sorted(set(rows))\n```\n";
+    let practical =
+        format!("# Practical\n\n## Round 1 - Build\n\n### Part 1 - Dedupe\n\n{solution}");
+    let answers = format!("# Answers\n\n## Part reference notes\n\n{solution}");
+    let found = findings("leaks", &[("practical", &practical), ("answers", &answers)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0]
+            .what
+            .contains("answer code from the answer file's line 5"),
+        "{found:?}"
+    );
+    let skeleton = practical.replace("    return sorted(set(rows))\n", "    ...\n");
+    assert_eq!(
+        findings("leaks", &[("practical", &skeleton), ("answers", &answers)]),
+        []
+    );
+}
+
+#[test]
+fn code_after_a_signatures_colon_in_a_hint_is_a_leak() {
+    for (from, to) in [
+        (
+            "> def load(path: str) -> list[str]:\n",
+            "> def load(path: str) -> list[str]: return []\n",
+        ),
+        (
+            "> def load(path: str) -> list[str]:\n",
+            "> def load(\n>     path: str,\n> ) -> list[str]: return []\n",
+        ),
+    ] {
+        let leaky = PRACTICAL.replace(from, to);
+        let found = findings("leaks", &[("practical", &leaky)]);
+        assert!(
+            found
+                .iter()
+                .any(|f| f.what.contains("a hint shows code beyond a signature")),
+            "{to}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_concept_link_quoted_outside_the_folded_hint_is_a_leak() {
+    let quoted = PRACTICAL.replace(
+        "The count is short.\n",
+        "The count is short.\n\n> See [[w01_theory#Sets]].\n",
+    );
+    let found = findings("leaks", &[("practical", &quoted)]);
+    assert!(
+        found
+            .iter()
+            .any(|f| f.what.contains("names its concept outside the folded hint")),
+        "{found:?}"
+    );
+    let hinted = PRACTICAL.replace(
+        "The count is short.\n",
+        "The count is short.\n\n> [!tip]- Hint\n> See [[w01_theory#Sets]].\n",
+    );
+    assert_eq!(findings("leaks", &[("practical", &hinted)]), []);
+}

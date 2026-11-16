@@ -26,6 +26,7 @@ fn versions(implementation_hash: &str) -> BTreeMap<String, CheckVersion> {
         CheckVersion {
             implementation_hash: implementation_hash.to_string(),
             rule_data_hash: "r".to_string(),
+            mode: "judging".to_string(),
         },
     )])
 }
@@ -95,6 +96,51 @@ fn an_upgraded_check_reruns_on_an_unchanged_document() {
         }))
         .expect("close");
     assert_eq!(package.next_action(), Action::Accept);
+}
+
+#[test]
+fn a_report_made_in_shadow_stops_counting_once_its_check_judges() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(
+        &mut package,
+        &[("lines", "shadow", &["theory"])],
+        Vec::new(),
+    );
+    let mut shadow = versions("i");
+    shadow.get_mut("lines").expect("lines").mode = "shadow".to_string();
+    package.use_check_versions(shadow);
+    assert!(package.stale().checks.is_empty());
+    package.use_check_versions(versions("i"));
+    assert_eq!(
+        package.stale().checks,
+        vec!["lines"],
+        "the check judges now"
+    );
+    assert!(!package.checks_pass_now());
+}
+
+#[test]
+fn a_report_counts_only_with_the_replay_report_it_judged() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    written(&mut package);
+    package
+        .apply(StepOutcome::Examined(package::Examination {
+            reports: BTreeMap::from([(
+                "lines".to_string(),
+                report(&package, "lines", "judging", &[]),
+            )]),
+            report: b"{\"samples\": 1}\n".to_vec(),
+            ..Default::default()
+        }))
+        .expect("examine");
+    package.use_check_versions(versions("i"));
+    assert_eq!(
+        package.stale().checks,
+        vec!["lines"],
+        "it judged no replay report, and one is committed now"
+    );
 }
 
 #[test]

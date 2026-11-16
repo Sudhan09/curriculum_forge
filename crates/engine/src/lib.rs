@@ -223,16 +223,25 @@ fn run_findings(runs: &BTreeMap<String, Vec<u8>>) -> Vec<CheckFinding> {
         .collect()
 }
 
+/// A mode as reports write it.
+fn mode_name(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Judging => "judging",
+        Mode::Shadow => "shadow",
+    }
+}
+
 /// Every check's current version, the page's and the runs' included; stored reports count only while they match.
 fn check_versions(course: &Course, id: &PackageId) -> BTreeMap<String, CheckVersion> {
     let mut versions: BTreeMap<String, CheckVersion> = checks::versions(course, Some(id))
         .into_iter()
-        .map(|(name, (implementation_hash, rule_data_hash))| {
+        .map(|(name, (implementation_hash, rule_data_hash, mode))| {
             (
                 name,
                 CheckVersion {
                     implementation_hash,
                     rule_data_hash,
+                    mode: mode_name(mode).to_string(),
                 },
             )
         })
@@ -243,6 +252,7 @@ fn check_versions(course: &Course, id: &PackageId) -> BTreeMap<String, CheckVers
             CheckVersion {
                 implementation_hash: files::FileHash::of(policy.as_bytes()).to_string(),
                 rule_data_hash: String::new(),
+                mode: mode_name(Mode::Judging).to_string(),
             },
         );
     }
@@ -275,12 +285,16 @@ fn all_reports(
     report: &[u8],
 ) -> Result<Vec<CheckReport>, EngineError> {
     let runs = committed(package, "runs/");
-    let inputs = CheckInputs::for_package(course, package.id(), files)
+    let mut inputs = CheckInputs::for_package(course, package.id(), files)
         .with_report(report.to_vec())
         .with_manifests(agents::session_manifests(
             course.dir(),
             package.id().as_str(),
         ));
+    if !report.is_empty() {
+        let hash = files::FileHash::of(report).to_string();
+        inputs.hashes.insert(package::REPORT.to_string(), hash);
+    }
     let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
     reports.push(page_report(course, &inputs));
     reports.push(runs_report(&runs, &inputs));

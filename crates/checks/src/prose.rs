@@ -121,7 +121,7 @@ pub(crate) fn paragraphs(document: &str) -> Vec<Paragraph> {
     let mut found = Vec::new();
     let (mut h2, mut h3) = (String::new(), String::new());
     let mut opening = true;
-    let mut fenced = false;
+    let doc = Doc::read(document);
     let mut in_list = false;
     let mut current: Option<Paragraph> = None;
     let end = |current: &mut Option<Paragraph>, found: &mut Vec<Paragraph>| {
@@ -132,13 +132,11 @@ pub(crate) fn paragraphs(document: &str) -> Vec<Paragraph> {
     for (n, raw) in document.lines().enumerate() {
         let line = plain(raw);
         let trimmed = line.trim();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            fenced = !fenced;
-            end(&mut current, &mut found);
-            opening = false;
-            continue;
-        }
-        if fenced {
+        if doc.in_code(n) {
+            if doc.blocks.iter().any(|b| b.start == n) {
+                end(&mut current, &mut found);
+                opening = false;
+            }
             continue;
         }
         if trimmed.starts_with('#') && trimmed.trim_start_matches('#').starts_with(' ') {
@@ -216,13 +214,39 @@ pub(crate) fn unquote(line: &str, depth: usize) -> &str {
     rest
 }
 
-/// One fenced block: its first and last line, its info string and the quote depth it sits at.
+/// The callout a quoted line sits in at a depth: its type and whether it starts folded.
+pub(crate) fn callout(doc: &Doc<'_>, line: usize, depth: usize) -> Option<(String, bool)> {
+    (0..=line)
+        .rev()
+        .take_while(|n| quote_depth(doc.lines[*n]) >= depth)
+        .find_map(|n| {
+            let body = unquote(doc.lines[n], depth - 1)
+                .trim_start()
+                .strip_prefix('>')?
+                .trim_start();
+            let kind = body.strip_prefix("[!")?;
+            let (name, rest) = kind.split_once(']')?;
+            Some((name.to_lowercase(), rest.starts_with('-')))
+        })
+}
+
+/// One fenced block: its first and last line, its info string, the quote depth it sits at, and whether a fence closed it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Block<'t> {
     pub start: usize,
     pub end: usize,
     pub info: &'t str,
     pub depth: usize,
+    pub closed: bool,
+    /// The opening fence: three or more backticks or tildes.
+    pub fence: &'t str,
+}
+
+/// Whether a line closes a block opened by this fence: the same mark, at least as long, and nothing else.
+fn closes(line: &str, fence: &str) -> bool {
+    let line = line.trim();
+    let mark = fence.chars().next().unwrap_or('`');
+    line.len() >= fence.len() && line.chars().all(|c| c == mark)
 }
 
 /// A document's lines, with its headings outside code and its fenced blocks, in callouts too.
@@ -239,13 +263,15 @@ impl<'t> Doc<'t> {
         let (mut heads, mut blocks) = (Vec::new(), Vec::new());
         let mut open: Option<(usize, &str, &str, usize)> = None;
         for (n, line) in lines.iter().enumerate() {
-            if let Some((start, mark, info, depth)) = open {
-                if unquote(line, depth).trim() == mark {
+            if let Some((start, fence, info, depth)) = open {
+                if closes(unquote(line, depth), fence) {
                     blocks.push(Block {
                         start,
                         end: n,
                         info,
                         depth,
+                        closed: true,
+                        fence,
                     });
                     open = None;
                 }
@@ -263,6 +289,16 @@ impl<'t> Doc<'t> {
             if depth == 0 && (1..=6).contains(&level) && line[level..].starts_with(' ') {
                 heads.push((n, level, line[level..].trim()));
             }
+        }
+        if let Some((start, fence, info, depth)) = open {
+            blocks.push(Block {
+                start,
+                end: lines.len().saturating_sub(1),
+                info,
+                depth,
+                closed: false,
+                fence,
+            });
         }
         Doc {
             lines,
@@ -294,12 +330,12 @@ impl<'t> Doc<'t> {
             .any(|b| (b.start..=b.end).contains(&line))
     }
 
-    /// The title of the nearest heading at level 3 or above before a line, as a finding's section.
+    /// The title of the nearest heading at level 3 or above at or before a line, as a finding's section.
     pub fn section_of(&self, line: usize) -> String {
         self.heads
             .iter()
             .rev()
-            .find(|(at, level, _)| *at < line && *level <= 3)
+            .find(|(at, level, _)| *at <= line && *level <= 3)
             .map(|(_, _, title)| (*title).to_string())
             .unwrap_or_default()
     }

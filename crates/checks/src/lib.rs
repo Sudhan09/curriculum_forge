@@ -5,6 +5,7 @@ mod answers;
 mod banned;
 mod coverage;
 mod flow;
+mod inputs;
 mod leaks;
 mod lines;
 mod links;
@@ -19,13 +20,15 @@ pub const STUDY_LINES: u32 = 500;
 /// See STUDY_LINES.
 pub const WEEKEND_LINES: u32 = 350;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::time::{Duration, Instant};
 
-use course::{Course, PackageId, TaughtTerm, ToneRule, WeekPlan};
+use course::{Course, PackageId};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+
+pub use inputs::CheckInputs;
+pub(crate) use inputs::hash;
 
 /// Whether a check's findings block delivery (judging) or are only recorded (shadow).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,140 +64,6 @@ pub struct CheckReport {
     pub findings: Vec<CheckFinding>,
 }
 
-/// What every check reads: the course's rules and the package's committed files with their hashes.
-#[derive(Clone, Debug)]
-pub struct CheckInputs {
-    pub line_targets: BTreeMap<String, u32>,
-    /// The package's week plan, when the course has one for it.
-    pub plan: Option<WeekPlan>,
-    /// replay/report.json for these files, which Output replay reads; it is never one of the judged files.
-    pub report: Vec<u8>,
-    /// The course is a proof course, whose weeks have accepted text to keep out of every job.
-    pub proof: bool,
-    /// The topic index's terms that a later week first teaches.
-    pub later_terms: Vec<TaughtTerm>,
-    /// Each of the package's jobs' manifest.json, by job id; never judged files.
-    pub manifests: BTreeMap<String, Vec<u8>>,
-    /// The course's tone lint, which Banned content applies.
-    pub tone_lint: Vec<ToneRule>,
-    /// Each package's calendar week, by id, which sets the codes a learner may see.
-    pub calendars: BTreeMap<String, u32>,
-    /// What links may name in each earlier week's documents, by the document's link name.
-    pub earlier: BTreeMap<String, BTreeSet<String>>,
-    pub files: BTreeMap<String, Vec<u8>>,
-    pub hashes: BTreeMap<String, String>,
-}
-
-impl CheckInputs {
-    /// Takes the course's rules and the package's committed files, by their path inside the package.
-    pub fn new(course: &Course, files: BTreeMap<String, Vec<u8>>) -> CheckInputs {
-        let targets = &course.settings().line_targets;
-        let line_targets = BTreeMap::from([
-            ("theory".to_string(), targets.theory),
-            ("practical".to_string(), targets.practical),
-            ("answers".to_string(), targets.answers),
-        ]);
-        let hashes = files
-            .iter()
-            .map(|(path, bytes)| (path.clone(), hash(bytes)))
-            .collect();
-        let calendars = course
-            .curriculum()
-            .iter()
-            .filter_map(|entry| PackageId::parse(course, &entry.id).ok())
-            .filter_map(|id| course.week_plan(&id).map(|p| (p.id.clone(), p.calendar)))
-            .collect();
-        CheckInputs {
-            line_targets,
-            plan: None,
-            report: Vec::new(),
-            proof: course.settings().proof,
-            later_terms: Vec::new(),
-            manifests: BTreeMap::new(),
-            tone_lint: course.tone_lint().to_vec(),
-            calendars,
-            earlier: BTreeMap::new(),
-            files,
-            hashes,
-        }
-    }
-
-    /// One package's inputs: its files, its week plan, the terms later weeks teach and earlier weeks' link targets.
-    pub fn for_package(
-        course: &Course,
-        id: &PackageId,
-        files: BTreeMap<String, Vec<u8>>,
-    ) -> CheckInputs {
-        let mut inputs = CheckInputs::new(course, files).with_plan(course.week_plan(id));
-        inputs.later_terms = course.terms_after(id).unwrap_or_default();
-        let prior = course.prior_for(id).unwrap_or_default();
-        inputs.earlier = prior
-            .weeks
-            .iter()
-            .flat_map(|week| {
-                week.documents
-                    .iter()
-                    .map(|(kind, text)| (links::link_name(&week.id, kind), links::anchors(text)))
-            })
-            .collect();
-        inputs
-    }
-
-    /// The same inputs with the package's week plan, which sets its line targets from the study days.
-    #[must_use]
-    pub fn with_plan(mut self, plan: Option<&WeekPlan>) -> CheckInputs {
-        if let Some(plan) = plan {
-            let days: u32 = plan
-                .days
-                .iter()
-                .map(|d| {
-                    if matches!(d.weekday.as_str(), "Sat" | "Sun") {
-                        WEEKEND_LINES
-                    } else {
-                        STUDY_LINES
-                    }
-                })
-                .sum();
-            if days > 0 {
-                self.line_targets = BTreeMap::from([
-                    ("theory".to_string(), days),
-                    ("practical".to_string(), days),
-                ]);
-            }
-        }
-        self.plan = plan.cloned();
-        self
-    }
-
-    /// The same inputs with the replay report the Record step made for these files.
-    #[must_use]
-    pub fn with_report(mut self, report: Vec<u8>) -> CheckInputs {
-        self.report = report;
-        self
-    }
-
-    /// The same inputs with the package's job manifests, which No accepted text reads.
-    #[must_use]
-    pub fn with_manifests(mut self, manifests: BTreeMap<String, Vec<u8>>) -> CheckInputs {
-        self.manifests = manifests;
-        self
-    }
-
-    /// A draft document's text by kind, if the package has it.
-    pub fn document(&self, kind: &str) -> Option<String> {
-        self.files
-            .get(&format!("drafts/{kind}.md"))
-            .map(|b| String::from_utf8_lossy(b).into_owned())
-    }
-}
-
-pub(crate) fn hash(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 /// One exact check: its name, its source text (hashed as its implementation) and the rule it applies.
 pub(crate) struct Check {
     pub name: &'static str,
@@ -203,6 +72,18 @@ pub(crate) struct Check {
     pub source: &'static str,
     pub rule_data: fn(&CheckInputs) -> String,
     pub run: fn(&CheckInputs) -> Vec<CheckFinding>,
+}
+
+/// The readers every check runs on, so a change to them is a change to every check.
+const SHARED: [&str; 2] = [include_str!("prose.rs"), include_str!("inputs.rs")];
+
+/// A check's implementation hash: its own file and the shared readers.
+fn implementation_hash(check: &Check) -> String {
+    let mut text = check.source.to_string();
+    for shared in SHARED {
+        text.push_str(shared);
+    }
+    hash(text.as_bytes())
 }
 
 const CHECKS: &[Check] = &[
@@ -224,7 +105,7 @@ fn report(check: &Check, inputs: &CheckInputs, findings: Vec<CheckFinding>) -> C
     CheckReport {
         schema: 1,
         check: check.name.to_string(),
-        implementation_hash: hash(check.source.as_bytes()),
+        implementation_hash: implementation_hash(check),
         rule_data_hash: hash((check.rule_data)(inputs).as_bytes()),
         mode: mode_of(check),
         judged: inputs.hashes.clone(),
@@ -250,8 +131,11 @@ pub(crate) fn run_one(check: &Check, inputs: &CheckInputs) -> CheckReport {
     }
 }
 
-/// Each check's current version: the hashes of its code and of the rule data the course gives it for the package.
-pub fn versions(course: &Course, id: Option<&PackageId>) -> BTreeMap<String, (String, String)> {
+/// Each check's current version: the hashes of its code and of the rule data the course gives it for the package, and its mode.
+pub fn versions(
+    course: &Course,
+    id: Option<&PackageId>,
+) -> BTreeMap<String, (String, String, Mode)> {
     let inputs = match id {
         Some(id) => CheckInputs::for_package(course, id, BTreeMap::new()),
         None => CheckInputs::new(course, BTreeMap::new()),
@@ -262,7 +146,7 @@ pub fn versions(course: &Course, id: Option<&PackageId>) -> BTreeMap<String, (St
             let rule = hash((check.rule_data)(&inputs).as_bytes());
             (
                 check.name.to_string(),
-                (hash(check.source.as_bytes()), rule),
+                (implementation_hash(check), rule, mode_of(check)),
             )
         })
         .collect()
@@ -327,10 +211,17 @@ pub struct CheckRecord {
 /// The least hand-marked texts a calibration needs (goal 32).
 pub const LEAST_TEXTS: u32 = 10;
 
+/// The model judge every check must beat, and the effort it judges at (goal 32).
+pub const SOL_MODEL: &str = "gpt-6.1-sol";
+/// See SOL_MODEL.
+pub const SOL_EFFORT: &str = "xhigh";
+
 impl CheckRecord {
     /// Whether this record lets its check judge: at least 10 texts, right more often than Sol, faster, on this code.
     pub fn beats_sol(&self, implementation_hash: &str) -> bool {
         self.mode == Mode::Judging
+            && self.sol_model == SOL_MODEL
+            && self.sol_effort == SOL_EFFORT
             && self.texts >= LEAST_TEXTS
             && self.check_right > self.sol_right
             && self.check_ms < self.sol_ms
@@ -394,13 +285,13 @@ pub fn list() -> Vec<CheckRecord> {
 pub fn implementation_hashes() -> BTreeMap<String, String> {
     CHECKS
         .iter()
-        .map(|check| (check.name.to_string(), hash(check.source.as_bytes())))
+        .map(|check| (check.name.to_string(), implementation_hash(check)))
         .collect()
 }
 
 /// A check judges only while its record beats Sol on its current code; otherwise it is shadow.
 fn mode_of(check: &Check) -> Mode {
-    let current = hash(check.source.as_bytes());
+    let current = implementation_hash(check);
     let judging = records()
         .iter()
         .any(|r| r.check == check.name && r.beats_sol(&current));

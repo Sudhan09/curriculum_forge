@@ -147,3 +147,20 @@ fn a_capstone_answer_file_has_its_own_headings() {
         "{found:?}"
     );
 }
+
+#[test]
+fn the_plan_kind_is_part_of_shapes_rule_data() {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let id = course::PackageId::parse(&course, "P01").expect("P01");
+    let rule_data = |kind: &str| {
+        let mut plan = course.week_plan(&id).expect("P01's plan").clone();
+        plan.kind = kind.to_string();
+        run_all(&CheckInputs::new(&course, BTreeMap::new()).with_plan(Some(&plan)))
+            .into_iter()
+            .find(|r| r.check == "shape")
+            .expect("a shape report")
+            .rule_data_hash
+    };
+    assert_ne!(rule_data("normal"), rule_data("capstone"));
+}

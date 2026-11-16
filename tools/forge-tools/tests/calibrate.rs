@@ -6,7 +6,7 @@ use std::path::Path;
 
 use checks::{CheckRecord, Mode};
 use course::Course;
-use forge_tools::calibrate::{prepare, score};
+use forge_tools::calibrate::{prepare, score, sha256};
 use serde_json::json;
 
 /// A private folder with ten texts marked for Banned content: five with an em dash, five without.
@@ -16,6 +16,7 @@ fn private_folder(sol_right: usize, sol_ms_each: u64) -> testkit::TempDir {
     let replies = dir.path().join("calibration/replies");
     fs::create_dir_all(&texts).expect("texts");
     fs::create_dir_all(&replies).expect("replies");
+    let mut marks = Vec::new();
     for n in 0..10 {
         let breaks = n % 2 == 0;
         let ending = if breaks {
@@ -31,10 +32,19 @@ fn private_folder(sol_right: usize, sol_ms_each: u64) -> testkit::TempDir {
             "marks": {"banned": breaks}
         });
         fs::write(texts.join(format!("t{n:02}.json")), text.to_string()).expect("a text");
+        marks.push(breaks);
+    }
+    let course_dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(course_dir.path()).expect("the fixture course loads");
+    prepare(dir.path(), &course).expect("prepared");
+    for (n, breaks) in marks.into_iter().enumerate() {
+        let job =
+            fs::read(dir.path().join(format!("calibration/jobs/t{n:02}.json"))).expect("a job");
         let sol = if n < sol_right { breaks } else { !breaks };
         let reply = json!({
             "model": "gpt-6.1-sol",
             "effort": "xhigh",
+            "job_hash": sha256(&job),
             "started_ms": 1_000_000 + n as u64 * 10_000,
             "finished_ms": 1_000_000 + n as u64 * 10_000 + sol_ms_each,
             "reply": {"verdicts": {"banned": sol}}
@@ -140,4 +150,42 @@ fn prepare_writes_one_job_per_text_and_score_needs_every_reply() {
     let failed =
         score(private.path(), &course, &modes, "2026-11-16").expect_err("a reply is missing");
     assert!(failed.to_string().contains("t03.json"), "{failed}");
+}
+
+/// Scores the folder against a fresh fixture course, expecting a refusal, and returns its message.
+fn refusal(private: &Path) -> String {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let modes = private.join("modes.json");
+    score(private, &course, &modes, "2026-11-16")
+        .expect_err("refused")
+        .to_string()
+}
+
+#[test]
+fn a_reply_from_another_judge_is_refused() {
+    for (field, value) in [("model", "gpt-5"), ("effort", "low")] {
+        let private = private_folder(9, 1_000);
+        let path = private.path().join("calibration/replies/t04.json");
+        let mut reply: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).expect("a reply")).expect("JSON");
+        reply[field] = value.into();
+        fs::write(&path, reply.to_string()).expect("write");
+        let failed = refusal(private.path());
+        assert!(
+            failed.contains("the judge must be gpt-6.1-sol at xhigh"),
+            "{failed}"
+        );
+    }
+}
+
+#[test]
+fn a_reply_to_a_job_the_text_no_longer_makes_is_refused() {
+    let private = private_folder(9, 1_000);
+    let path = private.path().join("calibration/texts/t02.json");
+    let text = fs::read_to_string(&path).expect("a text");
+    fs::write(&path, text.replace("one copy", "a single copy")).expect("write");
+    let failed = refusal(private.path());
+    assert!(failed.contains("t02.json"), "{failed}");
+    assert!(failed.contains("answers another job"), "{failed}");
 }

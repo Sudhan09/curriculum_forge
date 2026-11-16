@@ -15,12 +15,15 @@ pub struct MadeFrom {
     pub made: BTreeMap<String, BTreeMap<String, String>>,
 }
 
-/// The current code and rule-data hash of one check; a stored report counts only while both match.
+/// The current code and rule-data hash of one check, and its mode; a stored report counts only while all match.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CheckVersion {
     pub implementation_hash: String,
     pub rule_data_hash: String,
+    /// "judging" or "shadow"; empty in records written before modes were bound.
+    #[serde(default)]
+    pub mode: String,
 }
 
 /// What a change made stale: the recordings and the visualizations they feed, documents, and check reports.

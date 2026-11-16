@@ -52,6 +52,8 @@ pub struct MarkedText {
 pub struct SavedReply {
     pub model: String,
     pub effort: String,
+    /// The SHA-256 of the exact job file the judge answered.
+    pub job_hash: String,
     pub started_ms: u64,
     pub finished_ms: u64,
     pub reply: Verdicts,
@@ -180,21 +182,33 @@ fn reply_schema() -> Value {
     })
 }
 
+/// One text's judge job, as the bytes prepare writes and a saved reply's job hash names.
+fn job(course: &Course, id: &str, text: &MarkedText) -> Result<Vec<u8>, CalibrateError> {
+    let job = json!({
+        "schema": 1,
+        "text": id,
+        "brief": brief(&inputs(course, text)?),
+        "reply_schema": reply_schema(),
+    });
+    Ok(serde_json::to_vec_pretty(&job).unwrap_or_default())
+}
+
+/// The SHA-256 of some bytes, in hex.
+pub fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 /// Writes one judge job per hand-marked text into the private folder's calibration/jobs, and says how many.
 pub fn prepare(private: &Path, course: &Course) -> Result<usize, CalibrateError> {
     let texts = texts(private)?;
     let jobs = private.join(JOBS);
     fs::create_dir_all(&jobs).map_err(|e| fail(&jobs, e))?;
     for (id, (text, _)) in &texts {
-        let job = json!({
-            "schema": 1,
-            "text": id,
-            "brief": brief(&inputs(course, text)?),
-            "reply_schema": reply_schema(),
-        });
         let path = jobs.join(format!("{id}.json"));
-        let bytes = serde_json::to_vec_pretty(&job).unwrap_or_default();
-        fs::write(&path, bytes).map_err(|e| fail(&path, e))?;
+        fs::write(&path, job(course, id, text)?).map_err(|e| fail(&path, e))?;
     }
     Ok(texts.len())
 }
@@ -249,7 +263,6 @@ pub fn score(
     }
     let texts = texts(private)?;
     let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
-    let mut judge: Option<(String, String)> = None;
     for (id, (text, text_bytes)) in &texts {
         let path: PathBuf = private.join(REPLIES).join(format!("{id}.json"));
         let reply_bytes = fs::read(&path).map_err(|e| fail(&path, e))?;
@@ -257,11 +270,22 @@ pub fn score(
         if saved.finished_ms < saved.started_ms {
             return Err(fail(&path, "it finished before it started"));
         }
-        let this = (saved.model.clone(), saved.effort.clone());
-        if *judge.get_or_insert_with(|| this.clone()) != this {
+        if (saved.model.as_str(), saved.effort.as_str()) != (checks::SOL_MODEL, checks::SOL_EFFORT)
+        {
             return Err(fail(
                 &path,
-                "every reply must come from the same model and effort",
+                format!(
+                    "the judge must be {} at {}",
+                    checks::SOL_MODEL,
+                    checks::SOL_EFFORT
+                ),
+            ));
+        }
+        let job = job(course, id, text)?;
+        if saved.job_hash != sha256(&job) {
+            return Err(fail(
+                &path,
+                "it answers another job than the text and course make now; prepare and judge it again",
             ));
         }
         let inputs = inputs(course, text)?;
@@ -279,10 +303,10 @@ pub fn score(
             tally.check_micros += took.as_micros();
             tally.sol_ms += saved.finished_ms - saved.started_ms;
             tally.evidence.update(text_bytes);
+            tally.evidence.update(&job);
             tally.evidence.update(&reply_bytes);
         }
     }
-    let (model, effort) = judge.unwrap_or_default();
     let hashes = checks::implementation_hashes();
     let mut records: BTreeMap<String, CheckRecord> = written_records(modes)?
         .into_iter()
@@ -303,8 +327,8 @@ pub fn score(
             sol_right: tally.sol_right,
             check_ms,
             sol_ms: tally.sol_ms,
-            sol_model: model.clone(),
-            sol_effort: effort.clone(),
+            sol_model: checks::SOL_MODEL.to_string(),
+            sol_effort: checks::SOL_EFFORT.to_string(),
             date: date.to_string(),
             evidence_hash: tally
                 .evidence

@@ -133,3 +133,27 @@ fn a_sentence_ends_after_bold_or_a_quote() {
     );
     assert_eq!(words(&[("theory", theory)]), []);
 }
+
+#[test]
+fn a_round_one_part_with_no_prose_has_an_empty_opening() {
+    let practical =
+        "# Practical\n\n## Round 1 - Build\n\n### Part 1 - Load\n\n```bash\npip install x\n```\n\n\
+**Step 1 - Read**\n\nWrite: the loader.\n"
+            .to_string();
+    let found = words(&[("practical", practical)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].section, "Part 1 - Load");
+    assert!(
+        found[0].what.contains("the part's opening has 0 words"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_shorter_fence_inside_a_longer_one_is_still_code() {
+    let theory = format!(
+        "# Theory\n\n### Concept 1 - Sets\n\nA set.\n\n````markdown\n```\n{}\n```\n````\n",
+        sentence(30)
+    );
+    assert_eq!(words(&[("theory", theory)]), []);
+}

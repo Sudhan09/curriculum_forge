@@ -111,7 +111,7 @@ fn link_problem(
     let file = inputs
         .files
         .keys()
-        .any(|path| path.rsplit('/').next() == Some(target));
+        .any(|path| path == target || path.rsplit('/').next() == Some(target));
     (!file).then(|| format!("no file '{target}'"))
 }
 

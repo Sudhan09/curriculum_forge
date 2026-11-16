@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::prose::{self, Paragraph};
+use crate::prose::{self, Doc, Paragraph};
 use crate::{Check, CheckFinding, CheckInputs};
 
 pub(crate) const CHECK: Check = Check {
@@ -27,6 +27,22 @@ fn rule_data(_inputs: &CheckInputs) -> String {
 /// A Round 1 part: a Part heading under a Round 1 heading of the Practical.
 fn round_one_part(p: &Paragraph) -> bool {
     p.h2.starts_with("Round 1") && p.h3.starts_with("Part")
+}
+
+/// Every Round 1 part heading's title, read as paragraphs read headings.
+fn round_one_parts(text: &str) -> Vec<String> {
+    let mut h2 = "";
+    let mut parts = Vec::new();
+    for (_, level, title) in Doc::read(text).heads {
+        match level {
+            1 | 2 => h2 = title,
+            _ if h2.starts_with("Round 1") && title.starts_with("Part") => {
+                parts.push(title.to_string());
+            }
+            _ => {}
+        }
+    }
+    parts
 }
 
 fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
@@ -69,6 +85,16 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
             }
             if kind == "practical" && round_one_part(first) && !OPENING.contains(opening) {
                 note(first, format!("the part's opening has {opening} words"));
+            }
+        }
+        if kind == "practical" {
+            for part in round_one_parts(&text) {
+                if !sections.contains_key(part.as_str()) {
+                    problems
+                        .entry(part)
+                        .or_default()
+                        .push("the part's opening has 0 words".to_string());
+                }
             }
         }
         for (section, list) in problems {

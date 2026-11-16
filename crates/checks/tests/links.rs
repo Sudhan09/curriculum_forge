@@ -125,3 +125,22 @@ fn without_any_answer_no_web_link_is_judged() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_wiki_link_to_a_package_path_resolves() {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let theory = "# Theory\n\n### Concept 1 - Flow\n\nSee [[code/pictures/flow.svg]] and [[code/pictures/gone.svg]].\n";
+    let files = BTreeMap::from([
+        ("drafts/theory.md".to_string(), theory.as_bytes().to_vec()),
+        ("code/pictures/flow.svg".to_string(), b"<svg/>".to_vec()),
+    ]);
+    let found = run_all(&CheckInputs::new(&course, files))
+        .into_iter()
+        .find(|r| r.check == "links")
+        .expect("a links report")
+        .findings;
+    let all: String = found.iter().map(|f| f.what.clone()).collect();
+    assert!(!all.contains("flow.svg"), "{all}");
+    assert!(all.contains("no file 'code/pictures/gone.svg'"), "{all}");
+}

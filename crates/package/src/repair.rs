@@ -138,11 +138,13 @@ impl StoredReport {
     }
 }
 
-/// The files every check and the Reviewer judge: the code and the drafts.
+/// The files every check and the Reviewer judge: the code, the drafts and the replay report.
 fn judged_files(index: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     index
         .iter()
-        .filter(|(path, _)| path.starts_with("code/") || path.starts_with("drafts/"))
+        .filter(|(path, _)| {
+            path.starts_with("code/") || path.starts_with("drafts/") || *path == crate::REPORT
+        })
         .map(|(path, hash)| (path.clone(), hash.clone()))
         .collect()
 }
@@ -353,6 +355,7 @@ impl Package {
             versions.get(name).is_some_and(|v| {
                 v.implementation_hash == report.implementation_hash
                     && v.rule_data_hash == report.rule_data_hash
+                    && v.mode == report.mode
             })
         });
         current && report.judged == judged_files(&self.state.index)
@@ -369,6 +372,7 @@ impl Package {
                 let version = crate::stale::CheckVersion {
                     implementation_hash: r.implementation_hash,
                     rule_data_hash: r.rule_data_hash,
+                    mode: r.mode,
                 };
                 (name, version)
             })
@@ -395,9 +399,14 @@ impl Package {
         stale
     }
 
-    /// Whether every judging check passed on exactly this version, by the checks' current code and rule data.
+    /// Whether every current check's report counts for exactly this version, and every judging one passed.
     pub fn checks_pass_now(&self) -> bool {
         let reports = self.reports(&BTreeMap::new());
+        let current = |name: &String| {
+            self.check_versions
+                .as_ref()
+                .is_none_or(|versions| versions.contains_key(name))
+        };
         let missing = self
             .check_versions
             .as_ref()
@@ -405,8 +414,8 @@ impl Package {
         !missing
             && reports
                 .iter()
-                .filter(|(_, r)| r.judging())
-                .all(|(name, r)| r.passed && self.counts(name, r))
+                .filter(|(name, _)| current(name))
+                .all(|(name, r)| self.counts(name, r) && (r.passed || !r.judging()))
     }
 
     /// One finding per document made from older code or runs, so a repair refreshes what it shows.

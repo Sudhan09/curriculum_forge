@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::prose::Doc;
+use crate::prose::{Doc, callout};
 use crate::{Check, CheckFinding, CheckInputs};
 
 pub(crate) const CHECK: Check = Check {
@@ -210,6 +210,29 @@ fn hardware_numbers(text: &str) -> Vec<usize> {
     found
 }
 
+/// The first line of each block the lab runs: a closed backtick python or py block, at most one quote deep,
+/// outside a hardware callout.
+fn runnable(doc: &Doc<'_>) -> Vec<usize> {
+    doc.blocks
+        .iter()
+        .filter(|b| b.closed && b.fence.starts_with('`') && b.depth <= 1)
+        .filter(|b| {
+            let language = b.info.split_whitespace().next().unwrap_or_default();
+            matches!(language.to_lowercase().as_str(), "python" | "py")
+        })
+        .filter(|b| {
+            b.depth == 0 || callout(doc, b.start, 1).is_none_or(|(kind, _)| kind != "hardware")
+        })
+        .map(|b| b.start)
+        .collect()
+}
+
+/// A Practical given test: a code/tests/test_*.py file, as the lab runs them.
+fn is_given_test(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    path.starts_with("code/tests/") && name.starts_with("test_") && name.ends_with(".py")
+}
+
 fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
     let mut problems: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     let report = if inputs.report.is_empty() {
@@ -235,8 +258,20 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
         };
         let doc = Doc::read(&text);
         let path = format!("drafts/{kind}.md");
-        let samples = report.iter().flat_map(|r| r.samples.iter());
-        for sample in samples.filter(|s| s.document == path) {
+        let samples: Vec<&SampleRun> = report
+            .iter()
+            .flat_map(|r| r.samples.iter())
+            .filter(|s| s.document == path)
+            .collect();
+        for start in runnable(&doc) {
+            if !samples.iter().any(|s| s.line == start + 1) {
+                problems
+                    .entry((kind.to_string(), doc.section_of(start)))
+                    .or_default()
+                    .push(format!("line {}: the sample has no run", start + 1));
+            }
+        }
+        for sample in samples {
             if let Some(problem) = sample_problem(sample, &text) {
                 let section = doc.section_of(sample.line.saturating_sub(1));
                 problems
@@ -252,6 +287,18 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
                 .push(format!(
                     "line {line}: output in a hardware callout shows numbers"
                 ));
+        }
+    }
+    for file in inputs.files.keys().filter(|path| is_given_test(path)) {
+        if !report
+            .iter()
+            .flat_map(|r| r.tests.iter())
+            .any(|t| &t.file == file)
+        {
+            problems
+                .entry(("practical".to_string(), String::new()))
+                .or_default()
+                .push(format!("the given test {file} has no run"));
         }
     }
     for test in report.iter().flat_map(|r| r.tests.iter()) {

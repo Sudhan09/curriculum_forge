@@ -94,8 +94,9 @@ static PATTERNS: LazyLock<Vec<Layout>> = LazyLock::new(|| {
         .collect()
 });
 
-fn rule_data(_inputs: &CheckInputs) -> String {
-    format!("{LAYOUT:?} {ANSWER} {CODE_BLOCKS}")
+fn rule_data(inputs: &CheckInputs) -> String {
+    let kind = inputs.plan.as_ref().map(|p| p.kind.clone());
+    format!("{LAYOUT:?} {ANSWER} {CODE_BLOCKS} {kind:?}")
 }
 
 /// A heading pattern as a reader reads it: "# Week N Theory - …".

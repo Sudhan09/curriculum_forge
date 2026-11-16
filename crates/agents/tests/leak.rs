@@ -343,3 +343,16 @@ fn a_posted_proof_job_records_its_leak_scan_in_its_manifest() {
     assert_eq!(scan.week, "P01");
     assert!(scan.sentences > 0);
 }
+
+#[test]
+fn a_job_folder_without_a_readable_manifest_is_kept_empty() {
+    let course = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let sessions = course.path().join("packages/P01/sessions");
+    std::fs::create_dir_all(sessions.join("P01-v1-0001-write-code-a1")).expect("a job folder");
+    let manifests = agents::session_manifests(course.path(), "P01");
+    assert_eq!(
+        manifests.get("P01-v1-0001-write-code-a1").map(Vec::len),
+        Some(0),
+        "kept, so No accepted text flags it"
+    );
+}

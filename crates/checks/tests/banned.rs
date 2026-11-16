@@ -84,3 +84,62 @@ fn a_letter_range_outside_the_learner_names_is_a_finding() {
     assert!(all.contains("internal code 'K1-K4'"), "{all}");
     assert!(all.contains("internal code 'D1-D3'"), "{all}");
 }
+
+#[test]
+fn a_heading_finding_names_its_own_heading() {
+    let text = "# Theory\n\n### Concept 1 - Sets\n\nA set.\n\n### Concept 2 - The Circuit Breaker Pattern\n\nIt opens.\n";
+    let found = findings(&[("theory", text)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].section, "Concept 2 - The Circuit Breaker Pattern");
+}
+
+#[test]
+fn code_closed_by_a_longer_fence_or_left_open_is_not_prose() {
+    let closed =
+        "# Theory\n\n### Concept 1 - Sets\n\n```python\nx = 1  # a \u{2014} dash\n````\n\nA set.\n";
+    assert_eq!(findings(&[("theory", closed)]), []);
+    let open =
+        "# Theory\n\n### Concept 1 - Sets\n\nA set.\n\n```python\nx = 1  # a \u{2014} dash\n";
+    assert_eq!(findings(&[("theory", open)]), []);
+}
+
+#[test]
+fn tone_words_and_phrases_match_at_their_word_edges() {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let found = |text: &str| {
+        let files = BTreeMap::from([("drafts/theory.md".to_string(), text.as_bytes().to_vec())]);
+        let mut inputs = CheckInputs::new(&course, files);
+        inputs.tone_lint = vec![course::ToneRule {
+            id: "filler".to_string(),
+            kind: "phrases".to_string(),
+            patterns: vec![
+                "certainly!".to_string(),
+                "of course[,.!]".to_string(),
+                "delv(e|es)".to_string(),
+            ],
+            message: "Say it plainly.".to_string(),
+        }];
+        run_all(&inputs)
+            .into_iter()
+            .find(|r| r.check == "banned")
+            .expect("a report")
+            .findings
+    };
+    for text in [
+        "Certainly! Here it is.",
+        "Of course, this works.",
+        "We delve into sets.",
+    ] {
+        let doc = format!("# Theory\n\n### Concept 1 - Sets\n\n{text}\n");
+        assert_eq!(found(&doc).len(), 1, "{text}");
+    }
+    for text in [
+        "Uncertainly! it moved.",
+        "Of courses there are many.",
+        "Delved is past.",
+    ] {
+        let doc = format!("# Theory\n\n### Concept 1 - Sets\n\n{text}\n");
+        assert_eq!(found(&doc), [], "{text}");
+    }
+}
