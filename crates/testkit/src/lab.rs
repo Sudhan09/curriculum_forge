@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::fs;
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -19,6 +20,28 @@ pub struct FakeLab {
     pub panics: AtomicU32,
     /// Exit codes the next runs end with, in order; once empty, each run exits 0.
     pub exit_codes: Mutex<VecDeque<i32>>,
+    /// How many of the next runs write no steps, standing in for a recorder that died.
+    pub silent: AtomicU32,
+    /// Each run's files under /work when it started, as paths inside /work.
+    pub work: Mutex<Vec<Vec<String>>>,
+}
+
+/// The files under a folder, as sorted paths inside it.
+fn files_under(root: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if let Ok(inside) = path.strip_prefix(root) {
+                found.push(inside.display().to_string());
+            }
+        }
+    }
+    found.sort();
+    found
 }
 
 const STEPS: &str = "{\"event\": \"call\", \"line\": 1, \"function\": \"double\"}\n\
@@ -35,7 +58,21 @@ impl Lab for FakeLab {
         if let Ok(mut specs) = self.specs.lock() {
             specs.push(spec.clone());
         }
-        if let Some(out) = spec.mounts.iter().find(|m| m.container == "/out") {
+        if let (Some(work), Ok(mut seen)) = (
+            spec.mounts.iter().find(|m| m.container == "/work"),
+            self.work.lock(),
+        ) {
+            seen.push(files_under(&work.host));
+        }
+        let silent = self
+            .silent
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok();
+        if let Some(out) = spec
+            .mounts
+            .iter()
+            .find(|m| m.container == "/out" && !silent)
+        {
             fs::write(out.host.join("steps.jsonl"), STEPS)
                 .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
         }

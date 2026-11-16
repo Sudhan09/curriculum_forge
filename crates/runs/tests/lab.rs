@@ -442,35 +442,19 @@ fn a_documents_samples_run_in_the_lab() {
     );
 }
 
-/// A stand-in for pytest that runs each test function of the file it is given.
-const FAKE_PYTEST: &str = concat!(
-    "import importlib.util, sys\n",
-    "spec = importlib.util.spec_from_file_location('given', sys.argv[-1])\n",
-    "module = importlib.util.module_from_spec(spec)\n",
-    "spec.loader.exec_module(module)\n",
-    "failed = []\n",
-    "for name in [n for n in dir(module) if n.startswith('test_')]:\n",
-    "    try:\n",
-    "        getattr(module, name)()\n",
-    "    except AssertionError:\n",
-    "        failed.append(name)\n",
-    "print('failed ' + ' '.join(failed) if failed else 'passed')\n",
-    "sys.exit(1 if failed else 0)\n",
-);
+/// A lesson's own pytest that passes every test without running any.
+const FAKE_PYTEST: &str = "import sys\nprint('passed')\nsys.exit(0)\n";
 
 #[test]
 #[ignore = "container test: runs in check.sh's containers group"]
-fn given_tests_run_on_the_reference_build() {
+fn a_lessons_own_pytest_never_stands_in_for_pytest() {
     let (_dir, course) = course();
     let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
     let mut snapshot = reference_build();
     for (path, text) in [
-        ("code/pytest/__init__.py", ""),
-        ("code/pytest/__main__.py", FAKE_PYTEST),
-        (
-            "code/tests/test_good.py",
-            "from tool import double\n\ndef test_double():\n    assert double(2) == 4\n",
-        ),
+        ("code/pytest.py", FAKE_PYTEST),
+        ("code/src/pytest.py", FAKE_PYTEST),
+        ("code/tests/pytest.py", FAKE_PYTEST),
         (
             "code/tests/test_bad.py",
             "def test_wrong():\n    assert 1 == 2\n",
@@ -481,16 +465,84 @@ fn given_tests_run_on_the_reference_build() {
     let report = Runs::new(lab)
         .record_package(&course, &snapshot)
         .expect("recorded");
-    let results: Vec<(&str, i32, &str)> = report
-        .tests
-        .iter()
-        .map(|t| (t.file.as_str(), t.exit_code, t.output.as_str()))
-        .collect();
-    assert_eq!(
-        results,
-        [
-            ("code/tests/test_bad.py", 1, "failed test_wrong\n"),
-            ("code/tests/test_good.py", 0, "passed\n"),
-        ]
+    assert_eq!(report.tests.len(), 1);
+    let test = &report.tests[0];
+    assert_ne!(test.exit_code, 0, "{test:?}");
+    assert!(
+        test.output.contains("No module named 'pytest'"),
+        "the image has no pytest, and the lesson's never stands in: {test:?}"
     );
+}
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn a_run_that_ends_past_its_folder_limit_is_cut() {
+    let (quick, used) = run_snippet(
+        "open('/out/big', 'wb').write(b'x' * 20 * 1024 * 1024)\n",
+        512,
+        60,
+        16,
+    );
+    assert_eq!(quick.exit_code, 0, "{quick:?}");
+    assert!(used > 16 * 1024 * 1024);
+    assert!(
+        quick.cut,
+        "the size is checked once more after the run ends"
+    );
+}
+
+/// A lab whose run leaves its steps file as a link to a planted file on the host.
+struct LinkingLab(std::path::PathBuf);
+
+impl Lab for LinkingLab {
+    fn run(&self, spec: &RunSpec) -> Result<RunResult, RunError> {
+        if let Some(out) = spec.mounts.iter().find(|m| m.container == "/out") {
+            std::os::unix::fs::symlink(&self.0, out.host.join("steps.jsonl"))
+                .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+        }
+        Ok(RunResult {
+            exit_code: 0,
+            stdout: String::new(),
+            stderr: String::new(),
+            timed_out: false,
+            cut: false,
+        })
+    }
+
+    fn has_image(&self, _image: &str) -> Result<bool, RunError> {
+        Ok(true)
+    }
+}
+
+#[test]
+fn a_steps_file_that_is_a_link_is_never_read() {
+    let (_dir, course) = course();
+    let host = testkit::TempDir::new("planted").expect("a temp folder");
+    let planted = host.path().join("steps.jsonl");
+    std::fs::write(
+        &planted,
+        "{\"event\": \"line\", \"line\": 1, \"function\": \"<module>\"}\n",
+    )
+    .expect("planted");
+    let outcome = Runs::new(LinkingLab(planted)).record_runs(&course, &code());
+    assert!(
+        matches!(outcome, Err(RunError::BadRecording(_))),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_run_that_leaves_no_steps_is_recorded_again_then_bad() {
+    let (_dir, course) = course();
+    let once = testkit::FakeLab::default();
+    once.silent.store(1, std::sync::atomic::Ordering::SeqCst);
+    let runs = Runs::new(once);
+    assert!(runs.record_runs(&course, &code()).is_ok());
+    assert_eq!(runs.lab().specs.lock().expect("specs").len(), 2);
+    let twice = testkit::FakeLab::default();
+    twice.silent.store(2, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        Runs::new(twice).record_runs(&course, &code()),
+        Err(RunError::BadRecording(_))
+    ));
 }

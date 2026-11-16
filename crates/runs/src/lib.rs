@@ -65,7 +65,7 @@ pub struct RunSpec {
     pub workdir: String,
     pub memory_mb: u32,
     pub seconds: u32,
-    /// The most its writable folders may hold before the lab stops the run; the lab checks every 20 ms.
+    /// The most its writable folders may hold before the lab stops the run; the lab checks every 20 ms and once more when it ends.
     pub folder_bytes: u64,
 }
 
@@ -217,7 +217,15 @@ impl Lab for ContainerLab {
         let stderr = drain(child.stderr.take());
         let limit = Duration::from_secs(u64::from(spec.seconds));
         let started = Instant::now();
-        let (mut timed_out, mut full) = (false, false);
+        let mut timed_out = false;
+        let over = || {
+            spec.mounts
+                .iter()
+                .filter(|m| !m.read_only)
+                .map(|m| folder_bytes(&m.host))
+                .sum::<u64>()
+                > spec.folder_bytes
+        };
         let status = loop {
             if let Some(status) = child
                 .try_wait()
@@ -226,14 +234,7 @@ impl Lab for ContainerLab {
                 break Some(status);
             }
             timed_out = started.elapsed() > limit;
-            full = spec
-                .mounts
-                .iter()
-                .filter(|m| !m.read_only)
-                .map(|m| folder_bytes(&m.host))
-                .sum::<u64>()
-                > spec.folder_bytes;
-            if timed_out || full {
+            if timed_out || over() {
                 let _killed = Command::new(&self.tool).args(["kill", &name]).output();
                 let _stopped = Command::new(&self.tool).args(["rm", "-f", &name]).output();
                 let _ended = child.kill();
@@ -241,6 +242,7 @@ impl Lab for ContainerLab {
             }
             thread::sleep(Duration::from_millis(20));
         };
+        let full = over();
         let (stdout, stdout_cut) = stdout.join().unwrap_or_default();
         let (stderr, stderr_cut) = stderr.join().unwrap_or_default();
         Ok(RunResult {
@@ -297,6 +299,22 @@ fn folder_bytes(folder: &Path) -> u64 {
         }
     }
     total
+}
+
+/// A run's output file, when it is a plain file of at most limit bytes; never a link, pipe or folder.
+fn read_out(path: &Path, limit: u64) -> Option<Vec<u8>> {
+    use std::os::unix::fs::MetadataExt;
+    let named = fs::symlink_metadata(path)
+        .ok()
+        .filter(fs::Metadata::is_file)?;
+    let file = fs::File::open(path).ok()?;
+    let opened = file.metadata().ok()?;
+    if !opened.is_file() || (opened.dev(), opened.ino()) != (named.dev(), named.ino()) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= limit).then_some(bytes)
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -394,6 +412,10 @@ impl Stage {
 /// The search path lesson code gets, so samples and tests import the reference build's own modules.
 const PYTHONPATH: &str = "PYTHONPATH=/code/src:/code";
 
+/// Runs pytest on one test file: imported with -P before the lesson's folders join the path, so lesson code never stands in for it.
+const GIVEN_TEST: &str = "import sys, pytest; sys.path[0:0] = ['/code/src', '/code']; \
+sys.exit(pytest.main(['-q', '-p', 'no:cacheprovider', sys.argv[1]]))";
+
 /// The Python samples runner, embedded like the recorder.
 const SAMPLES: &str = include_str!("../../../runners/python/samples.py");
 
@@ -470,9 +492,10 @@ impl<L: Lab> Runs<L> {
                 .samples
                 .extend(self.run_samples(course, image, &code, document, &found)?);
             for link in found.links {
-                let result = earlier
+                let result = report
                     .links
                     .get(&link)
+                    .or_else(|| earlier.links.get(&link))
                     .copied()
                     .unwrap_or_else(|| self.links.check(&link));
                 report.links.insert(link, result);
@@ -558,7 +581,13 @@ impl<L: Lab> Runs<L> {
         ];
         let spec = stage.spec(course, image, &command, "/code", course.lab().run_seconds);
         let result = self.lab.run(&spec)?;
-        let steps_bytes = fs::read(stage.path("out/steps.jsonl")).unwrap_or_default();
+        let Some(steps_bytes) =
+            read_out(&stage.path("out/steps.jsonl"), 2 * RECORDING_BYTES).filter(|b| !b.is_empty())
+        else {
+            return Ok(Err(recording::BadRecording(
+                "the recorder left no steps".to_string(),
+            )));
+        };
         let steps = match Step::parse_lines(&steps_bytes) {
             Ok(steps) => steps,
             Err(bad) => return Ok(Err(bad)),
@@ -577,7 +606,8 @@ impl<L: Lab> Runs<L> {
             } else {
                 result.exit_code
             },
-            truncated: result.cut || stage.path("out/steps.jsonl.truncated").exists(),
+            truncated: result.cut
+                || fs::symlink_metadata(stage.path("out/steps.jsonl.truncated")).is_ok(),
         }))
     }
 
@@ -591,17 +621,7 @@ impl<L: Lab> Runs<L> {
     ) -> Result<TestRun, RunError> {
         let stage = Stage::new(code, &[])?;
         let path = format!("/{file}");
-        let command = [
-            "env",
-            PYTHONPATH,
-            "python",
-            "-m",
-            "pytest",
-            "-q",
-            "-p",
-            "no:cacheprovider",
-            &path,
-        ];
+        let command = ["python", "-P", "-c", GIVEN_TEST, &path];
         let spec = stage.spec(course, image, &command, "/code", course.lab().test_seconds);
         let result = self.lab.run(&spec)?;
         Ok(TestRun {
@@ -639,45 +659,51 @@ impl<L: Lab> Runs<L> {
                 failed: true,
             })
             .collect();
-        let inputs: Vec<(String, Vec<u8>)> = found
-            .inputs
-            .iter()
-            .map(|f| (f.name.clone(), f.text.clone().into_bytes()))
-            .collect();
+        let inputs_of = |section: usize| {
+            found
+                .inputs
+                .iter()
+                .filter(move |f| f.section == section)
+                .map(|f| (f.name.as_str(), f.text.as_bytes()))
+        };
         let mut sections: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for (i, sample) in found.samples.iter().enumerate() {
-            if let SampleKind::Command { file, command } = &sample.kind {
-                let stage = Stage::new(code, &[])?;
-                for (name, bytes) in inputs
-                    .iter()
-                    .chain([&(file.clone(), sample.code.clone().into_bytes())])
-                {
-                    write(&stage.path("work").join(name), bytes)?;
-                }
-                let shell = format!("exec 2>&1\n{command}");
-                let spec = stage.spec(
-                    course,
-                    image,
-                    &["env", PYTHONPATH, "sh", "-c", &shell],
-                    "/work",
-                    course.lab().run_seconds,
-                );
-                let result = self.lab.run(&spec)?;
-                if !result.timed_out {
-                    runs[i].output = Some(result.stdout);
-                    runs[i].failed = result.exit_code != 0;
-                }
-            } else {
+            let SampleKind::Command { file, command } = &sample.kind else {
                 sections.entry(sample.section).or_default().push(i);
+                continue;
+            };
+            if !samples::is_plain_name(file) {
+                continue;
+            }
+            let stage = Stage::new(code, &[])?;
+            let files = inputs_of(sample.section).chain([(file.as_str(), sample.code.as_bytes())]);
+            if files
+                .map(|(name, bytes)| write(&stage.path("work").join(name), bytes))
+                .any(|written| written.is_err())
+            {
+                continue;
+            }
+            let shell = format!("exec 2>&1\n{command}");
+            let spec = stage.spec(
+                course,
+                image,
+                &["env", PYTHONPATH, "sh", "-c", &shell],
+                "/work",
+                course.lab().run_seconds,
+            );
+            let result = self.lab.run(&spec)?;
+            if !result.timed_out {
+                runs[i].failed = result.exit_code != 0 || result.cut;
+                runs[i].output = Some(result.stdout);
             }
         }
         if sections.is_empty() {
             return Ok(runs);
         }
-        let plan: Vec<Vec<serde_json::Value>> = sections
-            .values()
-            .map(|pieces| {
-                pieces
+        let plan: Vec<serde_json::Value> = sections
+            .iter()
+            .map(|(section, pieces)| {
+                let pieces: Vec<serde_json::Value> = pieces
                     .iter()
                     .map(|&i| match &found.samples[i].kind {
                         SampleKind::Session(statements) => {
@@ -685,7 +711,8 @@ impl<L: Lab> Runs<L> {
                         }
                         _ => serde_json::json!({"kind": "script", "code": found.samples[i].code}),
                     })
-                    .collect()
+                    .collect();
+                serde_json::json!({"folder": format!("/work/{section}"), "pieces": pieces})
             })
             .collect();
         let plan = serde_json::to_vec(&plan).unwrap_or_default();
@@ -693,8 +720,12 @@ impl<L: Lab> Runs<L> {
             code,
             &[("samples.py", SAMPLES.as_bytes()), ("plan.json", &plan)],
         )?;
-        for (name, bytes) in &inputs {
-            write(&stage.path("work").join(name), bytes)?;
+        for section in sections.keys() {
+            let folder = stage.path("work").join(section.to_string());
+            fs::create_dir_all(&folder).map_err(|e| RunError::LabUnavailable(e.to_string()))?;
+            for (name, bytes) in inputs_of(*section) {
+                let _unwritable = write(&folder.join(name), bytes);
+            }
         }
         let command = [
             "python",
@@ -706,9 +737,9 @@ impl<L: Lab> Runs<L> {
         ];
         let spec = stage.spec(course, image, &command, "/work", course.lab().run_seconds);
         self.lab.run(&spec)?;
-        let done = fs::read_to_string(stage.path("out/samples.jsonl")).unwrap_or_default();
+        let done = read_out(&stage.path("out/samples.jsonl"), RUN_FOLDER_BYTES).unwrap_or_default();
         let order: Vec<&Vec<usize>> = sections.values().collect();
-        for line in done.lines() {
+        for line in String::from_utf8_lossy(&done).lines() {
             let Ok(result) = serde_json::from_str::<serde_json::Value>(line) else {
                 continue;
             };
@@ -720,13 +751,14 @@ impl<L: Lab> Runs<L> {
             else {
                 continue;
             };
+            let cut = result["cut"].as_bool().unwrap_or(false);
             if let SampleKind::Session(statements) = &found.samples[i].kind {
                 let outputs = result["outputs"].as_array().cloned().unwrap_or_default();
                 runs[i].output = Some(transcript(statements, &outputs));
-                runs[i].failed = false;
+                runs[i].failed = cut;
             } else {
                 runs[i].output = result["output"].as_str().map(str::to_string);
-                runs[i].failed = result["failed"].as_bool().unwrap_or(true);
+                runs[i].failed = cut || result["failed"].as_bool().unwrap_or(true);
             }
         }
         Ok(runs)

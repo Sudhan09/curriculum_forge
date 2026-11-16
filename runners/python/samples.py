@@ -4,9 +4,27 @@ import builtins
 import contextlib
 import io
 import json
+import os
 import sys
 import traceback
 from typing import Any
+
+LIMIT = 1024 * 1024
+
+
+class Capped(io.StringIO):
+    """One piece's printed output, kept up to LIMIT characters; past it, the piece is cut."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cut = False
+
+    def write(self, text: str) -> int:
+        room = max(LIMIT - self.tell(), 0)
+        if len(text) > room:
+            self.cut = True
+        super().write(text[:room])
+        return len(text)
 
 
 def failure(error: BaseException) -> str:
@@ -16,9 +34,9 @@ def failure(error: BaseException) -> str:
     )
 
 
-def run_code(source: str, mode: str, namespace: dict[str, Any]) -> tuple[str, bool]:
-    """Runs one statement or script in the namespace; gives its printed output and whether it failed."""
-    printed = io.StringIO()
+def run_code(source: str, mode: str, namespace: dict[str, Any], printed: Capped) -> tuple[str, bool]:
+    """Runs one statement or script in the namespace; gives what it printed and whether it failed."""
+    start = printed.tell()
     failed = False
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
         try:
@@ -28,23 +46,27 @@ def run_code(source: str, mode: str, namespace: dict[str, Any]) -> tuple[str, bo
         except BaseException as error:  # noqa: BLE001 - the sample's own failure is its output
             printed.write(failure(error))
             failed = True
-    return printed.getvalue(), failed
+    return printed.getvalue()[start:], failed
 
 
 def main(argv: list[str]) -> int:
-    """Runs the sections in argv[0] and writes one result line per piece to argv[1]; later arguments join sys.path."""
+    """Runs the sections in argv[0], each in its folder, and writes one result line per piece to argv[1]; later arguments join sys.path."""
     sys.path[0:0] = argv[2:]
     with open(argv[0], encoding="utf-8") as plan:
         sections = json.load(plan)
     with open(argv[1], "w", encoding="utf-8") as out:
-        for s, pieces in enumerate(sections):
+        for s, section in enumerate(sections):
+            os.chdir(section["folder"])
             namespace: dict[str, Any] = {"__name__": "__main__", "__builtins__": builtins}
-            for p, piece in enumerate(pieces):
+            for p, piece in enumerate(section["pieces"]):
                 result: dict[str, Any] = {"section": s, "piece": p}
+                printed = Capped()
                 if piece["kind"] == "session":
-                    result["outputs"] = [run_code(st, "single", namespace)[0] for st in piece["statements"]]
+                    result["outputs"] = [run_code(st, "single", namespace, printed)[0] for st in piece["statements"]]
                 else:
-                    result["output"], result["failed"] = run_code(piece["code"], "exec", namespace)
+                    result["output"], failed = run_code(piece["code"], "exec", namespace, printed)
+                    result["failed"] = failed or printed.cut
+                result["cut"] = printed.cut
                 out.write(json.dumps(result) + "\n")
                 out.flush()
     return 0

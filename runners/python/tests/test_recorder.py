@@ -35,6 +35,13 @@ def test_records_an_exception_and_a_failing_exit(tmp_path: Path) -> None:
     assert raised[0]["exception"] == "ValueError"
 
 
+def test_sys_exit_with_no_code_is_a_clean_exit(tmp_path: Path) -> None:
+    code, _ = record(tmp_path, "import sys\nprint('done')\nsys.exit()\n")
+    assert code == 0
+    code, _ = record(tmp_path, "import sys\nsys.exit('bad input')\n")
+    assert code == 1
+
+
 def test_records_async_task_waits_and_resumes(tmp_path: Path) -> None:
     source = (
         "import asyncio\n\n"
@@ -69,6 +76,8 @@ def test_records_local_values_as_json_safe_data(tmp_path: Path) -> None:
         "    items = (1, 2)\n"
         "    seen = {3, 1, 2}\n"
         "    table = {1: 'one'}\n"
+        "    clash = {1: 'int', '1': 'text'}\n"
+        "    many = set(range(300))\n"
         "    odd = float('nan')\n"
         "    box = Box()\n"
         "    grid = Grid()\n"
@@ -82,6 +91,8 @@ def test_records_local_values_as_json_safe_data(tmp_path: Path) -> None:
     assert last["items"] == [1, 2]
     assert last["seen"] == [1, 2, 3]
     assert last["table"] == {"1": "one"}
+    assert last["clash"] == {"1": "int", "1#2": "text"}, "keys that read alike both stay"
+    assert last["many"] == sorted(range(300), key=str)[:200], "a big set keeps its smallest items, whatever their order"
     assert last["odd"] == "nan"
     assert "0x" not in last["box"] and "Box" in last["box"]
     assert last["grid"] == [[1, 2], [3, 4]]

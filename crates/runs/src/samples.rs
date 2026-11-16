@@ -1,5 +1,7 @@
 //! Finds a document's runnable samples, their shown outputs, input files and web links, by the repo's G5 wording.
 
+use std::path::{Component, Path};
+
 /// How a sample runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SampleKind {
@@ -55,6 +57,26 @@ fn quoted_after<'t>(text: &'t str, marker: &str) -> Option<&'t str> {
         let rest = text[at + marker.len()..].trim_start().strip_prefix('`')?;
         rest.split_once('`').map(|(inside, _)| inside)
     })
+}
+
+/// The file a line opens with, as in "`numbers.csv` holds:": a quoted name with an extension, then a space.
+fn input_name(line: &str) -> Option<&str> {
+    let (name, after) = line.trim_start().strip_prefix('`')?.split_once('`')?;
+    let extension = name.rsplit_once('.').map(|(_, e)| e)?;
+    let fits = name
+        .chars()
+        .all(|c| c.is_alphanumeric() || "_./-".contains(c));
+    let word = !extension.is_empty() && extension.chars().all(|c| c.is_alphanumeric() || c == '_');
+    (fits && word && after.starts_with(char::is_whitespace)).then_some(name)
+}
+
+/// A name a document may give a file: relative, with no `..`, so it stays in its work folder.
+pub(crate) fn is_plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(['\\', '\0'])
+        && Path::new(name)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
 }
 
 /// The prose's web links, outside inline code.
@@ -165,25 +187,23 @@ pub fn find(text: &str) -> Found {
     for block in blocks(text, &mut found.links) {
         let python = block.language == "python" || block.language == "py";
         if block.language == "text" {
+            let last = block.intro.lines().last().unwrap_or_default();
+            if let Some(name) = input_name(last).or_else(|| quoted_after(last, "Save this as")) {
+                paired = None;
+                if is_plain_name(name) {
+                    found.inputs.push(InputFile {
+                        section: block.section,
+                        name: name.to_string(),
+                        text: block.text,
+                    });
+                }
+                continue;
+            }
             if let Some(i) = paired
                 .take()
                 .filter(|_| block.after_code.is_some_and(|p| p <= 1))
             {
                 found.samples[i].shown = Some(block.text);
-                continue;
-            }
-            let name = block
-                .intro
-                .trim_start()
-                .strip_prefix('`')
-                .and_then(|rest| rest.split('`').next())
-                .or_else(|| quoted_after(&block.intro, "Save this as"));
-            if let Some(name) = name.filter(|n| n.contains('.') && !n.contains('/')) {
-                found.inputs.push(InputFile {
-                    section: block.section,
-                    name: name.to_string(),
-                    text: block.text,
-                });
             }
             continue;
         }

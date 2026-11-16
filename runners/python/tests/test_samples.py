@@ -8,7 +8,10 @@ RUNNER = Path(__file__).resolve().parent.parent / "samples.py"
 
 def run(tmp_path: Path, sections: list[list[dict]]) -> list[dict]:
     plan = tmp_path / "samples.json"
-    plan.write_text(json.dumps(sections))
+    folders = [tmp_path / str(n) for n in range(len(sections))]
+    for folder in folders:
+        folder.mkdir(exist_ok=True)
+    plan.write_text(json.dumps([{"folder": str(f), "pieces": p} for f, p in zip(folders, sections, strict=True)]))
     out = tmp_path / "samples.jsonl"
     subprocess.run([sys.executable, str(RUNNER), str(plan), str(out)], check=True, cwd=tmp_path, timeout=30)
     return [json.loads(line) for line in out.read_text().splitlines()]
@@ -41,8 +44,26 @@ def test_an_error_in_a_session_shows_its_traceback_and_the_session_goes_on(tmp_p
 def test_each_result_is_written_as_soon_as_its_piece_ends(tmp_path: Path) -> None:
     pieces = [{"kind": "script", "code": "print('one')\n"}, {"kind": "script", "code": "import os\nos._exit(3)\n"}]
     plan = tmp_path / "samples.json"
-    plan.write_text(json.dumps([pieces]))
+    plan.write_text(json.dumps([{"folder": str(tmp_path), "pieces": pieces}]))
     out = tmp_path / "samples.jsonl"
     done = subprocess.run([sys.executable, str(RUNNER), str(plan), str(out)], check=False, cwd=tmp_path)
     assert done.returncode == 3
     assert [json.loads(line)["output"] for line in out.read_text().splitlines()] == ["one\n"]
+
+
+def test_a_piece_that_prints_too_much_is_cut_and_fails(tmp_path: Path) -> None:
+    loud = {"kind": "script", "code": "for _ in range(3):\n    print('y' * 600_000)\n"}
+    session = {"kind": "session", "statements": ["print('z' * 700_000)", "print('z' * 700_000)"]}
+    script, said = run(tmp_path, [[loud, session]])
+    assert script["cut"] and script["failed"]
+    assert len(script["output"]) == 1024 * 1024
+    assert said["cut"], "a session's statements share one limit"
+    assert sum(len(o) for o in said["outputs"]) == 1024 * 1024
+
+
+def test_each_section_runs_in_its_own_folder(tmp_path: Path) -> None:
+    first = [{"kind": "script", "code": "open('made.txt', 'w').write('x')\n"}]
+    second = [{"kind": "script", "code": "import os\nprint(os.path.exists('made.txt'))\n"}]
+    results = run(tmp_path, [first, second])
+    assert results[1]["output"] == "False\n"
+    assert (tmp_path / "0" / "made.txt").exists()

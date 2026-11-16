@@ -143,11 +143,98 @@ fn a_given_test_runs_with_pytest_within_the_labs_test_seconds() {
     let specs = runs.lab().specs.lock().expect("specs");
     let test = specs
         .iter()
-        .find(|s| s.command.iter().any(|a| a == "pytest"))
+        .find(|s| s.command.iter().any(|a| a.contains("pytest.main")))
         .expect("pytest ran");
     assert_eq!(test.seconds, course.lab().test_seconds);
+    assert_eq!(
+        test.command[..2],
+        ["python", "-P"],
+        "the lesson's folder never comes first on the path"
+    );
+    assert!(test.command.iter().all(|a| !a.starts_with("PYTHONPATH")));
     assert_eq!(
         test.command.last().map(String::as_str),
         Some("/code/tests/test_main.py")
     );
+}
+
+#[test]
+fn a_saved_file_name_outside_the_work_folder_never_runs() {
+    let (_dir, course) = course();
+    let outside = testkit::TempDir::new("escape").expect("a temp folder");
+    let escaped = outside.path().join("escaped.py");
+    let theory = format!(
+        "# Theory\n\nSave this as `{}`, then run `python escaped.py`:\n\n```python\nprint(1)\n```\n\n\
+Save this as `../up.py`, then run `python ../up.py`:\n\n```python\nprint(2)\n```\n\n\
+`../up.txt` holds:\n\n```text\nsecret\n```\n",
+        escaped.display()
+    );
+    let runs = Runs::new(FakeLab::default());
+    let report = runs
+        .record_package(&course, &snapshot(&[("drafts/theory.md", &theory)]))
+        .expect("recorded");
+    assert!(
+        !escaped.exists(),
+        "nothing was written outside the lab's folders"
+    );
+    let samples: Vec<(&str, Option<&str>, bool)> = report
+        .samples
+        .iter()
+        .map(|s| (s.kind.as_str(), s.output.as_deref(), s.failed))
+        .collect();
+    assert_eq!(samples, [("command", None, true), ("command", None, true)]);
+    assert_eq!(
+        runs.lab().specs.lock().expect("specs").len(),
+        1,
+        "only the code's recording ran"
+    );
+    assert!(
+        runs::find(&theory).inputs.is_empty(),
+        "../up.txt is no input"
+    );
+}
+
+#[test]
+fn a_named_input_right_after_code_is_never_its_output() {
+    let found = runs::find(
+        "## Part\n\n```python\nprint(open('a.txt').read())\n```\n\n`a.txt` holds:\n\n```text\nhi\n```\n\n```text\nnot shown either\n```\n",
+    );
+    assert_eq!(found.samples[0].shown, None);
+    assert_eq!(found.inputs.len(), 1);
+    assert_eq!(found.inputs[0].name, "a.txt");
+}
+
+#[test]
+fn each_section_gets_only_its_own_input_files() {
+    let (_dir, course) = course();
+    let theory = "# Theory\n\n## A\n\n`a.txt` holds:\n\n```text\n1\n```\n\n\
+Save this as `one.py`, then run `python one.py`:\n\n```python\nprint(1)\n```\n\n\
+```python\nprint(2)\n```\n\n## B\n\n`b.txt` holds:\n\n```text\n2\n```\n\n```python\nprint(3)\n```\n";
+    let runs = Runs::new(FakeLab::default());
+    runs.record_package(&course, &snapshot(&[("drafts/theory.md", theory)]))
+        .expect("recorded");
+    let work = runs.lab().work.lock().expect("work").clone();
+    assert_eq!(
+        work,
+        [
+            vec![],
+            vec!["a.txt".to_string(), "one.py".to_string()],
+            vec!["2/a.txt".to_string(), "3/b.txt".to_string()],
+        ],
+        "the recording, the command with its section's file, then one folder per section"
+    );
+}
+
+#[test]
+fn a_link_in_two_documents_is_fetched_once() {
+    let (_dir, course) = course();
+    let links = Arc::new(FakeLinks::default());
+    let runs = Runs::with_links(FakeLab::default(), Box::new(Arc::clone(&links)));
+    let text = "# Doc\n\nSee https://docs.python.org/3/ for more.\n";
+    runs.record_package(
+        &course,
+        &snapshot(&[("drafts/theory.md", text), ("drafts/practical.md", text)]),
+    )
+    .expect("recorded");
+    assert_eq!(links.asked.lock().expect("asked").len(), 1);
 }

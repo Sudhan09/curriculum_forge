@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import heapq
 import inspect
 import json
 import math
@@ -39,11 +40,18 @@ def safe(value: Any, depth: int = 0) -> Any:
     if depth >= DEPTH:
         return text(value)
     if isinstance(value, dict):
-        return {str(k): safe(v, depth + 1) for k, v in list(value.items())[:ITEMS]}
+        copy: dict[str, Any] = {}
+        for k, v in list(value.items())[:ITEMS]:
+            key = k if isinstance(k, str) else text(k)
+            name, n = key, 2
+            while name in copy:
+                name, n = f"{key}#{n}", n + 1
+            copy[name] = safe(v, depth + 1)
+        return copy
     if isinstance(value, (list, tuple)):
         return [safe(v, depth + 1) for v in value[:ITEMS]]
     if isinstance(value, (set, frozenset)):
-        return sorted((safe(v, depth + 1) for v in list(value)[:ITEMS]), key=repr)
+        return [safe(v, depth + 1) for v in heapq.nsmallest(ITEMS, value, key=text)]
     tolist = getattr(value, "tolist", None)
     if callable(tolist):
         try:
@@ -178,7 +186,7 @@ def main(argv: list[str]) -> int:
     try:
         runpy.run_path(script, run_name="__main__")
     except SystemExit as stop:
-        code = stop.code if isinstance(stop.code, int) else 1
+        code = 0 if stop.code is None else stop.code if isinstance(stop.code, int) else 1
     except BaseException:  # noqa: BLE001 - the script's own failure is recorded, then reported
         code = 1
     finally:
