@@ -1,5 +1,6 @@
 //! A package's lifecycle and the rules for clean, conditions, closure and invalidation; decides the next action.
 
+mod flow;
 mod store;
 
 use std::collections::BTreeMap;
@@ -11,6 +12,10 @@ use course::{Course, PackageId};
 use files::{FileHash, FilesError};
 use serde::{Deserialize, Serialize};
 
+pub use flow::{
+    Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, Recordings,
+    SessionOutcome, StepOutcome,
+};
 pub use store::CommitStage;
 
 /// The schema number of every package file in round 1.
@@ -23,6 +28,8 @@ pub enum PackageError {
     Data { file: PathBuf, reason: String },
     /// A read or write failed, or the disk is full.
     Files(FilesError),
+    /// An outcome that doesn't fit the next action; the engine treats it as a bug.
+    OutcomeRejected { action: String, why: String },
 }
 
 impl PackageError {
@@ -41,6 +48,9 @@ impl fmt::Display for PackageError {
                 write!(f, "package data unreadable in {}: {reason}", file.display())
             }
             PackageError::Files(e) => write!(f, "{e}"),
+            PackageError::OutcomeRejected { action, why } => {
+                write!(f, "an outcome doesn't fit {action}: {why}")
+            }
         }
     }
 }
@@ -67,6 +77,7 @@ pub struct State {
     pub phase: Phase,
     pub step: u64,
     pub requested: bool,
+    pub version: u32,
     pub index: BTreeMap<String, String>,
 }
 
@@ -106,6 +117,7 @@ impl Package {
                     phase: Phase::Preparing,
                     step: 0,
                     requested: false,
+                    version: 0,
                     index: BTreeMap::new(),
                 };
                 store::write_state(&dir, &state)?;

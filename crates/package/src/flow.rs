@@ -1,0 +1,301 @@
+//! The next action, decided from the package's committed evidence, and how each step's outcome is applied.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Package, PackageError, Phase, SCHEMA};
+
+/// The three documents of a package, written in this order.
+pub const DOCUMENTS: [&str; 3] = ["theory", "practical", "answers"];
+
+/// What the engine should do next for a package.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Plan,
+    WriteCode,
+    Record,
+    WriteDocument(&'static str),
+    Examine,
+    Merge,
+    Accept,
+    Certify,
+    Admit,
+    Commit,
+    Deliver,
+    Wait,
+    Done(u32),
+}
+
+/// The files an agent job handed in, by their path inside the package.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionOutcome {
+    pub files: BTreeMap<String, Vec<u8>>,
+}
+
+/// The runs recorded for the package's code, as recorded-run JSON by recording id.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Recordings {
+    pub runs: BTreeMap<String, Vec<u8>>,
+}
+
+/// Every check report and the Reviewer's findings, as JSON by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Examination {
+    pub reports: BTreeMap<String, Vec<u8>>,
+    pub findings: Vec<String>,
+}
+
+/// The facts admission needs that only the engine can gather, in seconds and with no model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdmissionFacts {
+    pub lab_images_present: bool,
+    pub runs_replay: bool,
+    pub disk_has_room: bool,
+}
+
+/// The result of one step, handed back to the package to commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StepOutcome {
+    Planned { brief: Vec<u8> },
+    Session(SessionOutcome),
+    Recorded(Recordings),
+    Examined(Examination),
+    Merged,
+    Accepted,
+    Certified { page: Vec<u8> },
+    Admission(AdmissionFacts),
+    Committed { at_unix: u64, tailor_minutes: u64 },
+    Delivered,
+}
+
+/// certificate.json: every committed file's hash at the moment the package was certified.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Certificate {
+    pub schema: u32,
+    pub package: String,
+    pub files: BTreeMap<String, String>,
+}
+
+/// commit.json: written once, with the deadline that no pause or restart moves.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommitRecord {
+    pub schema: u32,
+    pub at_unix: u64,
+    pub deadline_unix: u64,
+}
+
+fn json<T: Serialize>(value: &T) -> Vec<u8> {
+    let mut bytes = serde_json::to_vec_pretty(value).unwrap_or_default();
+    bytes.push(b'\n');
+    bytes
+}
+
+fn has_prefix(index: &BTreeMap<String, String>, prefix: &str) -> bool {
+    index.keys().any(|k| k.starts_with(prefix))
+}
+
+fn draft(kind: &str) -> String {
+    format!("drafts/{kind}.md")
+}
+
+impl Package {
+    /// The next action, a pure function of the committed evidence: the first matching rule wins.
+    pub fn next_action(&self) -> Action {
+        let state = &self.state;
+        let has = |path: &str| state.index.contains_key(path);
+        match state.phase {
+            Phase::Delivered => return Action::Done(state.version),
+            Phase::Committed => return Action::Deliver,
+            Phase::Ready if state.requested && has("admission.json") => return Action::Commit,
+            Phase::Ready if state.requested => return Action::Admit,
+            Phase::Ready => return Action::Wait,
+            Phase::Preparing | Phase::Paused => {}
+        }
+        if !has("brief.json") {
+            return Action::Plan;
+        }
+        if !has_prefix(&state.index, "code/") {
+            return Action::WriteCode;
+        }
+        if !has_prefix(&state.index, "runs/") {
+            return Action::Record;
+        }
+        if let Some(kind) = DOCUMENTS.into_iter().find(|kind| !has(&draft(kind))) {
+            return Action::WriteDocument(kind);
+        }
+        if !has("examination.json") {
+            return Action::Examine;
+        }
+        if !has("conditions.json") {
+            return Action::Merge;
+        }
+        if !has("acceptance.json") {
+            return Action::Accept;
+        }
+        Action::Certify
+    }
+
+    /// Commits a step's outcome; an outcome that doesn't fit the next action is refused.
+    pub fn apply(&mut self, outcome: StepOutcome) -> Result<(), PackageError> {
+        let action = self.next_action();
+        let mut next = self.state.clone();
+        let mut writes: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        match (&action, outcome) {
+            (Action::Plan, StepOutcome::Planned { brief }) => {
+                writes.insert("brief.json".to_string(), brief);
+            }
+            (Action::WriteCode, StepOutcome::Session(session)) => {
+                writes.extend(
+                    session
+                        .files
+                        .into_iter()
+                        .filter(|(path, _)| path.starts_with("code/")),
+                );
+                if writes.is_empty() {
+                    return Err(rejected(&action, "the code session handed in no code"));
+                }
+            }
+            (Action::Record, StepOutcome::Recorded(recordings)) => {
+                if recordings.runs.is_empty() {
+                    return Err(rejected(&action, "no run was recorded"));
+                }
+                for (id, run) in recordings.runs {
+                    writes.insert(format!("runs/{id}.json"), run);
+                }
+            }
+            (Action::WriteDocument(kind), StepOutcome::Session(mut session)) => {
+                let path = draft(kind);
+                let text = session
+                    .files
+                    .remove(&path)
+                    .ok_or_else(|| rejected(&action, "the document is missing"))?;
+                writes.insert(path, text);
+            }
+            (Action::Examine, StepOutcome::Examined(examination)) => {
+                let judged = self.state.index.clone();
+                for (name, report) in examination.reports {
+                    writes.insert(format!("checks/{name}.json"), report);
+                }
+                writes.insert(
+                    "review/findings.json".to_string(),
+                    json(&examination.findings),
+                );
+                writes.insert("examination.json".to_string(), json(&judged));
+            }
+            (Action::Merge, StepOutcome::Merged) => {
+                let findings: Vec<String> = self
+                    .read("review/findings.json")
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                    .unwrap_or_default();
+                if !findings.is_empty() {
+                    return Err(rejected(
+                        &action,
+                        "findings need conditions, which come with the full lifecycle",
+                    ));
+                }
+                writes.insert("conditions.json".to_string(), json(&Vec::<String>::new()));
+            }
+            (Action::Accept, StepOutcome::Accepted) => {
+                writes.insert("acceptance.json".to_string(), json(&self.state.index));
+            }
+            (Action::Certify, StepOutcome::Certified { page }) => {
+                writes.insert("page/page.html".to_string(), page.clone());
+                let mut files = self.state.index.clone();
+                files.insert(
+                    "page/page.html".to_string(),
+                    files::FileHash::of(&page).to_string(),
+                );
+                let certificate = Certificate {
+                    schema: SCHEMA,
+                    package: next.package.clone(),
+                    files,
+                };
+                writes.insert("certificate.json".to_string(), json(&certificate));
+                next.phase = Phase::Ready;
+            }
+            (Action::Admit, StepOutcome::Admission(facts)) => {
+                if !self.certificate_holds()
+                    || !facts.lab_images_present
+                    || !facts.runs_replay
+                    || !facts.disk_has_room
+                {
+                    next.phase = Phase::Preparing;
+                    next.index
+                        .retain(|path, _| path != "certificate.json" && path != "acceptance.json");
+                } else {
+                    writes.insert("admission.json".to_string(), json(&self.state.index));
+                }
+            }
+            (
+                Action::Commit,
+                StepOutcome::Committed {
+                    at_unix,
+                    tailor_minutes,
+                },
+            ) => {
+                let record = CommitRecord {
+                    schema: SCHEMA,
+                    at_unix,
+                    deadline_unix: at_unix.saturating_add(tailor_minutes * 60),
+                };
+                writes.insert("commit.json".to_string(), json(&record));
+                next.phase = Phase::Committed;
+            }
+            (Action::Deliver, StepOutcome::Delivered) => {
+                let version = self.state.version + 1;
+                for kind in DOCUMENTS {
+                    let text = self
+                        .read(&draft(kind))
+                        .ok_or_else(|| rejected(&action, "a certified document is gone"))?;
+                    writes.insert(format!("delivered/v{version}/{kind}.md"), text);
+                }
+                let page = self
+                    .read("page/page.html")
+                    .ok_or_else(|| rejected(&action, "the certified page is gone"))?;
+                writes.insert(format!("delivered/v{version}/page.html"), page);
+                writes.insert(
+                    "delivered/current".to_string(),
+                    format!("v{version}\n").into_bytes(),
+                );
+                next.version = version;
+                next.phase = Phase::Delivered;
+            }
+            (_, outcome) => return Err(rejected(&action, &format!("{outcome:?}"))),
+        }
+        self.commit(&writes, next)
+    }
+
+    /// Whether the certificate's hashes still match every committed file it binds.
+    pub fn certificate_holds(&self) -> bool {
+        let Some(bytes) = self.read("certificate.json") else {
+            return false;
+        };
+        let Ok(certificate) = serde_json::from_slice::<Certificate>(&bytes) else {
+            return false;
+        };
+        certificate
+            .files
+            .iter()
+            .all(|(path, hash)| self.state.index.get(path) == Some(hash))
+    }
+
+    /// Sets the learner's request in any phase; a ready package then commits.
+    pub fn request(&mut self) -> Result<(), PackageError> {
+        if self.state.requested {
+            return Ok(());
+        }
+        let mut next = self.state.clone();
+        next.requested = true;
+        self.commit(&BTreeMap::new(), next)
+    }
+}
+
+fn rejected(action: &Action, why: &str) -> PackageError {
+    PackageError::OutcomeRejected {
+        action: format!("{action:?}"),
+        why: why.to_string(),
+    }
+}

@@ -93,3 +93,4 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.8: Generated schemas are refreshed with FORGE_WRITE_SCHEMAS=1 cargo test -p repo-tests generated_schemas_are_current; the rule fails while one is stale.
 - M1.8: The recorder writes steps as JSON lines (Step::parse_lines); runs wraps them into a RecordedRun with the id, image digest, output and exit code.
 - M1.9: Package::commit_until stops the commit protocol at a stage, so tests stand in for a crash without killing a process.
+- M1.10: next_action reads only the committed index and phase; each step's evidence is a committed file (brief.json, code/, runs/, drafts/, examination.json, conditions.json, acceptance.json, certificate.json, admission.json, commit.json, delivered/).
