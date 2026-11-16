@@ -1260,7 +1260,7 @@ Goal in the owner's words: "A planted problem is caught, fixed and closed, and n
 What exists at the end: the Package Maker's write step, the Reviewer's full review, repair, closure, second review, rewrite orders and the Coach, on real briefs.
 How the owner tries it: run cargo test -p agents -p engine.
 Main check: `cargo test -p agents -p engine --locked`, passes when the loop with scripted sessions delivers only after every condition closes. Bar from brief N4 and N5.
-Status: Now
+Status: Pushed
 
 #### M7.1. Write the code first, then each document
 
@@ -1338,7 +1338,7 @@ Goal in the owner's words: "W03's five picture types and the reading page work."
 What exists at the end: the visualization framework, P26, P03, P04, P02 and P19, the full reading page, and its browser tests.
 How the owner tries it: open a fixture page in a browser and step through a picture.
 Main check: `./check.sh web`, passes when every type's test, the browser tests and the build pass. Bar from brief N12.
-Status: Waiting
+Status: Now
 
 #### M8.1. Build the visualization framework
 
@@ -2128,6 +2128,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:09 | M6 fix | Sol's third review of M6 handled: a one-line body is read statement by statement, and the certificate binds the outside evidence, so a changed manifest refuses admission; leaks still beats Sol (9 vs 6) on its new code | commit, push |
 | 2026-11-17 01:14 | M7.4 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:21 | M7.5 | Done in 1 attempt(s) | commit |
+| 2026-11-17 01:21 | M7 | Main check passed | push |
 
 ## Approval
 
