@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use course::{Course, PackageId};
 use package::{
-    Action, ConditionStatus, Examination, Package, Recordings, Repair, RepairMark, ReviewVerdict,
-    SessionOutcome, StepOutcome, Verdict,
+    Action, AdmissionFacts, ConditionStatus, Examination, Package, Phase, Recordings, Repair,
+    RepairMark, ReviewVerdict, SessionOutcome, StepOutcome, Verdict,
 };
 use serde_json::json;
 
@@ -139,4 +139,40 @@ pub fn verdict(number: u32, verdict: Verdict) -> ReviewVerdict {
         verdict,
         evidence: "line 3".to_string(),
     }
+}
+
+/// A package committed at 1000 seconds with a 60-minute tailoring window.
+pub fn committed() -> (testkit::TempDir, Course, PackageId, Package) {
+    let (dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    written(&mut package);
+    package
+        .apply(StepOutcome::Examined(Examination::default()))
+        .expect("examine");
+    package.apply(StepOutcome::Merged).expect("merge");
+    package.apply(StepOutcome::Accepted).expect("accept");
+    let documents = package::DOCUMENTS
+        .iter()
+        .map(|kind| ((*kind).to_string(), format!("# {kind}\n")))
+        .collect();
+    let page = page::build(&course, &documents).expect("the page verifies");
+    package
+        .apply(StepOutcome::Certified { page })
+        .expect("certify");
+    package.request().expect("the learner asks");
+    package
+        .apply(StepOutcome::Admission(AdmissionFacts {
+            lab_images_present: true,
+            runs_replay: true,
+            disk_has_room: true,
+        }))
+        .expect("admit");
+    package
+        .apply(StepOutcome::Committed {
+            at_unix: 1_000,
+            tailor_minutes: 60,
+        })
+        .expect("commit");
+    assert_eq!(package.status().phase, Phase::Committed);
+    (dir, course, id, package)
 }

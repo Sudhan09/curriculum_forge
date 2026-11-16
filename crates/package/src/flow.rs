@@ -10,6 +10,7 @@ use crate::orders::{CODE, MAX_ORDERS, Order, cap, dropped};
 use crate::repair::{Closure, Repair, SecondOpinion};
 use crate::stale::CheckVersion;
 use crate::store::{self, CommitStage};
+use crate::tailor::{self, Attempt, MAX_TAILORING, Tailoring};
 use crate::{Package, PackageError, Phase, SCHEMA, VerifiedPage};
 
 /// Spare space pre-written at commit and released only after delivery's state is durable.
@@ -34,6 +35,8 @@ pub enum Action {
     Certify,
     Admit,
     Commit,
+    StartTailoring(u32),
+    Tailor(u32),
     Deliver,
     Fault(&'static str),
     Paused,
@@ -83,6 +86,8 @@ pub enum StepOutcome {
     Certified { page: VerifiedPage },
     Admission(AdmissionFacts),
     Committed { at_unix: u64, tailor_minutes: u64 },
+    TailoringStarted,
+    Tailored(Tailoring),
     Delivered,
     Faulted,
 }
@@ -168,7 +173,7 @@ impl Package {
         let has = |path: &str| state.index.contains_key(path);
         match state.phase {
             Phase::Delivered => return Action::Done(state.version),
-            Phase::Committed => return Action::Deliver,
+            Phase::Committed => return self.after_commit(),
             Phase::Ready if !self.certificate_holds() => return Action::Admit,
             Phase::Ready if state.requested && has("admission.json") => return Action::Commit,
             Phase::Ready if state.requested => return Action::Admit,
@@ -423,15 +428,44 @@ impl Package {
                         at_unix,
                         deadline_unix: at_unix.saturating_add(tailor_minutes * 60),
                     });
-                let commit = json(&record);
                 next.phase = Phase::Committed;
-                let mut published = next.clone();
-                published.index.insert(
-                    "commit.json".to_string(),
-                    files::FileHash::of(&commit).to_string(),
-                );
-                writes.insert("commit.json".to_string(), commit);
-                writes.extend(self.prewrite_delivery(&action, published)?);
+                writes.insert("commit.json".to_string(), json(&record));
+                writes.extend(self.prewrite_delivery(&action)?);
+                let pending = format!("delivered/v{}.pending", self.state.version + 1);
+                writes.extend(self.publication_files(&next, &writes, &pending));
+            }
+            (Action::StartTailoring(number), StepOutcome::TailoringStarted) => {
+                let mut record = self.tailoring();
+                record.attempts.push(Attempt {
+                    number: *number,
+                    result: None,
+                });
+                writes.insert("tailoring.json".to_string(), json(&record));
+                let pending = self.newest_pending(&record);
+                writes.extend(self.publication_files(&next, &writes, &pending));
+            }
+            (Action::Tailor(number), StepOutcome::Tailored(tailoring)) => {
+                let mut record = self.tailoring();
+                let result = match &tailoring {
+                    Tailoring::NoChange => tailor::NO_CHANGE,
+                    Tailoring::Dead => tailor::DEAD,
+                    Tailoring::Changed(version) => match self.tailored_writes(*number, version) {
+                        Some(tailored) => {
+                            writes.extend(tailored);
+                            record.newest = Some(*number);
+                            tailor::CHANGED
+                        }
+                        None => tailor::DROPPED,
+                    },
+                };
+                for attempt in &mut record.attempts {
+                    if attempt.number == *number {
+                        attempt.result = Some(result.to_string());
+                    }
+                }
+                writes.insert("tailoring.json".to_string(), json(&record));
+                let pending = self.newest_pending(&record);
+                writes.extend(self.publication_files(&next, &writes, &pending));
             }
             (Action::Deliver, StepOutcome::Delivered) => {
                 for path in self.state.index.keys() {
@@ -449,62 +483,105 @@ impl Package {
         self.commit(&writes, next)
     }
 
-    /// The certified version as delivered/vN.pending, its publication journal, its next state.json and the reserve.
+    /// The certified version as delivered/vN.pending, its current mark and the reserve, all pre-written at commit.
     fn prewrite_delivery(
         &self,
         action: &Action,
-        mut published: crate::State,
     ) -> Result<BTreeMap<String, Vec<u8>>, PackageError> {
         let version = self.state.version + 1;
-        let pending = format!("delivered/v{version}.pending");
-        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        let mut writes = BTreeMap::new();
         for kind in DOCUMENTS {
             let text = self
                 .read(&draft(kind))
                 .ok_or_else(|| rejected(action, "a certified document is gone"))?;
-            files.insert(format!("{kind}.md"), text);
+            writes.insert(format!("delivered/v{version}.pending/{kind}.md"), text);
         }
         let page = self
             .read("page/page.html")
             .ok_or_else(|| rejected(action, "the certified page is gone"))?;
-        files.insert("page.html".to_string(), page);
-        let mark = format!("v{version}\n").into_bytes();
-        let mut writes = BTreeMap::new();
-        for (name, bytes) in files {
-            published.index.insert(
-                format!("delivered/v{version}/{name}"),
-                files::FileHash::of(&bytes).to_string(),
-            );
-            writes.insert(format!("{pending}/{name}"), bytes);
-        }
-        published.index.insert(
-            "delivered/current".to_string(),
-            files::FileHash::of(&mark).to_string(),
-        );
-        writes.insert("delivered/current.pending".to_string(), mark);
-        published.version = version;
-        published.phase = Phase::Delivered;
-        published.step = self.state.step + 2;
-        let publication = store::Publication {
-            schema: SCHEMA,
-            moves: vec![
-                (pending, format!("delivered/v{version}")),
-                (
-                    "delivered/current.pending".to_string(),
-                    "delivered/current".to_string(),
-                ),
-            ],
-        };
-        writes.insert(store::PUBLICATION.to_string(), json(&publication));
+        writes.insert(format!("delivered/v{version}.pending/page.html"), page);
         writes.insert(
-            store::NEXT_STATE.to_string(),
-            store::state_bytes(&published),
+            "delivered/current.pending".to_string(),
+            format!("v{version}\n").into_bytes(),
         );
         writes.insert(
             store::RESERVE.to_string(),
             vec![0; usize::try_from(RESERVE_BYTES).unwrap_or(0)],
         );
         Ok(writes)
+    }
+
+    /// The publication journal and next state.json that deliver this pending folder; every step after commit writes them again.
+    pub(crate) fn publication_files(
+        &self,
+        next: &crate::State,
+        writes: &BTreeMap<String, Vec<u8>>,
+        pending: &str,
+    ) -> BTreeMap<String, Vec<u8>> {
+        let version = self.state.version + 1;
+        let mut index = next.index.clone();
+        for (path, bytes) in writes {
+            index.insert(path.clone(), files::FileHash::of(bytes).to_string());
+        }
+        let delivered = format!("delivered/v{version}");
+        let mut published = next.clone();
+        published.index = index
+            .into_iter()
+            .filter_map(|(path, hash)| {
+                if let Some(name) = path.strip_prefix(&format!("{pending}/")) {
+                    Some((format!("{delivered}/{name}"), hash))
+                } else if path == "delivered/current.pending" {
+                    Some(("delivered/current".to_string(), hash))
+                } else if path.contains(".pending")
+                    || [store::PUBLICATION, store::NEXT_STATE, store::RESERVE]
+                        .contains(&path.as_str())
+                {
+                    None
+                } else {
+                    Some((path, hash))
+                }
+            })
+            .collect();
+        published.version = version;
+        published.phase = Phase::Delivered;
+        published.step = self.state.step + 2;
+        let publication = store::Publication {
+            schema: SCHEMA,
+            moves: vec![
+                (pending.to_string(), delivered),
+                (
+                    "delivered/current.pending".to_string(),
+                    "delivered/current".to_string(),
+                ),
+            ],
+        };
+        BTreeMap::from([
+            (store::PUBLICATION.to_string(), json(&publication)),
+            (
+                store::NEXT_STATE.to_string(),
+                store::state_bytes(&published),
+            ),
+        ])
+    }
+
+    /// Row 0a: tailor while an attempt and time before the deadline remain and the Coach still proposes; else deliver.
+    fn after_commit(&self) -> Action {
+        if !self.time_left() {
+            return Action::Deliver;
+        }
+        let record = self.tailoring();
+        if let Some(open) = record.open() {
+            return Action::Tailor(open);
+        }
+        let stopped = record
+            .attempts
+            .last()
+            .is_some_and(|a| a.result.as_deref() == Some(tailor::NO_CHANGE));
+        let started = u32::try_from(record.attempts.len()).unwrap_or(u32::MAX);
+        if started < MAX_TAILORING && !stopped {
+            return Action::StartTailoring(started + 1);
+        }
+        Action::Deliver
     }
 
     /// The running order with one more session used by this writing action.

@@ -283,6 +283,12 @@ pub fn run_package<D: JobDesk, L: Lab>(
                 at_unix: ctx.clock.now_unix(),
                 tailor_minutes: ctx.tailor_minutes,
             },
+            Action::StartTailoring(_) => StepOutcome::TailoringStarted,
+            Action::Tailor(_) => {
+                return Err(EngineError::Adapter(
+                    "this engine can't run tailoring yet".to_string(),
+                ));
+            }
             Action::Deliver => StepOutcome::Delivered,
         };
         package.apply(outcome).map_err(EngineError::Package)?;

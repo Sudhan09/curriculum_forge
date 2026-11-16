@@ -7,47 +7,8 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use common::{open, written};
-use course::{Course, PackageId};
-use package::{
-    AdmissionFacts, CommitRecord, CommitStage, Examination, Package, Phase, StepOutcome,
-};
-
-/// A package committed at 1000 seconds with a 60-minute tailoring window.
-fn committed() -> (testkit::TempDir, Course, PackageId, Package) {
-    let (dir, course, id) = open();
-    let mut package = Package::open(&course, &id).expect("open");
-    written(&mut package);
-    package
-        .apply(StepOutcome::Examined(Examination::default()))
-        .expect("examine");
-    package.apply(StepOutcome::Merged).expect("merge");
-    package.apply(StepOutcome::Accepted).expect("accept");
-    let documents = package::DOCUMENTS
-        .iter()
-        .map(|kind| ((*kind).to_string(), format!("# {kind}\n")))
-        .collect();
-    let page = page::build(&course, &documents).expect("the page verifies");
-    package
-        .apply(StepOutcome::Certified { page })
-        .expect("certify");
-    package.request().expect("the learner asks");
-    package
-        .apply(StepOutcome::Admission(AdmissionFacts {
-            lab_images_present: true,
-            runs_replay: true,
-            disk_has_room: true,
-        }))
-        .expect("admit");
-    package
-        .apply(StepOutcome::Committed {
-            at_unix: 1_000,
-            tailor_minutes: 60,
-        })
-        .expect("commit");
-    assert_eq!(package.status().phase, Phase::Committed);
-    (dir, course, id, package)
-}
+use common::committed;
+use package::{CommitRecord, CommitStage, Package, Phase, StepOutcome};
 
 fn assert_delivered(package: &Package) {
     assert_eq!(package.status().phase, Phase::Delivered);

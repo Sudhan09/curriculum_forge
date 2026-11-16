@@ -1,0 +1,167 @@
+//! Tailoring after commit: at most three attempts before the deadline, each either dropped or a new certified version.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::flow::{CommitRecord, DOCUMENTS};
+use crate::{Package, SCHEMA, VerifiedPage};
+
+/// Tailoring attempts a committed package may start.
+pub const MAX_TAILORING: u32 = 3;
+
+/// What a tailoring attempt ended with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tailoring {
+    /// The Coach proposed no change, so tailoring stops.
+    NoChange,
+    /// The attempt's job died, went untaken or ran into the deadline; it still counts as used.
+    Dead,
+    /// The passing changes, every check over the whole candidate, its page, and whether the disk has room.
+    Changed(TailoredVersion),
+}
+
+/// A tailored candidate: changed drafts only, with the whole package's check reports and page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TailoredVersion {
+    pub files: BTreeMap<String, Vec<u8>>,
+    pub reports: BTreeMap<String, Vec<u8>>,
+    pub page: VerifiedPage,
+    pub room: bool,
+}
+
+/// One attempt's record: started, then its result.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attempt {
+    pub number: u32,
+    pub result: Option<String>,
+}
+
+/// tailoring.json: every attempt started, and the attempt whose version is the newest certified one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TailoringRecord {
+    pub schema: u32,
+    pub attempts: Vec<Attempt>,
+    pub newest: Option<u32>,
+}
+
+impl TailoringRecord {
+    /// The attempt started but not finished, if any.
+    pub fn open(&self) -> Option<u32> {
+        self.attempts
+            .iter()
+            .find(|a| a.result.is_none())
+            .map(|a| a.number)
+    }
+}
+
+/// The result names tailoring.json keeps.
+pub(crate) const NO_CHANGE: &str = "no_change";
+pub(crate) const DEAD: &str = "dead";
+pub(crate) const CHANGED: &str = "changed";
+pub(crate) const DROPPED: &str = "dropped";
+
+impl Package {
+    /// Tells the package the time, so tailoring knows whether the deadline has passed; unknown means it has.
+    pub fn use_time(&mut self, now_unix: u64) {
+        self.now_unix = Some(now_unix);
+    }
+
+    /// The tailoring record; empty before the first attempt.
+    pub fn tailoring(&self) -> TailoringRecord {
+        self.read("tailoring.json")
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or(TailoringRecord {
+                schema: SCHEMA,
+                ..TailoringRecord::default()
+            })
+    }
+
+    /// Whether time is left before the commit's deadline; with no time told, none is.
+    pub(crate) fn time_left(&self) -> bool {
+        let deadline = self
+            .read("commit.json")
+            .and_then(|b| serde_json::from_slice::<CommitRecord>(&b).ok())
+            .map(|c| c.deadline_unix);
+        matches!((self.now_unix, deadline), (Some(now), Some(deadline)) if now < deadline)
+    }
+
+    /// The pending folder of the newest certified version: a tailored one if any change passed, else the prepared one.
+    pub(crate) fn newest_pending(&self, record: &TailoringRecord) -> String {
+        let version = self.state.version + 1;
+        match record.newest {
+            Some(n) => format!("delivered/v{version}.a{n}.pending"),
+            None => format!("delivered/v{version}.pending"),
+        }
+    }
+
+    /// The candidate's drafts: the newest certified ones with the attempt's changes in place.
+    fn candidate(&self, changes: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+        let record = self.tailoring();
+        let pending = self.newest_pending(&record);
+        let mut drafts: BTreeMap<String, Vec<u8>> = DOCUMENTS
+            .iter()
+            .filter_map(|kind| {
+                let bytes = self.read(&format!("{pending}/{kind}.md"))?;
+                Some((format!("drafts/{kind}.md"), bytes))
+            })
+            .collect();
+        for (path, bytes) in changes {
+            if drafts.contains_key(path) {
+                drafts.insert(path.clone(), bytes.clone());
+            }
+        }
+        drafts
+    }
+
+    /// The attempt's writes when its candidate passes as a whole package with room to spare; None drops it.
+    pub(crate) fn tailored_writes(
+        &self,
+        number: u32,
+        version: &TailoredVersion,
+    ) -> Option<BTreeMap<String, Vec<u8>>> {
+        let drafts = self.candidate(&version.files);
+        let mut judged: BTreeMap<String, String> = drafts
+            .iter()
+            .map(|(p, b)| (p.clone(), files::FileHash::of(b).to_string()))
+            .collect();
+        judged.extend(
+            self.state
+                .index
+                .iter()
+                .filter(|(p, _)| p.starts_with("code/"))
+                .map(|(p, h)| (p.clone(), h.clone())),
+        );
+        let whole_and_passing = version.reports.values().all(|bytes| {
+            let report: serde_json::Value = serde_json::from_slice(bytes).unwrap_or_default();
+            let judging = report["mode"] == "judging";
+            let same = serde_json::from_value::<BTreeMap<String, String>>(report["judged"].clone())
+                .is_ok_and(|j| j == judged);
+            same && (!judging || report["passed"] == true)
+        });
+        if !version.room || version.files.is_empty() || !whole_and_passing {
+            return None;
+        }
+        let folder = format!("tailoring/a{number}");
+        let pending = format!("delivered/v{}.a{number}.pending", self.state.version + 1);
+        let mut writes = BTreeMap::new();
+        for (path, bytes) in &drafts {
+            if let Some(name) = path.strip_prefix("drafts/") {
+                writes.insert(format!("{pending}/{name}"), bytes.clone());
+            }
+        }
+        for (path, bytes) in &version.files {
+            writes.insert(format!("{folder}/{path}"), bytes.clone());
+        }
+        for (name, report) in &version.reports {
+            writes.insert(format!("{folder}/checks/{name}.json"), report.clone());
+        }
+        writes.insert(
+            format!("{pending}/page.html"),
+            version.page.bytes().to_vec(),
+        );
+        Some(writes)
+    }
+}

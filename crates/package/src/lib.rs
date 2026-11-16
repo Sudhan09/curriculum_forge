@@ -7,6 +7,7 @@ mod orders;
 mod repair;
 mod stale;
 mod store;
+mod tailor;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -21,7 +22,7 @@ pub use conditions::{
 };
 pub use flow::{
     Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, FileHashes,
-    PauseRecord, Recordings, Refusal, ReviewFindings, SessionOutcome, StepOutcome,
+    PauseRecord, RESERVE_BYTES, Recordings, Refusal, ReviewFindings, SessionOutcome, StepOutcome,
 };
 pub use orders::{CODE, MAX_ORDERS, MAX_ROUNDS, MAX_SESSIONS, Measure, Order};
 pub use repair::{
@@ -29,6 +30,7 @@ pub use repair::{
 };
 pub use stale::{CheckVersion, MadeFrom, Stale};
 pub use store::CommitStage;
+pub use tailor::{Attempt, MAX_TAILORING, TailoredVersion, Tailoring, TailoringRecord};
 
 /// The schema number of every package file in round 1.
 pub const SCHEMA: u32 = 1;
@@ -131,6 +133,7 @@ pub struct Package {
     state: State,
     check_versions: Option<BTreeMap<String, stale::CheckVersion>>,
     previous: Option<String>,
+    now_unix: Option<u64>,
 }
 
 impl Package {
@@ -200,6 +203,7 @@ impl Package {
             state,
             check_versions: None,
             previous: Package::previous_delivered(course, id),
+            now_unix: None,
         };
         if store::request_waits(&package.dir) {
             package.request()?;
