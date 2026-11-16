@@ -248,7 +248,7 @@ tailoring after commit, remakes, the capstone check, ten picture types, the full
 | M1 | "One tiny package goes from start to a delivered page, through every part" | The walking skeleton, check.sh and CI | Run `./check.sh all`, then open the fixture's delivered page | 18 |
 | M2 | "A package is never delivered with an open finding, every fix loop ends, and a crash loses nothing" | The full lifecycle, the model check, the engine's repair loop, errors and logs | Run `cargo test -p package -p engine` and read the model check's output | 16 |
 | M3 | "The AI Engineering course loads from the repo engine's data" | Course parsing, the import tool and prior work | Import the repo's data into a temporary folder and load it | 5 |
-| M4 | "Agent jobs reach a Codex window and come back, and usage is read" | Staging, leak scan, briefs, the job desk in full, Codex usage, the skill's job loop | A real Codex window takes the fixture's jobs | 5 |
+| M4 | "Agent jobs reach a Codex window and come back, and usage is read" | Staging, leak scan, briefs, the job desk in full, Codex usage, the skill's job loop | A real Codex window takes the fixture's jobs | 6 |
 | M5 | "Lesson code runs in a locked-down lab, and every run is recorded" | Limits, recording ids, the full recorder, recording a package | Run `./check.sh containers` | 4 |
 | M6 | "Every exact check runs, and judges only after beating Sol" | 13 checks, the accepted-weeks test, calibration | Run the checks tests with the private folder; read modes.json | 12 |
 | M7 | "A planted problem is caught, fixed and closed, and nobody is asked" | The Package Maker, Reviewer, repair, closure, rewrite and Coach sessions | Run `cargo test -p agents -p engine` | 5 |
@@ -914,6 +914,20 @@ Status: Now
 | Depends on | M4.3 |
 | Status | Done |
 
+#### M4.6. Fix what the first Codex window found
+
+| Field | Value |
+| --- | --- |
+| Slice | S3 |
+| Builds | The fixes M4.5's first run needed. The skill names Codex's real helper tools (spawn_agent with no copied turns, followup_task to continue or fix a helper, wait_agent) and keeps the loop in one turn that waits for each helper. The brief's hand-in shows that `files` are package paths without out/, and a reply that lists out/ paths is refused with the package path to use. Codex usage finds a helper by its tool calls that name its job folder, since Codex seals a helper's task text; a helper turn that names no job counts for the job of its turn before. Low-level design 6's read_usage row says so |
+| Design links | Low-level design 6 (the forge skill, read_usage); section 9, M4.5 row |
+| Touches | skill, crates/agents, tests, docs/low-level-design.md |
+| Test first | `a_reply_listing_out_paths_is_told_the_package_path`, `a_codex_helper_whose_task_is_sealed_is_found_by_its_job_folder` |
+| Check | `cargo test -p agents --locked` and `cargo test -p repo-tests --locked` pass |
+| Bar comes from | M4.5's five results; design, decision note on helpers |
+| Depends on | M4.4 |
+| Status | Now |
+
 #### M4.5. Run a real Codex window on the fixture's jobs
 
 | Field | Value |
@@ -925,7 +939,7 @@ Status: Now
 | Test first | None: a hand-run large test |
 | Check | `forge package-status P01` on the test course shows delivered, and the progress log holds the five results, with the outside write failed |
 | Bar comes from | Brief N15; design, decision note on helpers |
-| Depends on | M4.4 |
+| Depends on | M4.6 |
 | Status | Owner |
 
 ### M5. Lab runs
@@ -1906,6 +1920,7 @@ decision according to my principles").
 | 2026-11-16 | M4.2: the engine wrote each job's instructions itself, so a brief per job can't live in agents without moving that text; the word limits have no home both agents and the checks can read; three jobs (rewrite, Coach, Tailor) had no role yet; and replies were checked only for their files list | Delegated | M4.2 also touches crates/engine/src: the engine hands each job its line targets and no instructions, and agents builds the whole brief from briefs/ROLE.md, the input list, the limits and a reply section. The word limits become constants in crates/course, which the Words check (M6.2) reads too. AgentJob gains Rewrite, Coach and Tailor, whose briefs M7.4 and M7.5 tune. submit_job refuses a reply that doesn't fit its role's Rust type, the same type that generates its schema in schemas/replies/. M4.2 also touches crates/testkit, whose canned replies must fit those types |
 | 2026-11-16 | Sol's review of M2 found 15 problems: unreadable evidence read as none; the engine never handed in the checks' versions; failing repaired code and stale documents could reach delivery; tailoring accepted changes without every check or an independent Reviewer; a failed write after commit stopped delivery; replay refusals had no limit; usage recorded after commit was lost at delivery; refusals logged reply text; a ready package couldn't pause; closure findings anywhere in a changed file counted; a new order lost its findings; FIXED needed no evidence; the model check missed these; the usage flag reached no one | Delegated | Fixed now (M2 fix): a package refuses to open when a committed file is missing or changed, and admission reads actual bytes; the engine hands in every check's version, with the page and a new runs check (every recorded run exits 0; admission counts a failed run as not replaying); a document made from older code, runs or Practical becomes a dependency condition that a repair must refresh; a tailored change needs every current check and an approved review by a different job, and keeps its certificate; after commit any failed step delivers the last durable candidate; three replay refusals in a row are an engine fault; a commit after commit refreshes the delivery state; logs carry error codes, hashes and sizes; a ready package pauses and resumes ready; a closure finding counts only when its evidence quotes a changed line; FIXED without evidence keeps the condition open; the model check covers the replay limit, self-reviewed tailoring and the delivered page; status and the log flag a week past 12 million tokens. Left to its card: M7.4 gives a new order the previous order's unresolved conditions and named parts. The code brief asks for output that is the same every run |
 | 2026-11-16 | M4.3: a restarted engine re-posted a job under the same id over its old files; continue_helper needs a field the engine fills; Codex logs input tokens with the cached ones inside, and a helper's session can carry history copied from its parent | Delegated | On restart, an accepted reply is taken from its job folder, a closed job moves to the next attempt, and an open one is closed as stale and posted fresh as the next attempt. A reply sent again after acceptance returns accepted only for the same bytes, otherwise stale. AgentRequest gains continue_helper, which the engine leaves empty until M7.1 and M7.3 fill it; M4.3 also touches crates/engine/src for that one field. Codex usage: a helper is the session whose user message starts with the job's "Job ID" line, counted per turn; the parent window's tokens are the responses whose tool calls or tool results name the job, outside helper turns; input is counted without its cached part; lines a subagent copied from its parent are skipped; a helper turn not yet complete or aborted is pending |
+| 2026-11-16 | M4.5's first run, in a visible Codex window on gpt-6-luna: P01 was delivered, and helpers' writes to the course failed with "read-only file system". But the window ended its turn while a helper worked, and used send_message, which never starts a finished helper's turn; a helper listed its files as out/code/...; Codex seals a helper's task text in its log, so no helper's usage was found; Codex loads the desk's own .codex/config.toml only for a trusted folder; and Codex gives every helper the user's global AGENTS.md and memories, so a helper sees more than its brief | Delegated | Fix card M4.6 before M4.5, then M4.5 runs again on a fresh course with the fixed skill and no help from the delegate. The test trusts its desk folder in ~/.codex/config.toml, and M12.6's README step tells the learner to trust the desk folder. A helper's global instructions are Codex's own and stay; the brief still carries everything the job needs. The window's turns between handing out and handing in a job, such as its waits, are not counted, as low-level design 6 says |
 
 ## 10. Progress log
 
