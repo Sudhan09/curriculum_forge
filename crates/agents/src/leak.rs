@@ -74,7 +74,8 @@ pub struct LeakGuard {
     proof: Option<Proof>,
 }
 
-/// Calls `found` with the hash of each sentence of at least ten words, compared in lower case without punctuation.
+/// Calls `found` with the hash of each sentence of at least ten words, in lower case without punctuation,
+/// split per line and again per paragraph with its line breaks joined, so rewrapping hides nothing.
 fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
     let mut part = |piece: &str| {
         let plain: String = piece
@@ -97,7 +98,7 @@ fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
             found(hasher.finish());
         }
     };
-    for line in text.lines() {
+    let mut split = |line: &str| {
         let mut start = 0;
         let mut chars = line.char_indices().peekable();
         while let Some((at, c)) = chars.next() {
@@ -109,6 +110,18 @@ fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
             }
         }
         part(&line[start..]);
+    };
+    let mut paragraph: Vec<&str> = Vec::new();
+    for line in text.lines().chain([""]) {
+        if line.trim().is_empty() {
+            if paragraph.len() > 1 {
+                split(&paragraph.join(" "));
+            }
+            paragraph.clear();
+        } else {
+            split(line);
+            paragraph.push(line.trim());
+        }
     }
 }
 

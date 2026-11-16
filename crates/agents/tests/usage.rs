@@ -74,3 +74,27 @@ fn a_codex_helper_whose_task_is_sealed_is_found_by_its_job_folder() {
         "a continued helper's turn counts for the job it works on"
     );
 }
+
+#[test]
+fn an_older_job_with_the_same_id_is_left_out() {
+    let job = "P02-v1-0004-write-theory-a1";
+    assert_eq!(
+        read_codex(&logs(), job, 0).helper,
+        tokens("gpt-6-luna", 300, 0, 0)
+    );
+    let ten_thirty = 1_794_738_600;
+    assert_eq!(
+        read_codex(&logs(), job, ten_thirty).helper,
+        tokens("gpt-6-luna", 200, 0, 0),
+        "only lines from the job's taken time on count"
+    );
+}
+
+#[test]
+fn a_helper_found_by_its_brief_keeps_its_correction_turns() {
+    assert_eq!(
+        read_codex(&logs(), "P02-v1-0005-review-a1", 0).helper,
+        Reading::Pending,
+        "the correction turn still runs"
+    );
+}

@@ -85,6 +85,11 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Hashes bytes already in memory, the same way hash_file hashes a file.
+pub fn hash_bytes(bytes: &[u8]) -> FileHash {
+    FileHash(hex(&Sha256::digest(bytes)))
+}
+
 /// Hashes a file's bytes without loading the whole file at once.
 pub fn hash_file(path: &Path) -> Result<FileHash, FilesError> {
     let mut file = File::open(path).map_err(|e| io_error(path, e))?;

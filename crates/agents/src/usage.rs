@@ -133,7 +133,22 @@ struct Found {
     window: Option<Tokens>,
 }
 
-fn read_session(text: &str, job_id: &str) -> Found {
+/// A log line's time in Unix seconds, from its "timestamp" such as 2026-11-16T10:00:00.000Z.
+fn unix_seconds(line: &Value) -> Option<u64> {
+    let text = line["timestamp"].as_str()?;
+    let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
+    let shifted = if month <= 2 { year - 1 } else { year };
+    let era = shifted.div_euclid(400);
+    let of_era = shifted - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    let days = era * 146_097 + of_era_days - 719_468;
+    u64::try_from(days * 86_400 + hour * 3_600 + minute * 60 + second).ok()
+}
+
+fn read_session(text: &str, job_id: &str, since_unix: u64) -> Found {
     let lines: Vec<Value> = text
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
@@ -172,10 +187,14 @@ fn read_session(text: &str, job_id: &str) -> Found {
             let model = line["payload"]["model"].as_str().unwrap_or_default();
             models.insert(turn.clone(), model.to_string());
         }
-        if user_text(line).is_some_and(|t| opens_brief(&t, job_id)) {
+        let recent = unix_seconds(line).is_none_or(|at| at >= since_unix);
+        if recent && user_text(line).is_some_and(|t| opens_brief(&t, job_id)) {
             found.helper_turns.insert(turn.clone());
+            if let Some((_, works_on)) = turns.last_mut() {
+                *works_on = Some(true);
+            }
         }
-        if is_helper && tool_line(line) {
+        if recent && is_helper && tool_line(line) {
             let text = line.to_string();
             let mine = names(&text, job_id);
             if let Some((_, works_on)) = turns.last_mut()
@@ -200,6 +219,9 @@ fn read_session(text: &str, job_id: &str) -> Found {
     }
     let mut since_last_response = false;
     for line in &own {
+        if unix_seconds(line).is_some_and(|at| at < since_unix) {
+            continue;
+        }
         if tool_line(line) && names(&line.to_string(), job_id) {
             since_last_response = true;
         }
@@ -267,7 +289,7 @@ pub fn read_codex(folders: &[PathBuf], job_id: &str, posted_unix: u64) -> JobUsa
         if !names(&text, job_id) {
             continue;
         }
-        let found = read_session(&text, job_id);
+        let found = read_session(&text, job_id, posted_unix);
         helper_seen |= !found.helper_turns.is_empty();
         helper_open |= found
             .helper_turns

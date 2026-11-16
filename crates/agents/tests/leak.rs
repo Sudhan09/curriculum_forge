@@ -262,3 +262,18 @@ fn the_real_weeks_pass_shared_work_and_stop_their_own_text() {
         );
     }
 }
+
+#[test]
+fn an_accepted_sentence_wrapped_onto_two_lines_is_still_found() {
+    let design = design();
+    let wrapped = LEAKED.replacen(" while ", "\nwhile ", 1);
+    assert_ne!(wrapped, LEAKED);
+    let leaking = request(&[("prior/notes.md", &format!("# Notes\n\n{wrapped}\n"))]);
+    let run = run(proof_guard(&design), &leaking);
+    assert!(
+        matches!(&run.result, Err(AgentError::LeakFound { input, .. }) if input == "prior/notes.md"),
+        "{:?}",
+        run.result
+    );
+    posted_nothing(&run);
+}

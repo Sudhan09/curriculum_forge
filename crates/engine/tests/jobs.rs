@@ -185,3 +185,61 @@ fn an_engine_fault_pause_retries_after_ten_minutes() {
     f.clock.sleep(Duration::from_secs(60));
     assert_eq!(run(&f), Outcome::Delivered(1));
 }
+
+#[test]
+fn every_ended_job_a_window_took_gets_its_usage_entries() {
+    let f = fixture();
+    let job_id = "P01-v1-0001-write-code-a1";
+    let folder = f.course.dir().join("packages/P01/sessions").join(job_id);
+    std::fs::create_dir_all(&folder).expect("a job folder");
+    let ticket = agents::JobTicket {
+        job_id: job_id.to_string(),
+        package: "P01".to_string(),
+        role: "write-code".to_string(),
+        staging_folder: f.desk_dir.path().join("staged"),
+        brief_path: f.desk_dir.path().join("staged/brief.md"),
+        reply_schema_path: None,
+        continue_helper: None,
+        posted_unix: 900,
+    };
+    let write = |name: &str, value: serde_json::Value| {
+        std::fs::write(folder.join(name), value.to_string()).expect("a desk file");
+    };
+    write("job.json", serde_json::to_value(&ticket).expect("a ticket"));
+    write(
+        "lease.json",
+        serde_json::json!({"window": "window-1", "tool": "claude-code", "taken_unix": 950}),
+    );
+    write(
+        "closed.json",
+        serde_json::json!({"why": "no reply in time"}),
+    );
+    assert_eq!(run(&f), Outcome::Delivered(1));
+    let ledger = Package::open(&f.course, &f.id)
+        .expect("open P01")
+        .usage_ledger();
+    let mine: Vec<_> = ledger
+        .entries
+        .iter()
+        .filter(|e| e.session_id == job_id)
+        .map(|e| (e.whose, e.tool.as_str(), e.taken_unix, e.state))
+        .collect();
+    assert_eq!(
+        mine,
+        [
+            (
+                package::Whose::Helper,
+                "claude-code",
+                950,
+                package::UsageState::Unknown
+            ),
+            (
+                package::Whose::Window,
+                "claude-code",
+                950,
+                package::UsageState::Unknown
+            ),
+        ],
+        "a stale attempt counts too; this tool's logs aren't read yet"
+    );
+}

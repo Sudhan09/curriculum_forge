@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use desk::{FileDesk, Submitted, Taken};
+pub use desk::{FileDesk, Submitted, Taken, TakenJob, taken_jobs};
 pub use leak::{KnownSource, LeakGuard};
 pub use staging::InputManifest;
 
@@ -288,6 +288,14 @@ impl<D: JobDesk> Agents<D> {
                     }
                     state => state,
                 };
+                if state == JobState::RefusedTwice {
+                    if fresh_after_refusals {
+                        return Err(AgentError::WrongShape {
+                            job_id: probe.job_id,
+                        });
+                    }
+                    fresh_after_refusals = true;
+                }
                 if let JobState::Replied { reply, files } = state {
                     tracing::info!(
                         event = "job_answered",

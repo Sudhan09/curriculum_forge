@@ -69,13 +69,17 @@ fn serve_logged(api: &Api) -> std::io::Result<()> {
 
 /// The Stop hook's command: it answers only to keep a window going, and always exits 0, so it never traps one.
 fn stop_check(args: &[String]) -> ExitCode {
-    let _hook_input = std::io::read_to_string(std::io::stdin());
+    let hook_input = std::io::read_to_string(std::io::stdin()).unwrap_or_default();
+    let window = serde_json::from_str::<serde_json::Value>(&hook_input)
+        .ok()
+        .and_then(|v| v["session_id"].as_str().map(str::to_string))
+        .unwrap_or_default();
     let reason = Settings::load()
         .ok()
         .zip(words(args).ok())
         .and_then(|(settings, found)| {
             Api::new(settings)
-                .stop_check(found.course.as_deref())
+                .stop_check(found.course.as_deref(), &window)
                 .ok()
                 .flatten()
         });

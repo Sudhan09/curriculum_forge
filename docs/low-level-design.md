@@ -742,7 +742,7 @@ helper when continue_helper is set and the tool allows; submit_job with its repl
 to fix it once; on stale, or on a second refusal, drop the reply and call next_job again; on wait, call again; on
 done, stop. On a tool error such as a plan limit, it stops and tells the
 learner to say "continue" later. The skill never edits package files itself. The desk's Stop hook runs
-`forge stop-check`, which keeps the window going while a started package moves, once per move.
+`forge stop-check`, which keeps the window going while a started package moves, once per move; it remembers the last move per course and window, by the hook's session id.
 
 **Inputs.** Every input is a Rust struct with its JSON Schema made by schemars, and unknown fields are rejected.
 Each value is checked once, at the door, before the API sees it; a reply's role shape is the one exception, checked

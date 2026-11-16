@@ -295,9 +295,16 @@ impl Api {
     }
 
     /// Why a window's Stop hook should keep it going, once per move of a package still being made; None lets it stop.
-    pub fn stop_check(&self, course: Option<&Path>) -> Result<Option<String>, ApiError> {
+    pub fn stop_check(
+        &self,
+        course: Option<&Path>,
+        window: &str,
+    ) -> Result<Option<String>, ApiError> {
         let course = self.course(course)?;
         let mut mark = String::new();
+        for id in Package::waiting(&course) {
+            mark.push_str(&format!("{id}:asked;"));
+        }
         for entry in course.curriculum() {
             let folder = course.dir().join("packages").join(&entry.id);
             let Some(state) = fs::read(folder.join("state.json"))
@@ -310,18 +317,32 @@ impl Api {
             let jobs = fs::read_dir(folder.join("sessions")).map_or(0, Iterator::count);
             mark.push_str(&format!("{}:{}:{jobs};", entry.id, state.step));
         }
-        let memory = self.settings.desk_dir.join(".forge-stop-check");
-        if mark.is_empty() || fs::read_to_string(&memory).is_ok_and(|last| last == mark) {
+        let folder = self.settings.desk_dir.join(".forge-stop-checks");
+        let key = format!("{}\n{window}", course.dir().display());
+        let memory = folder.join(files::hash_bytes(key.as_bytes()).to_string());
+        let regular =
+            |path: &Path| fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file());
+        let last = regular(&memory)
+            .then(|| fs::read_to_string(&memory).ok())
+            .flatten();
+        if mark.is_empty() || last.as_deref() == Some(mark.as_str()) {
             return Ok(None);
         }
-        fs::create_dir_all(&self.settings.desk_dir)
-            .and_then(|()| fs::write(&memory, &mark))
-            .map_err(|e| {
-                ApiError::Files(FilesError::Io {
-                    path: memory.clone(),
-                    source: e,
-                })
-            })?;
+        let io = |e: std::io::Error| {
+            ApiError::Files(FilesError::Io {
+                path: folder.clone(),
+                source: e,
+            })
+        };
+        fs::create_dir_all(&folder).map_err(io)?;
+        if !fs::symlink_metadata(&folder)
+            .map_err(io)?
+            .file_type()
+            .is_dir()
+        {
+            return Ok(None);
+        }
+        files::write_atomic(&memory, mark.as_bytes()).map_err(ApiError::Files)?;
         Ok(Some(STOP_REASON.to_string()))
     }
 

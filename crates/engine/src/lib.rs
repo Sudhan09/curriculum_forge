@@ -447,6 +447,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
     let mut flagged = false;
     loop {
         package.use_time(ctx.clock.now_unix());
+        record_job_usage(ctx.course, &mut package).map_err(EngineError::Package)?;
         let action = package.next_action();
         let started = Instant::now();
         let (outcome, finished_job) = match action {
@@ -483,6 +484,50 @@ pub fn run_package<D: JobDesk, L: Lab>(
             ctx.agents.get()?.finish(&done);
         }
     }
+}
+
+/// Reads the usage of every ended job a window took into the ledger, and fills entries still pending.
+fn record_job_usage(course: &Course, package: &mut Package) -> Result<(), PackageError> {
+    use package::{UsageEntry, UsageState, Whose};
+    for job in agents::taken_jobs(course.dir(), package.id().as_str()) {
+        let ledger = package.usage_ledger();
+        let kept = |whose: Whose| {
+            ledger
+                .entries
+                .iter()
+                .find(|e| e.session_id == job.job_id && e.whose == whose)
+                .cloned()
+        };
+        let settled = |whose| kept(whose).is_some_and(|e| e.state != UsageState::Pending);
+        if !job.ended || (settled(Whose::Helper) && settled(Whose::Window)) {
+            continue;
+        }
+        let usage = agents::usage::read_usage(&job.tool, &job.job_id, job.taken_unix);
+        for (whose, reading) in [(Whose::Helper, usage.helper), (Whose::Window, usage.window)] {
+            let (state, tokens) = match reading {
+                agents::usage::Reading::Known(tokens) => (UsageState::Known, tokens),
+                agents::usage::Reading::Pending => (UsageState::Pending, Default::default()),
+                agents::usage::Reading::Unknown => (UsageState::Unknown, Default::default()),
+            };
+            let entry = UsageEntry {
+                session_id: job.job_id.clone(),
+                whose,
+                role: job.role.clone(),
+                tool: job.tool.clone(),
+                model: tokens.model,
+                input_tokens: tokens.input,
+                cached_input_tokens: tokens.cached_input,
+                output_tokens: tokens.output,
+                taken_unix: job.taken_unix,
+                handed_in_unix: job.handed_in_unix,
+                state,
+            };
+            if kept(whose).as_ref() != Some(&entry) {
+                package.record_usage(entry)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// One info line for the committed step, and one more for the steps the events table names.

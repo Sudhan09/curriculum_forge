@@ -63,6 +63,47 @@ const REFUSALS: &str = "refusals.json";
 const CLOSED: &str = "closed.json";
 const OUTPUT: &str = "output";
 
+/// One job a window took, as its folder on the desk shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenJob {
+    pub job_id: String,
+    pub role: String,
+    pub tool: String,
+    pub taken_unix: u64,
+    /// The job was answered, closed as stale, or refused twice, so its helper's usage can be read.
+    pub ended: bool,
+    pub handed_in_unix: Option<u64>,
+}
+
+/// Every job of a package that a window took, in job id order.
+pub fn taken_jobs(course_dir: &Path, package: &str) -> Vec<TakenJob> {
+    let sessions = course_dir.join("packages").join(package).join("sessions");
+    let mut found: Vec<TakenJob> = fs::read_dir(&sessions)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let folder = entry.path();
+            let ticket: JobTicket = read_json(&folder.join(JOB))?;
+            let lease: Lease = read_json(&folder.join(LEASE))?;
+            Some(TakenJob {
+                job_id: ticket.job_id,
+                role: ticket.role,
+                tool: lease.tool,
+                taken_unix: lease.taken_unix,
+                ended: folder.join(REPLY).exists() || folder.join(CLOSED).exists(),
+                handed_in_unix: fs::metadata(folder.join(REPLY))
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs()),
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.job_id.cmp(&b.job_id));
+    found
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
@@ -202,7 +243,7 @@ impl FileDesk {
         }
         let ticket: JobTicket =
             read_json(&folder.join(JOB)).ok_or_else(|| io_error(&folder, "job.json unreadable"))?;
-        let reply_hash = hash(reply.to_string().as_bytes());
+        let reply_hash = hash(format!("{reply}\n{}", staged_files(&ticket)).as_bytes());
         let mut refusals: Refusals = read_json(&folder.join(REFUSALS)).unwrap_or_default();
         if let Some((_, error)) = refusals.refused.iter().find(|(h, _)| *h == reply_hash) {
             return Ok(Submitted::Refused(error.clone()));
@@ -240,6 +281,24 @@ impl FileDesk {
             }
         }
     }
+}
+
+/// Every file in the job's staging folder with its hash, so a refusal is remembered only for the files it judged.
+fn staged_files(ticket: &JobTicket) -> String {
+    let mut found = Vec::new();
+    let mut stack = vec![ticket.staging_folder.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if let Ok(bytes) = fs::read(&path) {
+                found.push(format!("{} {}", path.display(), hash(&bytes)));
+            }
+        }
+    }
+    found.sort();
+    found.join("\n")
 }
 
 /// Every read-only input copy as the manifest posted with the job lists it, and nothing added.

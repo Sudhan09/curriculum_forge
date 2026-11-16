@@ -352,14 +352,28 @@ fn status_flags_a_week_past_its_usage_target() {
     );
 }
 
-fn stop_check(s: &Setup) -> String {
+/// Runs the Stop hook as a window with this session id would, and gives what it printed.
+fn stop_check(s: &Setup, window: &str) -> String {
+    use std::io::Write;
     let course = s.course.path().to_string_lossy().to_string();
-    let out = forge(
-        s.config.path(),
-        s.desk.path(),
-        &["stop-check", "--course", &course],
-        &[],
-    );
+    let mut child = Command::new(env!("CARGO_BIN_EXE_forge"))
+        .args(["stop-check", "--course", &course])
+        .env("XDG_CONFIG_HOME", s.config.path())
+        .env("FORGE_DESK_DIR", s.desk.path())
+        .env_remove("FORGE_COURSE_DIR")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("forge runs");
+    let hook = serde_json::json!({"session_id": window, "hook_event_name": "Stop"});
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(hook.to_string().as_bytes())
+        .expect("the hook input");
+    let out = child.wait_with_output().expect("forge ends");
     assert!(
         out.status.success(),
         "{}",
@@ -371,14 +385,14 @@ fn stop_check(s: &Setup) -> String {
 #[test]
 fn the_stop_check_keeps_a_window_going_only_while_its_package_moves() {
     let s = setup();
-    assert_eq!(stop_check(&s), "", "nothing was started");
+    assert_eq!(stop_check(&s, "w1"), "", "nothing was started");
     let course = Course::open(s.course.path()).expect("the fixture course loads");
     let id = PackageId::parse(&course, "P01").expect("P01 exists");
     Package::open(&course, &id)
         .expect("open P01")
         .request()
         .expect("the learner asks");
-    let push: Value = serde_json::from_str(&stop_check(&s)).expect("a hook answer");
+    let push: Value = serde_json::from_str(&stop_check(&s, "w1")).expect("a hook answer");
     assert_eq!(push["decision"], "block");
     assert!(
         push["reason"]
@@ -387,15 +401,24 @@ fn the_stop_check_keeps_a_window_going_only_while_its_package_moves() {
             .contains("next_job"),
         "{push}"
     );
-    assert_eq!(stop_check(&s), "", "nothing moved since the last push");
+    assert_eq!(
+        stop_check(&s, "w1"),
+        "",
+        "nothing moved since the last push"
+    );
     fs::create_dir_all(
         s.course
             .path()
             .join("packages/P01/sessions/P01-v1-0003-write-code-a1"),
     )
     .expect("a new job");
-    let again: Value = serde_json::from_str(&stop_check(&s)).expect("a hook answer");
+    let again: Value = serde_json::from_str(&stop_check(&s, "w1")).expect("a hook answer");
     assert_eq!(again["decision"], "block", "the package moved");
+    let other: Value = serde_json::from_str(&stop_check(&s, "w2")).expect("a hook answer");
+    assert_eq!(
+        other["decision"], "block",
+        "another window keeps its own memory"
+    );
     let missing = forge(
         s.config.path(),
         s.desk.path(),
@@ -403,4 +426,28 @@ fn the_stop_check_keeps_a_window_going_only_while_its_package_moves() {
         &[],
     );
     assert!(missing.status.success() && missing.stdout.is_empty());
+}
+
+#[test]
+fn the_stop_check_counts_a_waiting_start_and_never_writes_through_a_link() {
+    let s = setup();
+    let course = Course::open(s.course.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    Package::ask(&course, &id).expect("the learner asks");
+    let push: Value = serde_json::from_str(&stop_check(&s, "w1")).expect("a hook answer");
+    assert_eq!(
+        push["decision"], "block",
+        "a start the job hasn't taken is a move"
+    );
+    let memory = s.desk.path().join(".forge-stop-checks");
+    let target = s.desk.path().join("precious.json");
+    fs::write(&target, "keep me").expect("a file to protect");
+    for entry in fs::read_dir(&memory).expect("the memory folder") {
+        let path = entry.expect("an entry").path();
+        fs::remove_file(&path).expect("drop the memory");
+        std::os::unix::fs::symlink(&target, &path).expect("plant a link");
+    }
+    let again: Value = serde_json::from_str(&stop_check(&s, "w1")).expect("a hook answer");
+    assert_eq!(again["decision"], "block", "a link is no memory");
+    assert_eq!(fs::read_to_string(&target).expect("still there"), "keep me");
 }

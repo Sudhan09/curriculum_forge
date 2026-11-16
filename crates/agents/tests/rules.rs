@@ -344,3 +344,66 @@ fn continue_helper_names_the_earlier_job_on_the_ticket() {
         Some("P01-v1-0003-review-a1")
     );
 }
+
+#[test]
+fn putting_a_changed_input_back_lets_the_same_reply_be_judged_again() {
+    let s = setup();
+    let ticket = posted(&s, &request());
+    let window = FileDesk::new(s.course.path());
+    window.take("window-1", "codex", 1_000).expect("take");
+    let input = ticket.staging_folder.join("inputs/code/double.py");
+    let mut permissions = fs::metadata(&input).expect("the input").permissions();
+    #[allow(
+        clippy::permissions_set_readonly_false,
+        reason = "a helper breaking the rule"
+    )]
+    permissions.set_readonly(false);
+    fs::set_permissions(&input, permissions).expect("unlock it");
+    fs::write(&input, "print(7)\n").expect("change it");
+    write_theory(&ticket, "# Theory\n");
+    let refused = window
+        .submit(&ticket.job_id, &theory_reply())
+        .expect("submit");
+    assert!(matches!(refused, Submitted::Refused(_)));
+    fs::write(&input, "print(2 * 3)\n").expect("put it back");
+    assert_eq!(
+        window
+            .submit(&ticket.job_id, &theory_reply())
+            .expect("submit"),
+        Submitted::Accepted,
+        "the fixed staging folder is judged as the next try"
+    );
+}
+
+#[test]
+fn a_restart_keeps_count_of_jobs_refused_twice() {
+    let s = setup();
+    let window = FileDesk::new(s.course.path());
+    let n = Cell::new(0);
+    let refuse = |_: Duration| {
+        if let Taken::Job(ticket) = window.take("window-1", "codex", 1_000).expect("take") {
+            n.set(n.get() + 1);
+            let wrong =
+                json!({"files": ["drafts/theory.md"], "notes": format!("extra {}", n.get())});
+            window.submit(&ticket.job_id, &wrong).expect("submit");
+        }
+    };
+    let first = agents(&s).run(
+        &request(),
+        &Timing {
+            now_unix: &|| 1_000,
+            sleep: &refuse,
+        },
+    );
+    assert!(matches!(first, Err(agents::AgentError::WrongShape { .. })));
+    let timing = Timing {
+        now_unix: &|| 2_000,
+        sleep: &|_| panic!("no third job is posted"),
+    };
+    match agents(&s).run(&request(), &timing) {
+        Err(agents::AgentError::WrongShape { job_id }) => {
+            assert_eq!(job_id, "P01-v1-0004-write-theory-a2");
+        }
+        other => panic!("expected WrongShape, got {other:?}"),
+    }
+}
