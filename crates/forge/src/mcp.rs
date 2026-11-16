@@ -89,7 +89,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "submit_job",
-        description: "Hand in a job's reply. On refused, fix it once; on stale, drop it and take the next job.",
+        description: "Hand in a job's reply; its result says the next call.",
         input: submit_input,
         read_only: false,
     },
@@ -153,8 +153,9 @@ fn call(api: &Api, window: &str, params: &Value) -> Value {
             result(api.next_job(course, window, &tool), |v| {
                 match v["kind"].as_str() {
                     Some("job") => format!(
-                        "Run job {} in a fresh helper",
-                        v["job_id"].as_str().unwrap_or_default()
+                        "Job {}: {}",
+                        v["job_id"].as_str().unwrap_or_default(),
+                        crate::api::next_call("job")
                     ),
                     _ => message(v),
                 }

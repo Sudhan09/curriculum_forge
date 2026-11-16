@@ -129,3 +129,17 @@ fn an_unknown_method_is_a_json_rpc_error() {
     let reply = server.request("resources/list", json!({}));
     assert_eq!(reply["error"]["code"], -32601);
 }
+
+#[test]
+fn every_job_tool_reply_names_the_next_call() {
+    for result in ["job", "wait", "accepted", "stale"] {
+        let text = forge::api::next_call(result);
+        assert!(text.contains("next_job"), "{result}: {text}");
+    }
+    assert!(forge::api::next_call("refused").contains("submit_job"));
+    let done = forge::api::next_call("done");
+    assert!(
+        done.contains("over") && !done.contains("next_job"),
+        "{done}"
+    );
+}

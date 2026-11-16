@@ -42,6 +42,22 @@ pub enum NextJob {
     Done { message: String },
 }
 
+/// What the window does next after a next_job or submit_job result, so the loop keeps going in one turn.
+pub fn next_call(result: &str) -> &'static str {
+    match result {
+        "job" => {
+            "Run it in a fresh helper with only its brief, hand the reply in with submit_job, then call next_job again in this same turn"
+        }
+        "wait" => "forge is running steps that need no model; call next_job again now",
+        "accepted" => "Kept; call next_job again now, in this same turn",
+        "refused" => {
+            "Have the same helper fix its reply once, then hand it in again with submit_job"
+        }
+        "stale" => "This job was closed; drop the reply and call next_job again now",
+        _ => "No package needs your AI tool now; the job loop is over",
+    }
+}
+
 /// What submit_job made of a reply.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SubmitResult {
@@ -290,13 +306,13 @@ impl Api {
             }
             if !self.work_left(&course) {
                 return Ok(NextJob::Done {
-                    message: "No package needs your AI tool now".to_string(),
+                    message: next_call("done").to_string(),
                 });
             }
             if started.elapsed() >= Duration::from_secs(50) {
                 return Ok(NextJob::Wait {
                     seconds: 5,
-                    message: "forge is running steps that need no model; ask again".to_string(),
+                    message: next_call("wait").to_string(),
                 });
             }
             std::thread::sleep(Duration::from_millis(500));
@@ -315,7 +331,7 @@ impl Api {
             .submit(job_id, reply)
             .map_err(ApiError::Agent)?;
         let (result, error, message) = match result {
-            Submitted::Accepted => ("accepted", None, "Kept; ask for the next job".to_string()),
+            Submitted::Accepted => ("accepted", None, next_call("accepted").to_string()),
             Submitted::Refused(why) => (
                 {
                     tracing::warn!(
@@ -327,13 +343,9 @@ impl Api {
                     "refused"
                 },
                 Some(why),
-                "Fix the reply once with the same helper, then hand it in again".to_string(),
+                next_call("refused").to_string(),
             ),
-            Submitted::Stale => (
-                "stale",
-                None,
-                "This job was closed; drop the reply and ask for the next job".to_string(),
-            ),
+            Submitted::Stale => ("stale", None, next_call("stale").to_string()),
             Submitted::UnknownJob => return Err(ApiError::UnknownJob(job_id.to_string())),
         };
         Ok(SubmitResult {

@@ -14,8 +14,10 @@ work. Package files belong to forge alone: the window changes them only through 
 
 ## The job loop
 
-Run these steps in order, one job at a time, and go back to step 1 after each job. The loop is one long turn: it
-ends only when step 1 returns `done` or a tool stops working, so keep working while helpers run.
+Run these steps in order, one job at a time, and go back to step 1 after each job, all in one turn. Every forge
+reply names your next call; make it. The loop ends in exactly two ways: next_job returns `done`, or a forge tool
+returns an error or a helper stops on a plan or usage limit. A new ticket, even one for a role you just ran, is
+the next job: start its helper.
 
 ### 1. Ask for a job
 
@@ -64,8 +66,8 @@ Call submit_job with the ticket's `job_id` and the helper's JSON object as `repl
 When the helper's answer holds no JSON object, treat it as a first `refused`: ask the same helper once for the
 object alone.
 
-## When a tool stops working
+## When a tool returns an error
 
-A tool error ends the loop: forge's tools return an error, or a helper stops on a plan or usage limit. Stop
-calling tools, tell the learner what stopped, and ask them to say "continue" later. Forge keeps every accepted
-reply and posts the open job again, so "continue" starts again at step 1.
+A forge tool that returns an error, or a helper that stops on a plan or usage limit, ends the loop. Stop calling
+tools, tell the learner what stopped, and ask them to say "continue" later. Forge keeps every accepted reply and
+posts the open job again, so "continue" starts again at step 1.
