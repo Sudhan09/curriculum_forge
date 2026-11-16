@@ -118,6 +118,20 @@ pub struct JobTicket {
     pub posted_unix: u64,
 }
 
+impl JobTicket {
+    /// The whole message a window gives this job's fresh helper; its first line is the job id, as usage looks for.
+    pub fn helper_message(&self) -> String {
+        format!(
+            "Job {}\n\nYour folder is {}. Read your brief at {} and do what it says; every path in it is inside \
+             your folder. Write only under out/ in your folder, and end your answer with the one JSON object the \
+             brief asks for.",
+            self.job_id,
+            self.staging_folder.display(),
+            self.brief_path.display()
+        )
+    }
+}
+
 /// A job as the engine sees it while it waits.
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobState {

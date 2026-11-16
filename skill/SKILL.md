@@ -31,15 +31,9 @@ Call next_job with `tool` set to this window's tool: `codex` or `claude-code`. T
 
 ### 2. Start the helper
 
-The ticket carries `job_id`, `role`, `staging_folder`, `brief_path` and `continue_helper`. Read the brief at
-`brief_path`; its first line is `Job <job_id>`. Give the helper this message, and nothing else:
-
-```text
-<the brief's full text, unchanged>
-
-Your folder is <staging_folder>. Every path in the brief is inside it. Write only under its out/ folder, and end
-with the one JSON object the brief asks for.
-```
+The ticket carries `job_id`, `role`, `helper_message` and `continue_helper`. Give the helper the ticket's
+`helper_message`, unchanged, and nothing else. It tells the helper where its brief and folder are, so the brief is
+the helper's to read, never yours.
 
 Start a fresh helper with an empty history, so it sees the brief and nothing of this conversation. When
 `continue_helper` names an earlier job and the tool can message that job's helper again, send the message to that

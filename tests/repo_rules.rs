@@ -783,6 +783,7 @@ fn the_skill_names_both_job_tools() {
         "`accepted`",
         "`refused`",
         "`stale`",
+        "helper_message",
         "continue_helper",
         "followup_task",
         "wait_agent",

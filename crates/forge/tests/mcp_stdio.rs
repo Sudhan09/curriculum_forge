@@ -11,8 +11,8 @@ struct Server {
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     next_id: u64,
-    _course: testkit::TempDir,
-    _desk: testkit::TempDir,
+    course: testkit::TempDir,
+    desk: testkit::TempDir,
 }
 
 impl Server {
@@ -36,8 +36,8 @@ impl Server {
             input,
             output,
             next_id: 1,
-            _course: course,
-            _desk: desk,
+            course,
+            desk,
         }
     }
 
@@ -142,4 +142,44 @@ fn every_job_tool_reply_names_the_next_call() {
         done.contains("over") && !done.contains("next_job"),
         "{done}"
     );
+}
+
+#[test]
+fn a_job_carries_the_helpers_whole_message() {
+    use agents::{FileDesk, JobDesk, JobTicket};
+    let mut server = Server::start();
+    let staging = server.desk.path().join("P01-v1-0002-write-code-a1");
+    std::fs::create_dir_all(&staging).expect("a staging folder");
+    for name in ["brief.md", "manifest.json"] {
+        std::fs::write(staging.join(name), "{}").expect("a staged file");
+    }
+    let ticket = JobTicket {
+        job_id: "P01-v1-0002-write-code-a1".to_string(),
+        package: "P01".to_string(),
+        role: "write-code".to_string(),
+        staging_folder: staging.clone(),
+        brief_path: staging.join("brief.md"),
+        reply_schema_path: None,
+        continue_helper: None,
+        posted_unix: 1_000,
+    };
+    FileDesk::new(server.course.path())
+        .post(&ticket)
+        .expect("the job is posted");
+    let job = server.call("next_job", json!({"tool": "codex"}))["structuredContent"].clone();
+    assert_eq!(job["kind"], "job");
+    let message = job["helper_message"].as_str().unwrap_or_default();
+    assert_eq!(message, ticket.helper_message());
+    assert!(
+        message.lines().next() == Some("Job P01-v1-0002-write-code-a1"),
+        "{message}"
+    );
+    for part in [
+        staging.join("brief.md").to_string_lossy().to_string(),
+        staging.to_string_lossy().to_string(),
+        "out/".to_string(),
+        "JSON".to_string(),
+    ] {
+        assert!(message.contains(&part), "{part} is missing from: {message}");
+    }
 }

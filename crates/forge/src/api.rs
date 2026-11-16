@@ -37,16 +37,25 @@ pub struct PackageStatus {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum NextJob {
-    Job(JobTicket),
-    Wait { seconds: u64, message: String },
-    Done { message: String },
+    Job {
+        #[serde(flatten)]
+        ticket: JobTicket,
+        helper_message: String,
+    },
+    Wait {
+        seconds: u64,
+        message: String,
+    },
+    Done {
+        message: String,
+    },
 }
 
 /// What the window does next after a next_job or submit_job result, so the loop keeps going in one turn.
 pub fn next_call(result: &str) -> &'static str {
     match result {
         "job" => {
-            "Run it in a fresh helper with only its brief, hand the reply in with submit_job, then call next_job again in this same turn"
+            "Give a fresh helper its helper_message, unchanged, hand the reply in with submit_job, then call next_job again in this same turn"
         }
         "wait" => "forge is running steps that need no model; call next_job again now",
         "accepted" => "Kept; call next_job again now, in this same turn",
@@ -302,7 +311,10 @@ impl Api {
                     role = %ticket.role,
                     tool = if ["codex", "claude-code"].contains(&tool) { tool } else { "other" },
                 );
-                return Ok(NextJob::Job(ticket));
+                return Ok(NextJob::Job {
+                    helper_message: ticket.helper_message(),
+                    ticket,
+                });
             }
             if !self.work_left(&course) {
                 return Ok(NextJob::Done {
