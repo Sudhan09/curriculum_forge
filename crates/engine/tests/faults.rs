@@ -322,7 +322,7 @@ fn a_changed_check_takes_effect_on_a_ready_package() {
             .expect("a certificate"),
     )
     .expect("it parses");
-    let (_, rule) = &checks::versions(&f.course, f.course.week_plan(&f.id))["lines"];
+    let (_, rule) = &checks::versions(&f.course, Some(&f.id))["lines"];
     assert_eq!(
         &certificate.checks["lines"].rule_data_hash, rule,
         "the delivered certificate binds the changed rule"

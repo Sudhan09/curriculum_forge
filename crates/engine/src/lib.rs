@@ -215,19 +215,18 @@ fn runs_report(runs: &BTreeMap<String, Vec<u8>>, inputs: &CheckInputs) -> CheckR
 
 /// Every check's current version, the page's and the runs' included; stored reports count only while they match.
 fn check_versions(course: &Course, id: &PackageId) -> BTreeMap<String, CheckVersion> {
-    let mut versions: BTreeMap<String, CheckVersion> =
-        checks::versions(course, course.week_plan(id))
-            .into_iter()
-            .map(|(name, (implementation_hash, rule_data_hash))| {
-                (
-                    name,
-                    CheckVersion {
-                        implementation_hash,
-                        rule_data_hash,
-                    },
-                )
-            })
-            .collect();
+    let mut versions: BTreeMap<String, CheckVersion> = checks::versions(course, Some(id))
+        .into_iter()
+        .map(|(name, (implementation_hash, rule_data_hash))| {
+            (
+                name,
+                CheckVersion {
+                    implementation_hash,
+                    rule_data_hash,
+                },
+            )
+        })
+        .collect();
     for (name, policy) in [("page", page::policy()), ("runs", RUNS_POLICY.to_string())] {
         versions.insert(
             name.to_string(),
@@ -248,9 +247,12 @@ fn check_reports(
     report: &[u8],
 ) -> Result<BTreeMap<String, Vec<u8>>, EngineError> {
     let runs = committed(package, "runs/");
-    let inputs = CheckInputs::new(course, files)
-        .with_plan(course.week_plan(package.id()))
-        .with_report(report.to_vec());
+    let inputs = CheckInputs::for_package(course, package.id(), files)
+        .with_report(report.to_vec())
+        .with_manifests(agents::session_manifests(
+            course.dir(),
+            package.id().as_str(),
+        ));
     let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
     reports.push(page_report(course, &inputs));
     reports.push(runs_report(&runs, &inputs));

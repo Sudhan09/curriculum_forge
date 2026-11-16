@@ -15,6 +15,17 @@ pub struct InputManifest {
     pub schema: u32,
     pub job_id: String,
     pub files: Vec<ManifestEntry>,
+    /// In a proof course, the leak scan these inputs passed before the job was posted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leak_scan: Option<LeakScan>,
+}
+
+/// A passed leak scan: the week whose accepted text the inputs were held against, and how many sentences it held.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeakScan {
+    pub week: String,
+    pub sentences: usize,
 }
 
 /// One input file in the manifest.
@@ -115,6 +126,7 @@ pub(crate) fn prepare(
     request: &AgentRequest,
     job_id: &str,
     now_unix: u64,
+    leak_scan: Option<&LeakScan>,
 ) -> Result<JobTicket, AgentError> {
     let folder = desk.join(job_id);
     if folder.exists() {
@@ -140,6 +152,7 @@ pub(crate) fn prepare(
         schema: 1,
         job_id: job_id.to_string(),
         files: entries,
+        leak_scan: leak_scan.cloned(),
     };
     let manifest_text = serde_json::to_vec_pretty(&manifest).map_err(|e| io_error(&folder, e))?;
     write(&folder.join("manifest.json"), &manifest_text)?;

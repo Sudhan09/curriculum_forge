@@ -309,3 +309,36 @@ fn a_sentence_wrapped_inside_a_tilde_fence_is_still_found() {
         run.result
     );
 }
+
+#[test]
+fn a_posted_proof_job_records_its_leak_scan_in_its_manifest() {
+    let design = design();
+    let course = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let desk_dir = TempDir::new("desk").expect("a desk folder");
+    let agents = Agents::new(
+        agents::FileDesk::new(course.path()),
+        AgentSettings {
+            desk_dir: desk_dir.path().to_path_buf(),
+            job_minutes: 30,
+            poll_every: Duration::ZERO,
+        },
+    )
+    .with_leak_guard(proof_guard(&design));
+    let mut job = request(&[("code/double.py", "print(2 * 3)\n")]);
+    job.deadline_unix = Some(5_000);
+    let stop = std::cell::Cell::new(false);
+    let now = || if stop.get() { 10_000 } else { 1_000 };
+    let sleep = |_: Duration| stop.set(true);
+    let timing = Timing {
+        now_unix: &now,
+        sleep: &sleep,
+    };
+    let _ended = agents.run(&job, &timing);
+    let manifests = agents::session_manifests(course.path(), "P01");
+    assert_eq!(manifests.len(), 1, "one job was posted");
+    let manifest: agents::InputManifest =
+        serde_json::from_slice(manifests.values().next().expect("a manifest")).expect("JSON");
+    let scan = manifest.leak_scan.expect("the scan it passed");
+    assert_eq!(scan.week, "P01");
+    assert!(scan.sentences > 0);
+}

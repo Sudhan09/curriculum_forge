@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
+use crate::staging::LeakScan;
 use crate::{AgentError, AgentRequest, io_error};
 
 /// The fewest words an accepted sentence has.
@@ -276,15 +277,15 @@ impl LeakGuard {
         }
     }
 
-    /// Searches the job's inputs and brief for the target week's own accepted sentences.
+    /// Searches the job's inputs and brief for the target week's own accepted sentences; a proof course gets its record.
     pub(crate) fn check(
         &self,
         request: &AgentRequest,
         brief: &str,
         job_id: &str,
-    ) -> Result<(), AgentError> {
+    ) -> Result<Option<LeakScan>, AgentError> {
         let Some(proof) = &self.proof else {
-            return Ok(());
+            return Ok(None);
         };
         let private_dir = proof
             .private_dir
@@ -337,6 +338,9 @@ impl LeakGuard {
             inputs = request.inputs.len(),
             sentences = own.len(),
         );
-        Ok(())
+        Ok(Some(LeakScan {
+            week: request.package.to_uppercase(),
+            sentences: own.len(),
+        }))
     }
 }

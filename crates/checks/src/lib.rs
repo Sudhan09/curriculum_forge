@@ -1,10 +1,12 @@
 //! Runs every exact check as a pure function, each with its mode (judging or shadow).
 
+mod accepted;
 mod coverage;
 mod lines;
 mod prose;
 mod replay;
 mod shape;
+mod taught;
 mod words;
 
 /// A Theory or Practical document's lines for one study day, and for one weekend day (goals 1 to 4).
@@ -15,7 +17,7 @@ pub const WEEKEND_LINES: u32 = 350;
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
 
-use course::{Course, WeekPlan};
+use course::{Course, PackageId, TaughtTerm, WeekPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -61,6 +63,12 @@ pub struct CheckInputs {
     pub plan: Option<WeekPlan>,
     /// replay/report.json for these files, which Output replay reads; it is never one of the judged files.
     pub report: Vec<u8>,
+    /// The course is a proof course, whose weeks have accepted text to keep out of every job.
+    pub proof: bool,
+    /// The topic index's terms that a later week first teaches.
+    pub later_terms: Vec<TaughtTerm>,
+    /// Each of the package's jobs' manifest.json, by job id; never judged files.
+    pub manifests: BTreeMap<String, Vec<u8>>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub hashes: BTreeMap<String, String>,
 }
@@ -82,9 +90,23 @@ impl CheckInputs {
             line_targets,
             plan: None,
             report: Vec::new(),
+            proof: course.settings().proof,
+            later_terms: Vec::new(),
+            manifests: BTreeMap::new(),
             files,
             hashes,
         }
+    }
+
+    /// One package's inputs: its files, its week plan and the terms later weeks teach.
+    pub fn for_package(
+        course: &Course,
+        id: &PackageId,
+        files: BTreeMap<String, Vec<u8>>,
+    ) -> CheckInputs {
+        let mut inputs = CheckInputs::new(course, files).with_plan(course.week_plan(id));
+        inputs.later_terms = course.terms_after(id).unwrap_or_default();
+        inputs
     }
 
     /// The same inputs with the package's week plan, which sets its line targets from the study days.
@@ -120,6 +142,13 @@ impl CheckInputs {
         self
     }
 
+    /// The same inputs with the package's job manifests, which No accepted text reads.
+    #[must_use]
+    pub fn with_manifests(mut self, manifests: BTreeMap<String, Vec<u8>>) -> CheckInputs {
+        self.manifests = manifests;
+        self
+    }
+
     /// A draft document's text by kind, if the package has it.
     pub fn document(&self, kind: &str) -> Option<String> {
         self.files
@@ -146,10 +175,12 @@ pub(crate) struct Check {
 }
 
 const CHECKS: &[Check] = &[
+    accepted::CHECK,
     coverage::CHECK,
     lines::CHECK,
     replay::CHECK,
     shape::CHECK,
+    taught::CHECK,
     words::CHECK,
 ];
 
@@ -183,9 +214,12 @@ pub(crate) fn run_one(check: &Check, inputs: &CheckInputs) -> CheckReport {
     }
 }
 
-/// Each check's current version: the hashes of its code and of the rule data the course and the week plan give it.
-pub fn versions(course: &Course, plan: Option<&WeekPlan>) -> BTreeMap<String, (String, String)> {
-    let inputs = CheckInputs::new(course, BTreeMap::new()).with_plan(plan);
+/// Each check's current version: the hashes of its code and of the rule data the course gives it for the package.
+pub fn versions(course: &Course, id: Option<&PackageId>) -> BTreeMap<String, (String, String)> {
+    let inputs = match id {
+        Some(id) => CheckInputs::for_package(course, id, BTreeMap::new()),
+        None => CheckInputs::new(course, BTreeMap::new()),
+    };
     CHECKS
         .iter()
         .map(|check| {

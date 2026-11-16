@@ -1168,7 +1168,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | Brief N6, N11; the repo's G7 |
 | Depends on | M6.5 |
-| Status | Now |
+| Status | Done |
 
 #### M6.7. Check answers and answer leaks
 
@@ -1182,7 +1182,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | The repo's G8 and G9 |
 | Depends on | M6.6 |
-| Status | Waiting |
+| Status | Now |
 
 #### M6.8. Check banned content and links
 
@@ -2093,6 +2093,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 22:39 | M6.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 22:41 | M6.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 22:47 | M6.5 | Done in 1 attempt(s) | commit |
+| 2026-11-16 22:51 | M6.6 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

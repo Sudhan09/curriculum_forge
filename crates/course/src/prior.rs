@@ -121,6 +121,30 @@ pub(crate) fn check(dir: &Path, ids: &[String]) -> Result<(), CourseError> {
 }
 
 impl Course {
+    /// The topic index's terms that a week after the target first teaches; the target may not use them yet.
+    pub fn terms_after(&self, id: &PackageId) -> Result<Vec<TaughtTerm>, CourseError> {
+        let later: Vec<&str> = self
+            .curriculum()
+            .iter()
+            .map(|e| e.id.as_str())
+            .skip_while(|week| *week != id.as_str())
+            .skip(1)
+            .collect();
+        let topics = self.dir().join(PRIOR).join(TOPICS);
+        no_link(&self.dir().join("design"))?;
+        no_link(&self.dir().join(PRIOR))?;
+        no_link(&topics)?;
+        if !topics.exists() {
+            return Ok(Vec::new());
+        }
+        let index: TopicIndex = read_json(&topics)?;
+        Ok(index
+            .terms
+            .into_iter()
+            .filter(|t| later.contains(&t.week.as_str()))
+            .collect())
+    }
+
     /// The work of every week before the target, read from the prior folder; the target's own work is never read.
     pub fn prior_for(&self, id: &PackageId) -> Result<PriorWork, CourseError> {
         if !self.curriculum().iter().any(|e| e.id == id.as_str()) {

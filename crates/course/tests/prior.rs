@@ -174,3 +174,22 @@ fn prior_work_for_an_id_outside_this_course_is_refused() {
         Err(CourseError::UnknownPackage { .. })
     ));
 }
+
+#[test]
+fn terms_after_are_those_a_later_week_first_teaches() {
+    let dir = three_weeks();
+    with_prior(dir.path());
+    let course = Course::open(dir.path()).expect("the course loads");
+    let later = course.terms_after(&id(&course, "P02")).expect("the index");
+    let terms: Vec<(&str, &str)> = later
+        .iter()
+        .map(|t| (t.term.as_str(), t.week.as_str()))
+        .collect();
+    assert_eq!(terms, [("pgvector", "P03")]);
+    assert!(
+        course
+            .terms_after(&id(&course, "P03"))
+            .expect("the index")
+            .is_empty()
+    );
+}

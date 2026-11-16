@@ -15,9 +15,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use desk::{FileDesk, Submitted, Taken, TakenJob, taken_jobs};
+pub use desk::{FileDesk, Submitted, Taken, TakenJob, session_manifests, taken_jobs};
 pub use leak::{KnownSource, LeakGuard};
-pub use staging::InputManifest;
+pub use staging::{InputManifest, LeakScan};
 
 /// One kind of agent job, which names the helper's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -270,7 +270,8 @@ impl<D: JobDesk> Agents<D> {
         timing: &Timing<'_>,
     ) -> Result<SessionOutcome, AgentError> {
         let first = job_id(request, 1);
-        self.guard
+        let scan = self
+            .guard
             .check(request, &staging::brief(request, &first)?, &first)?;
         let mut attempt = 1;
         let mut fresh_after_refusals = false;
@@ -326,6 +327,7 @@ impl<D: JobDesk> Agents<D> {
                 request,
                 &job_id(request, attempt),
                 (timing.now_unix)(),
+                scan.as_ref(),
             )?;
             self.desk.post(&ticket)?;
             let brief = std::fs::read(&ticket.brief_path).unwrap_or_default();

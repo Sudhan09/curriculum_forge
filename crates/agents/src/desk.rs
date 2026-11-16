@@ -104,6 +104,20 @@ pub fn taken_jobs(course_dir: &Path, package: &str) -> Vec<TakenJob> {
     found
 }
 
+/// Each job's manifest.json for a package, by job id: what its helper was given.
+pub fn session_manifests(course_dir: &Path, package: &str) -> BTreeMap<String, Vec<u8>> {
+    let sessions = course_dir.join("packages").join(package).join("sessions");
+    fs::read_dir(&sessions)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let bytes = read_plain(&entry.path().join("manifest.json"))?;
+            Some((entry.file_name().to_string_lossy().into_owned(), bytes))
+        })
+        .collect()
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
