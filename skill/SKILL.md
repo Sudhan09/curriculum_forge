@@ -20,8 +20,10 @@ the job loop at once. Leave out every tool's `course` input: forge already knows
 
 ## The job loop
 
-Run these steps in order, one job at a time, and go back to step 1 after each job, all in one turn. Every forge
-reply names your next call; make it. The loop ends in exactly two ways: next_job returns `done`, or a forge tool
+The learner asked for the whole package, so every job it needs is approved in advance. Start each job as it comes,
+without asking the learner or reporting in between: they get one answer, when the loop ends. Run these steps in
+order, one job at a time, and go back to step 1 after each job, all in one turn. Every forge reply names your next
+call; make it. The loop ends in exactly two ways: next_job returns `done`, or a forge tool
 returns an error or a helper stops on a plan or usage limit. A new ticket, even one for a role you just ran, is
 the next job: start its helper.
 
@@ -31,7 +33,7 @@ Call next_job with `tool` set to this window's tool: `codex` or `claude-code`. T
 
 | `kind` | What to do |
 | --- | --- |
-| `job` | Go to step 2 with the ticket. |
+| `job` | Go to step 2 with the ticket at once; the learner already approved it. |
 | `wait` | Forge is running steps that need no model. Call next_job again. |
 | `done` | No package needs a model now. Tell the learner the result's message, and stop. |
 

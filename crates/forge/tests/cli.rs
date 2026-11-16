@@ -351,3 +351,56 @@ fn status_flags_a_week_past_its_usage_target() {
             .is_some_and(|m| m.contains("past its usage target"))
     );
 }
+
+fn stop_check(s: &Setup) -> String {
+    let course = s.course.path().to_string_lossy().to_string();
+    let out = forge(
+        s.config.path(),
+        s.desk.path(),
+        &["stop-check", "--course", &course],
+        &[],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).to_string()
+}
+
+#[test]
+fn the_stop_check_keeps_a_window_going_only_while_its_package_moves() {
+    let s = setup();
+    assert_eq!(stop_check(&s), "", "nothing was started");
+    let course = Course::open(s.course.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    Package::open(&course, &id)
+        .expect("open P01")
+        .request()
+        .expect("the learner asks");
+    let push: Value = serde_json::from_str(&stop_check(&s)).expect("a hook answer");
+    assert_eq!(push["decision"], "block");
+    assert!(
+        push["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("next_job"),
+        "{push}"
+    );
+    assert_eq!(stop_check(&s), "", "nothing moved since the last push");
+    fs::create_dir_all(
+        s.course
+            .path()
+            .join("packages/P01/sessions/P01-v1-0003-write-code-a1"),
+    )
+    .expect("a new job");
+    let again: Value = serde_json::from_str(&stop_check(&s)).expect("a hook answer");
+    assert_eq!(again["decision"], "block", "the package moved");
+    let missing = forge(
+        s.config.path(),
+        s.desk.path(),
+        &["stop-check", "--course", "/nowhere/at/all"],
+        &[],
+    );
+    assert!(missing.status.success() && missing.stdout.is_empty());
+}

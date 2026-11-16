@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "forge stop-check",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

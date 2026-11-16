@@ -67,6 +67,9 @@ pub fn next_call(result: &str) -> &'static str {
     }
 }
 
+/// What the Stop hook tells a window that stopped while forge still had its jobs.
+pub const STOP_REASON: &str = "Forge still has jobs for this window. Call next_job now, and keep running the forge skill's job loop until next_job returns done.";
+
 /// What submit_job made of a reply.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SubmitResult {
@@ -289,6 +292,37 @@ impl Api {
                     .and_then(|b| serde_json::from_slice::<State>(&b).ok())
                     .is_some_and(|s| s.requested && s.phase != Phase::Delivered)
             })
+    }
+
+    /// Why a window's Stop hook should keep it going, once per move of a package still being made; None lets it stop.
+    pub fn stop_check(&self, course: Option<&Path>) -> Result<Option<String>, ApiError> {
+        let course = self.course(course)?;
+        let mut mark = String::new();
+        for entry in course.curriculum() {
+            let folder = course.dir().join("packages").join(&entry.id);
+            let Some(state) = fs::read(folder.join("state.json"))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<State>(&b).ok())
+                .filter(|s| s.requested && ![Phase::Paused, Phase::Delivered].contains(&s.phase))
+            else {
+                continue;
+            };
+            let jobs = fs::read_dir(folder.join("sessions")).map_or(0, Iterator::count);
+            mark.push_str(&format!("{}:{}:{jobs};", entry.id, state.step));
+        }
+        let memory = self.settings.desk_dir.join(".forge-stop-check");
+        if mark.is_empty() || fs::read_to_string(&memory).is_ok_and(|last| last == mark) {
+            return Ok(None);
+        }
+        fs::create_dir_all(&self.settings.desk_dir)
+            .and_then(|()| fs::write(&memory, &mark))
+            .map_err(|e| {
+                ApiError::Files(FilesError::Io {
+                    path: memory.clone(),
+                    source: e,
+                })
+            })?;
+        Ok(Some(STOP_REASON.to_string()))
     }
 
     /// Leases this window the oldest open job, waiting up to 50 seconds; wait, never done, while work is left.

@@ -792,3 +792,13 @@ fn the_skill_names_both_job_tools() {
         assert!(skill.contains(word), "skill/SKILL.md never names {word}");
     }
 }
+
+#[test]
+fn the_desk_hook_runs_the_stop_check() {
+    let text = std::fs::read_to_string(repo_root().join("skill/hooks.json")).unwrap_or_default();
+    let hooks: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    assert_eq!(
+        hooks["hooks"]["Stop"][0]["hooks"][0]["command"], "forge stop-check",
+        "skill/hooks.json runs forge stop-check on Stop"
+    );
+}

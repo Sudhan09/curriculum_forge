@@ -10,7 +10,7 @@ use crate::api::{Api, ApiError};
 use crate::log::{JsonLines, Sink};
 use crate::settings::Settings;
 
-const USAGE: &str = "usage: forge start-package ID [--remake] [--course DIR] | forge package-status ID [--course DIR] | forge mcp";
+const USAGE: &str = "usage: forge start-package ID [--remake] [--course DIR] | forge package-status ID [--course DIR] | forge stop-check [--course DIR] | forge mcp";
 
 /// A command's words after its name: the package id and the flags.
 struct Words {
@@ -67,9 +67,30 @@ fn serve_logged(api: &Api) -> std::io::Result<()> {
     crate::mcp::serve(api)
 }
 
+/// The Stop hook's command: it answers only to keep a window going, and always exits 0, so it never traps one.
+fn stop_check(args: &[String]) -> ExitCode {
+    let _hook_input = std::io::read_to_string(std::io::stdin());
+    let reason = Settings::load()
+        .ok()
+        .zip(words(args).ok())
+        .and_then(|(settings, found)| {
+            Api::new(settings)
+                .stop_check(found.course.as_deref())
+                .ok()
+                .flatten()
+        });
+    if let Some(reason) = reason {
+        let _shown = print(&serde_json::json!({"decision": "block", "reason": reason}));
+    }
+    ExitCode::SUCCESS
+}
+
 /// Runs one command from the program's arguments.
 pub fn main(args: &[String]) -> ExitCode {
     crate::log::quiet_panics();
+    if args.first().map(String::as_str) == Some("stop-check") {
+        return stop_check(args.get(1..).unwrap_or_default());
+    }
     let settings = match Settings::load() {
         Ok(settings) => settings,
         Err(e) => return fail(&e.to_string(), 2),
