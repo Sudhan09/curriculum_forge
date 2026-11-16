@@ -453,7 +453,7 @@ Status: Now
 | Check | `cargo test -p page --locked` passes |
 | Bar comes from | Low-level design 9, the page row |
 | Depends on | M1.10, M1.3 |
-| Status | Now |
+| Status | Done |
 
 #### M1.13. Run an agent job through the job desk
 
@@ -467,7 +467,7 @@ Status: Now
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Low-level design 9, the agents row |
 | Depends on | M1.10 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.14. Record one script in a lab container
 
@@ -1911,6 +1911,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:11 | M1.9 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:12 | M1.10 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:13 | M1.11 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:15 | M1.12 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

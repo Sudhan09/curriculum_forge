@@ -96,3 +96,4 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.10: next_action reads only the committed index and phase; each step's evidence is a committed file (brief.json, code/, runs/, drafts/, examination.json, conditions.json, acceptance.json, certificate.json, admission.json, commit.json, delivered/).
 - M1.11: A check's implementation hash is the SHA-256 of its own source file (include_str!), so editing a check makes its old reports stale.
 - M1.11: Every check is shadow until M6.1 gives checks their modes from modes.json.
+- M1.12: page::verify scans real tags only: document text is escaped, so a < in text never starts a tag, and the shipped script is left out of the scan.
