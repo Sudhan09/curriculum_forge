@@ -1488,6 +1488,20 @@ Status: Now
 | Depends on | M9.1 |
 | Status | Done |
 
+#### M9.4. Read code names as code in the leak scan
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The leak scan counts a piece of text as a sentence only when at least ten of its words are prose words. A word joined to others by a code mark, such as `_`, `.`, a bracket, `=` or a colon, is part of a code name and doesn't count, so a library's import line or a signature the plan dictates is no accepted sentence, while a docstring, a comment or prose, wrapped or fenced, still is. The index and the scan apply the same rule |
+| Design links | Low-level design 6 (agents, leak scan, N6); section 9, the M9.2 leak row |
+| Touches | crates/agents, crates/testkit/fixtures |
+| Test first | `an_accepted_code_line_is_no_leak_but_its_comment_prose_is` |
+| Check | `cargo test -p agents --locked` passes |
+| Bar comes from | Brief N6: no accepted text reaches a job, and a week isn't stopped by text its code needs |
+| Depends on | M9.3 |
+| Status | Now |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1499,7 +1513,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.3 |
+| Depends on | M9.4 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2061,6 +2075,7 @@ decision according to my principles").
 | 2026-11-17 | Sol's second review of M8 found three HIGH: a fold tag inside another tag's attribute came through as a real tag; a value name such as constructor matched through the script's inherited properties; P04 with a fixed capacity equal to its count's name passed with no count recorded. And eight MEDIUM: whole numbers past what a double holds were read as doubles before the check; an exception caught inside a finally renamed the one that left the frame; a cancellation a task catches resumed it unseen; an explicit StopIteration was dropped; lane labels could merge two tasks; two lambdas shared one card; a guard that stopped being yes or no kept its old answer; and a numeric capacity was documented but refused | Delegated | Fix in an M8 fix commit. A rejected HTML tag is escaped whole, through its first `>`; the script reads only a step's own values; only P04's capacity role may be a fixed number, written as text, and the finding says so, while a role given as anything but text is reported and not read. The page scans each run's JSON text for whole numbers past 2^53 - 1. The recorder holds an unwind step until monitoring names the exception leaving its frame, records a thrown-in exception's resume (PY_THROW) as a task resume, drops StopIteration only where an await's send machinery raised it, and names a function whose name starts with `<`, such as a lambda, by its qualified name and first line. Time lanes key frames by task number and keep labels apart. A guard that isn't yes or no clears |
 | 2026-11-17 | M9.2: the lab's pinned image is plain python:3.14-slim, with no pytest and none of the tools W03's plan lists (httpx, tenacity, numpy, backoff, pybreaker, openai), so W03's code and its given tests can't run, and nothing builds a lab with a week's libraries | Delegated | Fix card M9.3 before M9.2: a hand-run forge-tools command builds the course's lab image from its pinned Python image with pinned pytest and pytest-asyncio (each at least two weeks old) and the tools of every week up to the one named, refusing two versions of one library, and pins the built image by digest in the course's lab setup; the engine, the lab and the recording id are unchanged. The code writer is told what the lab holds |
 | 2026-11-17 | Sol's third review of M8 (the last) found one HIGH: a fold tag inside a quoted attribute that holds a `>` still came through as a real tag. And three MEDIUM: whole numbers past what a 64-bit integer holds were rounded when the runner read the recorder's steps, before the page's scan; an awaited future that raises StopAsyncIteration was dropped as if an async for had ended; and two lambdas on one line shared one name | Delegated | Fix in an M8 fix commit, with tests and no further review. Raw HTML keeps its details and summary tags only when every tag in it is one, so a tag, comment or element holding a fold tag stays text whole; an HTML block's lines are folded together. The recorder writes a whole number past 2^53 - 1 as text, and the runner refuses a step line that still holds one, with the page's own scanner, now in the recording crate. StopAsyncIteration is dropped only at the send an async for's GET_ANEXT feeds. A function named with `<`, such as a lambda, is named by its qualified name, first line and the column where its body starts |
+| 2026-11-17 | M9.2: the first W03 run paused before its Theory job: the leak scan found accepted text in the code the code writer had just written, which had never seen it. The match was a library's import line, `from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_random_exponential`, which W03's accepted answers also hold; the scan reads any piece of ten or more words as a sentence, and 532 of the accepted week's line sentences are code lines | Delegated | Fix card M9.4 before M9.2: a piece counts as a sentence only when ten of its words are prose words, and a word joined to others by a code mark is part of a code name. On W03 this keeps 2,425 accepted sentences, including every docstring and comment with ten prose words, and drops the code lines; the new code then matches none. The paused week resumes in a fresh window with the fixed forge |
 
 ## 10. Progress log
 
