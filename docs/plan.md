@@ -672,7 +672,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: pause and resume and Phase: start rows |
 | Depends on | M2.8 |
-| Status | Now |
+| Status | Done |
 
 #### M2.10. Keep the usage ledger
 
@@ -686,7 +686,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Usage flag row; the token stop rule |
 | Depends on | M2.9 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.11. Model-check the phase machine
 
@@ -1936,6 +1936,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:01 | M2.6 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:04 | M2.7 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:08 | M2.8 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:11 | M2.9 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

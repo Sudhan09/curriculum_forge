@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::admission::{self, Admission, Current};
 use crate::conditions::ConditionStatus;
 use crate::orders::{CODE, MAX_ORDERS, Order, cap, dropped};
+use crate::pause::PauseKind;
 use crate::repair::{Closure, Repair, SecondOpinion};
 use crate::stale::CheckVersion;
 use crate::store::{self, CommitStage};
@@ -39,6 +40,7 @@ pub enum Action {
     Tailor(u32),
     Deliver,
     Fault(&'static str),
+    Resume,
     Paused,
     Wait,
     Done(u32),
@@ -90,15 +92,7 @@ pub enum StepOutcome {
     Tailored(Tailoring),
     Delivered,
     Faulted,
-}
-
-/// pause.json: why preparation paused.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PauseRecord {
-    pub schema: u32,
-    pub kind: String,
-    pub reason: String,
+    Resumed,
 }
 
 /// examination.json, acceptance.json and admission.json: every committed file's hash when the step ran.
@@ -178,6 +172,7 @@ impl Package {
             Phase::Ready if state.requested && has("admission.json") => return Action::Commit,
             Phase::Ready if state.requested => return Action::Admit,
             Phase::Ready => return Action::Wait,
+            Phase::Paused if self.may_resume() => return Action::Resume,
             Phase::Paused => return Action::Paused,
             Phase::Preparing => {}
         }
@@ -342,12 +337,13 @@ impl Package {
                 cap(&mut conditions.conditions, self.order().rounds);
                 writes.insert("conditions.json".to_string(), json(&conditions));
             }
+            (Action::Resume, StepOutcome::Resumed) => {
+                let (resumed, carried) = self.resumed();
+                next = resumed;
+                writes.extend(carried);
+            }
             (Action::Fault(reason), StepOutcome::Faulted) => {
-                let record = PauseRecord {
-                    schema: SCHEMA,
-                    kind: "engine_fault".to_string(),
-                    reason: (*reason).to_string(),
-                };
+                let record = self.new_pause(PauseKind::EngineFault, reason, &action);
                 writes.insert("pause.json".to_string(), json(&record));
                 next.phase = Phase::Paused;
             }
@@ -398,11 +394,8 @@ impl Package {
                         .filter(|name| named(name))
                         .collect();
                     if !environment.is_empty() {
-                        let record = PauseRecord {
-                            schema: SCHEMA,
-                            kind: "automatic".to_string(),
-                            reason: format!("admission found no {}", environment.join(" or ")),
-                        };
+                        let reason = format!("admission found no {}", environment.join(" or "));
+                        let record = self.new_pause(PauseKind::Automatic, &reason, &action);
                         writes.insert("pause.json".to_string(), json(&record));
                         next.phase = Phase::Paused;
                     }

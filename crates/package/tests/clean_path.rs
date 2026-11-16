@@ -51,6 +51,7 @@ fn outcome_for(action: &Action) -> StepOutcome {
         | Action::Close
         | Action::SecondReview
         | Action::Fault(_)
+        | Action::Resume
         | Action::StartTailoring(_)
         | Action::Tailor(_)
         | Action::Paused

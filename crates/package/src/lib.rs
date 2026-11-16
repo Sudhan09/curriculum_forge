@@ -4,6 +4,7 @@ pub mod admission;
 mod conditions;
 mod flow;
 mod orders;
+mod pause;
 mod repair;
 mod stale;
 mod store;
@@ -22,9 +23,12 @@ pub use conditions::{
 };
 pub use flow::{
     Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, FileHashes,
-    PauseRecord, RESERVE_BYTES, Recordings, Refusal, ReviewFindings, SessionOutcome, StepOutcome,
+    RESERVE_BYTES, Recordings, Refusal, ReviewFindings, SessionOutcome, StepOutcome,
 };
 pub use orders::{CODE, MAX_ORDERS, MAX_ROUNDS, MAX_SESSIONS, Measure, Order};
+pub use pause::{
+    AUTOMATIC_WAIT_SECONDS, FAULT_FIRST_WAIT_SECONDS, HOURLY_SECONDS, PauseKind, PauseRecord,
+};
 pub use repair::{
     Change, Closure, ConditionsFile, Repair, RepairMark, ReviewVerdict, SecondOpinion, Verdict,
 };
@@ -44,6 +48,8 @@ pub enum PackageError {
     Files(FilesError),
     /// An outcome that doesn't fit the next action; the engine treats it as a bug.
     OutcomeRejected { action: String, why: String },
+    /// A pause asked for outside preparation; only preparation pauses.
+    NotInProgress,
 }
 
 impl PackageError {
@@ -64,6 +70,9 @@ impl fmt::Display for PackageError {
             PackageError::Files(e) => write!(f, "{e}"),
             PackageError::OutcomeRejected { action, why } => {
                 write!(f, "an outcome doesn't fit {action}: {why}")
+            }
+            PackageError::NotInProgress => {
+                write!(f, "only a package in preparation can pause")
             }
         }
     }
@@ -134,6 +143,7 @@ pub struct Package {
     check_versions: Option<BTreeMap<String, stale::CheckVersion>>,
     previous: Option<String>,
     now_unix: Option<u64>,
+    forge_version: Option<String>,
 }
 
 impl Package {
@@ -204,6 +214,7 @@ impl Package {
             check_versions: None,
             previous: Package::previous_delivered(course, id),
             now_unix: None,
+            forge_version: None,
         };
         if store::request_waits(&package.dir) {
             package.request()?;

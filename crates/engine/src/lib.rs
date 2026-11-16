@@ -181,6 +181,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
             Action::Wait => return Ok(Outcome::Ready),
             Action::Paused => return Ok(Outcome::Paused),
             Action::Fault(_) => StepOutcome::Faulted,
+            Action::Resume => StepOutcome::Resumed,
             Action::Plan => {
                 let plan = ctx.course.week_plan(id);
                 let brief = json!({
