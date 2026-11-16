@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use agents::{AgentSettings, Agents, FileDesk};
+use agents::{AgentSettings, Agents, FileDesk, JobTicket, Submitted, Taken};
 use course::{Course, CourseError, PackageId};
-use engine::{Context, OnFirstUse, Outcome, SystemClock};
+use engine::{Clock, Context, OnFirstUse, Outcome, SystemClock};
 use files::{CourseLock, FilesError};
 use package::{Package, PackageError, Phase, State};
 use runs::{ContainerLab, Runs};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::settings::{SettingError, Settings};
 
@@ -28,6 +29,23 @@ pub struct PackageStatus {
     pub message: String,
 }
 
+/// What next_job gives a window: a job to run in a fresh helper, a wait, or nothing left to do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum NextJob {
+    Job(JobTicket),
+    Wait { seconds: u64, message: String },
+    Done { message: String },
+}
+
+/// What submit_job made of a reply.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SubmitResult {
+    pub result: String,
+    pub error: Option<String>,
+    pub message: String,
+}
+
 /// An operation's error, with a stable code the AI tool can act on.
 #[derive(Debug)]
 pub enum ApiError {
@@ -36,6 +54,8 @@ pub enum ApiError {
     Package(PackageError),
     Files(FilesError),
     Engine(engine::EngineError),
+    Agent(agents::AgentError),
+    UnknownJob(String),
     Unsupported(String),
 }
 
@@ -46,7 +66,11 @@ impl ApiError {
             ApiError::Setting(_) => "bad_setting",
             ApiError::Course(CourseError::UnknownPackage { .. }) => "unknown_package",
             ApiError::Course(CourseError::Data { .. }) => "course_data_error",
-            ApiError::Package(_) | ApiError::Files(_) | ApiError::Engine(_) => "engine_failure",
+            ApiError::Package(_)
+            | ApiError::Files(_)
+            | ApiError::Engine(_)
+            | ApiError::Agent(_) => "engine_failure",
+            ApiError::UnknownJob(_) => "unknown_job",
             ApiError::Unsupported(_) => "not_supported",
         }
     }
@@ -60,6 +84,8 @@ impl fmt::Display for ApiError {
             ApiError::Package(e) => write!(f, "{e}"),
             ApiError::Files(e) => write!(f, "{e}"),
             ApiError::Engine(e) => write!(f, "{e}"),
+            ApiError::Agent(e) => write!(f, "{e}"),
+            ApiError::UnknownJob(id) => write!(f, "No job {id}; ask for the next one"),
             ApiError::Unsupported(what) => write!(f, "{what} comes in a later build"),
         }
     }
@@ -168,6 +194,83 @@ impl Api {
             step,
             version,
             page,
+            message,
+        })
+    }
+
+    /// Whether any package the learner asked for is still unfinished, so a job may still come.
+    fn work_left(&self, course: &Course) -> bool {
+        course.curriculum().iter().any(|entry| {
+            let file = course
+                .dir()
+                .join("packages")
+                .join(&entry.id)
+                .join("state.json");
+            fs::read(file)
+                .ok()
+                .and_then(|b| serde_json::from_slice::<State>(&b).ok())
+                .is_some_and(|s| s.requested && s.phase != Phase::Delivered)
+        })
+    }
+
+    /// Leases this window the oldest open job, waiting up to 50 seconds; wait, never done, while work is left.
+    pub fn next_job(
+        &self,
+        course: Option<&Path>,
+        window: &str,
+        tool: &str,
+    ) -> Result<NextJob, ApiError> {
+        let course = self.course(course)?;
+        let desk = FileDesk::new(course.dir());
+        let started = std::time::Instant::now();
+        loop {
+            let now = SystemClock.now_unix();
+            if let Taken::Job(ticket) = desk.take(window, tool, now).map_err(ApiError::Agent)? {
+                return Ok(NextJob::Job(ticket));
+            }
+            if !self.work_left(&course) {
+                return Ok(NextJob::Done {
+                    message: "No package needs your AI tool now".to_string(),
+                });
+            }
+            if started.elapsed() >= Duration::from_secs(50) {
+                return Ok(NextJob::Wait {
+                    seconds: 5,
+                    message: "forge is running steps that need no model; ask again".to_string(),
+                });
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+
+    /// Hands in a job's reply; the same reply again returns the first result.
+    pub fn submit_job(
+        &self,
+        course: Option<&Path>,
+        job_id: &str,
+        reply: &Value,
+    ) -> Result<SubmitResult, ApiError> {
+        let course = self.course(course)?;
+        let result = FileDesk::new(course.dir())
+            .submit(job_id, reply)
+            .map_err(ApiError::Agent)?;
+        let (result, error, message) = match result {
+            Submitted::Accepted => ("accepted", None, "Kept; ask for the next job".to_string()),
+            Submitted::Refused(why) => (
+                "refused",
+                Some(why),
+                "Fix the reply once with the same helper, then hand it in again".to_string(),
+            ),
+            Submitted::Stale => (
+                "stale",
+                None,
+                "This job was closed; drop the reply and ask for the next job".to_string(),
+            ),
+            Submitted::UnknownJob => return Err(ApiError::UnknownJob(job_id.to_string())),
+        };
+        Ok(SubmitResult {
+            result: result.to_string(),
+            error,
             message,
         })
     }

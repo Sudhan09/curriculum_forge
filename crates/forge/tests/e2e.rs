@@ -143,7 +143,6 @@ fn answer(window: &mut Window, ticket: &Value) {
 
 #[test]
 #[ignore = "container test: runs in check.sh's containers group"]
-#[should_panic]
 fn one_package_is_delivered_end_to_end() {
     let root = std::env::temp_dir().join(format!("forge-e2e-{}", std::process::id()));
     let _cleared = fs::remove_dir_all(&root);
@@ -166,10 +165,17 @@ fn one_package_is_delivered_end_to_end() {
         match next["kind"].as_str() {
             Some("job") => answer(&mut window, &next),
             Some("wait") => thread::sleep(Duration::from_secs(1)),
+            Some("done") => break,
             other => panic!("next_job answered {other:?} before P01 was delivered: {next}"),
         }
     }
 
+    let status = window.call("package_status", json!({"package": "P01"}));
+    assert_eq!(
+        status["phase"],
+        json!("delivered"),
+        "done came before delivery: {status}"
+    );
     let delivered = course.join("packages/P01/delivered/v1");
     for file in ["theory.md", "practical.md", "answers.md", "page.html"] {
         assert!(delivered.join(file).is_file(), "delivered/v1 lacks {file}");

@@ -538,7 +538,7 @@ Status: Now
 | Check | `./check.sh all` passes, with the end-to-end test unmarked |
 | Bar comes from | Low-level design 9, mcp_stdio rows; planning skill, step 2 |
 | Depends on | M1.16, M1.17 |
-| Status | Now |
+| Status | Done |
 
 ### M2. Package lifecycle
 
@@ -560,7 +560,7 @@ Status: Waiting
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, condition chart rows |
 | Depends on | M1.18 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.2. Examine, merge and repair
 
@@ -1918,6 +1918,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:21 | M1.15 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:24 | M1.16 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:26 | M1.17 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:29 | M1.18 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

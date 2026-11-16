@@ -84,6 +84,10 @@ pub fn main(args: &[String]) -> ExitCode {
             Ok(_) => ExitCode::SUCCESS,
             Err(e) => api_failure(&e),
         },
+        ("mcp", None) => match crate::mcp::serve(&api) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(&e.to_string(), 1),
+        },
         _ => fail(USAGE, 2),
     }
 }
