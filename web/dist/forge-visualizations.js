@@ -5,8 +5,8 @@ var forgeVisualizations = (() => {
   var __getOwnPropNames = Object.getOwnPropertyNames;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __export = (target, all) => {
-    for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
+    for (var name2 in all)
+      __defProp(target, name2, { get: all[name2], enumerable: true });
   };
   var __copyProps = (to, from, except, desc) => {
     if (from && typeof from === "object" || typeof from === "function") {
@@ -106,7 +106,7 @@ var forgeVisualizations = (() => {
         return [];
       }
       const earlier = this.steps.slice(0, this.index).reverse().find((s) => s.function === step.function);
-      return Object.entries(step.values ?? {}).filter(([name, value]) => JSON.stringify(earlier?.values?.[name]) !== JSON.stringify(value)).map(([name]) => name);
+      return Object.entries(step.values ?? {}).filter(([name2, value]) => JSON.stringify(earlier?.values?.[name2]) !== JSON.stringify(value)).map(([name2]) => name2);
     }
   };
 
@@ -161,7 +161,7 @@ var forgeVisualizations = (() => {
   var START = "START";
   var END = "END";
   function argumentsOf(values) {
-    return Object.entries(values ?? {}).map(([name, value]) => `${name}=${shown(value, 18)}`).join(", ");
+    return Object.entries(values ?? {}).map(([name2, value]) => `${name2}=${shown(value, 18)}`).join(", ");
   }
   function flowModel(run) {
     const files = [];
@@ -246,8 +246,8 @@ var forgeVisualizations = (() => {
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Flow map">`,
       `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
     ];
-    map.columns.forEach((name, n) => {
-      parts.push(text(PAD + n * (COLUMN + GAP), 26, p.muted, fonts.mono, 13, name));
+    map.columns.forEach((name2, n) => {
+      parts.push(text(PAD + n * (COLUMN + GAP), 26, p.muted, fonts.mono, 13, name2));
     });
     const ends = signal?.kind === "call" ? signal.from : signal?.to;
     parts.push(box(START, START, "you call", p.muted, boxOf(map, START), ends === START ? p.accent : p.muted, p));
@@ -289,9 +289,9 @@ var forgeVisualizations = (() => {
     const frames = [];
     let before = { capacity: void 0, used: void 0, event: void 0 };
     for (const step of run.steps) {
-      for (const [name, value] of Object.entries(step.values ?? {})) {
-        if (names.includes(name) && typeof value === "number") {
-          latest.set(name, value);
+      for (const [name2, value] of Object.entries(step.values ?? {})) {
+        if (names.includes(name2) && typeof value === "number") {
+          latest.set(name2, value);
         }
       }
       const capacity = Number.isFinite(fixed) ? fixed : latest.get(values.capacity);
@@ -372,16 +372,118 @@ var forgeVisualizations = (() => {
     show();
   };
 
+  // src/types/state-map.ts
+  function name(value) {
+    return typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
+  }
+  function stateModel(run, values) {
+    const states = [];
+    const moves = [];
+    const frames = [];
+    let state;
+    let event;
+    let guard;
+    for (const step of run.steps) {
+      const seen = step.values ?? {};
+      const before = state;
+      if (values.state in seen) {
+        state = name(seen[values.state]);
+        if (!states.includes(state)) {
+          states.push(state);
+        }
+      }
+      if (values.event !== void 0 && values.event in seen) {
+        event = name(seen[values.event]);
+      }
+      if (values.guard !== void 0 && typeof seen[values.guard] === "boolean") {
+        guard = seen[values.guard];
+      }
+      let took;
+      if (before !== void 0 && state !== void 0 && state !== before) {
+        took = { from: before, to: state };
+        if (!moves.some((m) => m.from === before && m.to === state)) {
+          moves.push(took);
+        }
+      }
+      frames.push({ state, took, event, guard });
+    }
+    return { states, moves, frames };
+  }
+  var BOX = 120;
+  var GAP3 = 70;
+  var HIGH = 44;
+  var PAD3 = 16;
+  var TOP = 90;
+  function centre(map, state) {
+    return PAD3 + map.states.indexOf(state) * (BOX + GAP3) + BOX / 2;
+  }
+  function label2(x, y, fill, font, size, body) {
+    return `<text x="${x}" y="${y}" fill="${fill}" font-family="${escapeMarkup(font)}" font-size="${size}" text-anchor="middle">${escapeMarkup(body)}</text>`;
+  }
+  function stateMarkup(map, at, p) {
+    const frame = map.frames[at];
+    const width = PAD3 * 2 + Math.max(1, map.states.length) * (BOX + GAP3) - GAP3;
+    const height = TOP * 2 + HIGH + 40;
+    const parts = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="State map">`,
+      `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
+    ];
+    for (const move of map.moves) {
+      const from = centre(map, move.from);
+      const to = centre(map, move.to);
+      const forward = to > from;
+      const y = forward ? TOP : TOP + HIGH;
+      const bend = forward ? TOP - 60 : TOP + HIGH + 60;
+      const took = frame?.took?.from === move.from && frame.took.to === move.to;
+      parts.push(
+        `<path class="move${took ? " took" : ""}" d="M ${from} ${y} Q ${(from + to) / 2} ${bend} ${to} ${y}" fill="none" stroke="${took ? p.accent : p.muted}" stroke-width="${took ? 4 : 1.5}"/>`
+      );
+    }
+    for (const state of map.states) {
+      const x = centre(map, state) - BOX / 2;
+      const current = frame?.state === state;
+      const exit = !map.moves.some((m) => m.from === state);
+      parts.push(
+        `<g class="state${current ? " current" : ""}${exit ? " exit" : ""}">`,
+        `<rect x="${x}" y="${TOP}" width="${BOX}" height="${HIGH}" rx="22" fill="${current ? p.accent : p.surface}" stroke="${p.ink}" stroke-width="${exit ? 3 : 1.5}"/>`,
+        label2(x + BOX / 2, TOP + 27, current ? p.accentInk : p.ink, fonts.mono, 13, state),
+        "</g>"
+      );
+    }
+    const notes = [
+      frame?.event === void 0 ? "" : `event: ${frame.event}`,
+      frame?.guard === void 0 ? "" : `guard: ${frame.guard}`,
+      frame?.took === void 0 ? "" : `moved ${frame.took.from} \u2192 ${frame.took.to}`
+    ].filter((n) => n !== "");
+    if (frame?.state === void 0) {
+      notes.push("no recorded state yet");
+    }
+    parts.push(label2(width / 2, height - 14, p.muted, fonts.mono, 12, notes.join(" \xB7 ")), "</svg>");
+    return parts.join("");
+  }
+  var stateMap = (container, run, stepper, entry) => {
+    const map = stateModel(run, {
+      state: entry.values?.state ?? "state",
+      ...entry.values?.event === void 0 ? {} : { event: entry.values.event },
+      ...entry.values?.guard === void 0 ? {} : { guard: entry.values.guard }
+    });
+    const show = () => {
+      container.innerHTML = stateMarkup(map, stepper.at, themePalette());
+    };
+    stepper.onChange(show);
+    show();
+  };
+
   // src/types/time-lanes.ts
   function laneOf(task) {
     return task ?? "main";
   }
   function copy(live, time) {
     const out = /* @__PURE__ */ new Map();
-    for (const [name, lane] of live) {
+    for (const [name2, lane] of live) {
       const open = lane.frame.ended === void 0 && time > lane.since;
       const segments = open ? [...lane.frame.segments, { from: lane.since, to: time, spell: lane.spell }] : [...lane.frame.segments];
-      out.set(name, { segments, ended: lane.frame.ended });
+      out.set(name2, { segments, ended: lane.frame.ended });
     }
     return out;
   }
@@ -393,12 +495,12 @@ var forgeVisualizations = (() => {
     for (const step of run.steps) {
       time = Math.max(time, step.time ?? time);
       if (step.event.startsWith("task_")) {
-        const name = laneOf(step.task);
-        let lane = live.get(name);
+        const name2 = laneOf(step.task);
+        let lane = live.get(name2);
         if (lane === void 0) {
-          lanes.push(name);
+          lanes.push(name2);
           lane = { depth: 0, since: time, spell: "running", frame: { segments: [], ended: void 0 } };
-          live.set(name, lane);
+          live.set(name2, lane);
         }
         const close = (next) => {
           if (lane !== void 0 && time > lane.since) {
@@ -434,23 +536,23 @@ var forgeVisualizations = (() => {
   var LABEL = 120;
   var ROW = 40;
   var TRACK = 640;
-  var PAD3 = 16;
+  var PAD4 = 16;
   function laneMarkup(model, at, p) {
     const frame = model.frames[at];
-    const width = PAD3 * 2 + LABEL + TRACK;
-    const height = PAD3 * 2 + Math.max(1, model.lanes.length) * ROW + 24;
+    const width = PAD4 * 2 + LABEL + TRACK;
+    const height = PAD4 * 2 + Math.max(1, model.lanes.length) * ROW + 24;
     const scale = model.last > 0 ? TRACK / model.last : 0;
-    const x = (time) => PAD3 + LABEL + time * scale;
+    const x = (time) => PAD4 + LABEL + time * scale;
     const parts = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Time lanes">`,
       `<rect width="${width}" height="${height}" fill="${p.bg}"/>`
     ];
-    model.lanes.forEach((name, row) => {
-      const y = PAD3 + row * ROW;
-      const lane = frame?.lanes.get(name);
+    model.lanes.forEach((name2, row) => {
+      const y = PAD4 + row * ROW;
+      const lane = frame?.lanes.get(name2);
       parts.push(
-        `<g class="lane" data-lane="${escapeMarkup(name)}">`,
-        `<text x="${PAD3}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(name)}</text>`
+        `<g class="lane" data-lane="${escapeMarkup(name2)}">`,
+        `<text x="${PAD4}" y="${y + 24}" fill="${p.ink}" font-family="${escapeMarkup(fonts.mono)}" font-size="13">${escapeMarkup(name2)}</text>`
       );
       for (const segment of lane?.segments ?? []) {
         const fill = segment.spell === "running" ? p.accent : p.surface;
@@ -472,7 +574,7 @@ var forgeVisualizations = (() => {
     });
     const now = x(frame?.time ?? 0);
     parts.push(
-      `<line class="now" x1="${now}" y1="${PAD3}" x2="${now}" y2="${height - 20}" stroke="${p.lamp}" stroke-width="2"/>`,
+      `<line class="now" x1="${now}" y1="${PAD4}" x2="${now}" y2="${height - 20}" stroke="${p.lamp}" stroke-width="2"/>`,
       `<text x="${now}" y="${height - 6}" fill="${p.muted}" font-family="${escapeMarkup(fonts.mono)}" font-size="12">${(frame?.time ?? 0).toFixed(3)} s</text>`,
       "</svg>"
     );
@@ -491,7 +593,8 @@ var forgeVisualizations = (() => {
   var types = /* @__PURE__ */ new Map([
     ["P26", flowMap],
     ["P03", timeLanesType],
-    ["P04", resourceBoxes]
+    ["P04", resourceBoxes],
+    ["P02", stateMap]
   ]);
   function draw(entry, container, recordings) {
     const run = recordings.get(entry.recording);

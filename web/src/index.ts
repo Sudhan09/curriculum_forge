@@ -3,6 +3,7 @@ import type { RecordedRun } from "./recording";
 import { Stepper } from "./stepper";
 import { flowMap } from "./types/flow-map";
 import { resourceBoxes } from "./types/resource-boxes";
+import { stateMap } from "./types/state-map";
 import { timeLanesType } from "./types/time-lanes";
 
 export { day, fonts, night, themePalette, valueColour } from "./colours";
@@ -13,6 +14,7 @@ const types = new Map<string, Draw>([
   ["P26", flowMap],
   ["P03", timeLanesType],
   ["P04", resourceBoxes],
+  ["P02", stateMap],
 ]);
 
 /** Draws a manifest entry from its recording and returns the stepper the page's controls drive. */
