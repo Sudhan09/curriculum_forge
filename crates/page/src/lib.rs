@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use course::{Course, PackageId};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
-use recording::RecordedRun;
+use recording::{EXACT, RecordedRun, large_number};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -91,9 +91,6 @@ fn roles(kind: &str) -> (&'static str, &'static [Role]) {
 /// The fields a visualization block may hold.
 const FIELDS: [&str; 5] = ["type", "recording", "topic", "function", "values"];
 
-/// The largest whole number the page's script reads exactly.
-const EXACT: u64 = (1 << 53) - 1;
-
 /// A map topic's number, such as W03.3: the first word of its title.
 fn topic_number(topic: &course::TopicPictures) -> &str {
     topic.topic.split_whitespace().next().unwrap_or_default()
@@ -168,27 +165,23 @@ pub fn policy() -> String {
 /// The bare tags that fold an answer, which raw HTML may keep.
 const FOLDS: [&str; 4] = ["<details>", "</details>", "<summary>", "</summary>"];
 
-/// Raw HTML as text, except the bare details and summary tags that fold an answer.
+/// Raw HTML as text, unless every tag in it is a bare details or summary tag, so no fold hides in other markup.
 fn folded_html(text: &str) -> String {
     let mut out = String::new();
-    let mut rest = text;
-    while let Some(open) = rest.find('<') {
-        out.push_str(&escape(&rest[..open]));
-        let tail = &rest[open..];
-        let tag = tail
-            .find('>')
-            .map(|close| tail[..=close].to_ascii_lowercase())
-            .filter(|tag| FOLDS.contains(&tag.as_str()));
-        if let Some(tag) = tag {
-            rest = &tail[tag.len()..];
-            out.push_str(&tag);
-        } else {
-            let end = tail.find('>').map_or(tail.len(), |close| close + 1);
-            out.push_str(&escape(&tail[..end]));
-            rest = &tail[end..];
-        }
+    let mut at = 0;
+    while let Some(open) = text[at..].find('<').map(|n| at + n) {
+        let Some(tag) = FOLDS.iter().find(|tag| {
+            text[open..]
+                .get(..tag.len())
+                .is_some_and(|t| t.eq_ignore_ascii_case(tag))
+        }) else {
+            return escape(text);
+        };
+        out.push_str(&escape(&text[at..open]));
+        out.push_str(tag);
+        at = open + tag.len();
     }
-    out.push_str(&escape(rest));
+    out.push_str(&escape(&text[at..]));
     out
 }
 
@@ -280,15 +273,27 @@ fn render(
     asked: &mut Vec<Asked>,
     parts: &mut Vec<(&'static str, String)>,
 ) -> String {
-    let parsed = Parser::new_ext(
+    let mut parsed = Vec::new();
+    let mut html_block: Option<String> = None;
+    for event in Parser::new_ext(
         markdown,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
-    )
-    .map(|event| match event {
-        Event::Html(text) | Event::InlineHtml(text) => Event::Html(folded_html(&text).into()),
-        other => other,
-    })
-    .collect();
+    ) {
+        match event {
+            Event::Start(Tag::HtmlBlock) => html_block = Some(String::new()),
+            Event::Html(text) if html_block.is_some() => {
+                html_block.get_or_insert_default().push_str(&text);
+            }
+            Event::End(TagEnd::HtmlBlock) => {
+                let block = html_block.take().unwrap_or_default();
+                parsed.push(Event::Html(folded_html(&block).into()));
+            }
+            Event::Html(text) | Event::InlineHtml(text) => {
+                parsed.push(Event::Html(folded_html(&text).into()));
+            }
+            other => parsed.push(other),
+        }
+    }
     let mut events = Vec::new();
     let mut in_image = 0_u32;
     let mut block: Option<String> = None;
@@ -629,40 +634,6 @@ fn bindings(
         }
     }
     findings
-}
-
-/// The first whole number in a run's JSON past what the page's script reads exactly, read from its text so no digit is lost.
-fn large_number(json: &str) -> Option<String> {
-    let (mut in_text, mut escaped) = (false, false);
-    let mut token = String::new();
-    for c in json.chars().chain([' ']) {
-        if in_text {
-            match (escaped, c) {
-                (true, _) => escaped = false,
-                (false, '\\') => escaped = true,
-                (false, '"') => in_text = false,
-                _ => {}
-            }
-            continue;
-        }
-        if c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E') {
-            token.push(c);
-            continue;
-        }
-        let whole = token.starts_with(|d: char| d == '-' || d.is_ascii_digit())
-            && !token.contains(['.', 'e', 'E']);
-        if whole
-            && token
-                .trim_start_matches('-')
-                .parse::<u128>()
-                .map_or(true, |v| v > u128::from(EXACT))
-        {
-            return Some(token);
-        }
-        token.clear();
-        in_text = c == '"';
-    }
-    None
 }
 
 /// What the visualization map and the flow-map rule ask of this package that its documents don't carry.

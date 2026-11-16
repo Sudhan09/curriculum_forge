@@ -11,6 +11,9 @@ use sha2::Digest;
 /// The schema number of a recorded run in round 1.
 pub const SCHEMA: u32 = 1;
 
+/// The largest whole number a page's script reads exactly, 2^53 - 1.
+pub const EXACT: u64 = (1 << 53) - 1;
+
 /// A recording that is missing, corrupt or in an unknown shape.
 #[derive(Debug)]
 pub struct BadRecording(pub String);
@@ -80,6 +83,12 @@ impl Step {
             .enumerate()
             .filter(|(_, line)| !line.trim().is_empty())
             .map(|(n, line)| {
+                if let Some(number) = large_number(line) {
+                    return Err(BadRecording(format!(
+                        "line {}: the whole number {number} is past {EXACT}, which a picture can't read exactly",
+                        n + 1
+                    )));
+                }
                 serde_json::from_str(line).map_err(|e| BadRecording(format!("line {}: {e}", n + 1)))
             })
             .collect()
@@ -179,6 +188,40 @@ impl RecordedRun {
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_default() + "\n"
     }
+}
+
+/// The first whole number in JSON text past EXACT, read from the text so no digit is lost.
+pub fn large_number(json: &str) -> Option<String> {
+    let (mut in_text, mut escaped) = (false, false);
+    let mut token = String::new();
+    for c in json.chars().chain([' ']) {
+        if in_text {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_text = false,
+                _ => {}
+            }
+            continue;
+        }
+        if c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E') {
+            token.push(c);
+            continue;
+        }
+        let whole = token.starts_with(|d: char| d == '-' || d.is_ascii_digit())
+            && !token.contains(['.', 'e', 'E']);
+        if whole
+            && token
+                .trim_start_matches('-')
+                .parse::<u128>()
+                .map_or(true, |v| v > u128::from(EXACT))
+        {
+            return Some(token);
+        }
+        token.clear();
+        in_text = c == '"';
+    }
+    None
 }
 
 /// The recorded run's JSON Schema, as committed in schemas/recording.schema.json.

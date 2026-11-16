@@ -283,10 +283,43 @@ def test_an_explicit_stop_iteration_and_two_lambdas_are_kept_apart(tmp_path: Pat
         "        return 1\n\n"
         "double = lambda x: x * 2\n"
         "triple = lambda x: x * 3\n"
-        "print(asyncio.run(explicit()), double(1), triple(1))\n"
+        "half, third = lambda x: x / 2, lambda x: x / 3\n"
+        "print(asyncio.run(explicit()), double(1), triple(1), half(1), third(1))\n"
     )
     code, events = record(tmp_path, source)
     assert code == 0
     assert any(e["event"] == "exception" and e["exception"] == "StopIteration" for e in events)
     lambdas = {e["function"] for e in events if e["event"] == "call" and "lambda" in e["function"]}
-    assert lambdas == {"<lambda>@9", "<lambda>@10"}
+    assert len(lambdas) == 4, lambdas
+    assert {name.split(":")[0] for name in lambdas} == {"<lambda>@9", "<lambda>@10", "<lambda>@11"}
+
+
+def test_an_awaited_stop_async_iteration_is_kept_and_an_async_fors_end_is_not(tmp_path: Path) -> None:
+    source = (
+        "import asyncio\n\n"
+        "async def items():\n"
+        "    yield 1\n\n"
+        "async def main():\n"
+        "    async for _ in items():\n"
+        "        pass\n"
+        "    done = asyncio.get_running_loop().create_future()\n"
+        "    done.set_exception(StopAsyncIteration())\n"
+        "    try:\n"
+        "        await done\n"
+        "    except StopAsyncIteration:\n"
+        "        pass\n\n"
+        "asyncio.run(main())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    raised = [e["line"] for e in events if e["event"] == "exception" and e["function"] == "main"]
+    assert raised == [12]
+
+
+def test_a_whole_number_the_page_cant_hold_exactly_is_kept_as_text(tmp_path: Path) -> None:
+    source = "def look():\n    big = 2**64\n    edge = 2**53 - 1\n    past = -(2**53)\n    return big\n\nlook()\n"
+    code, events = record(tmp_path, source)
+    assert code == 0
+    last = [e for e in events if e["event"] == "return" and e["function"] == "look"][-1]
+    assert last["values"] == {"big": "18446744073709551616", "edge": 2**53 - 1, "past": "-9007199254740992"}
+    assert last["returned"] == "18446744073709551616"

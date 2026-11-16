@@ -250,6 +250,41 @@ fn a_folded_answer_stays_folded_whether_a_callout_or_bare_details() {
 }
 
 #[test]
+fn a_fold_tag_inside_other_markup_stays_text() {
+    let (_dir, course, id) = no_map();
+    let page_of = |answers: String| {
+        let mut docs = documents("", "");
+        docs.insert("answers".to_string(), answers);
+        html(page::build_package(
+            &course,
+            Some(&id),
+            &docs,
+            &BTreeMap::new(),
+        ))
+    };
+    let folds = "# Answers\n\n> [!success]- Answer\n> It prints 6.\n\n\
+                 <details><summary>Answer</summary>\n\nIt prints 7.\n\n</details>\n\n";
+    let tricks = "> [!success]- Answer\n> <span title=\"> </details>\">x</span> secret\n\n\
+                  <div title=\"a\n</details>\n\">x</div>\n\n<!-- </details> -->\n\n\
+                  text <!-- </details> --> more\n\n<textarea>\n</details>\n</textarea>\n";
+    let plain = page_of(folds.to_string());
+    let tricked = page_of(format!("{folds}{tricks}"));
+    assert_eq!(
+        tricked.matches("</details>").count(),
+        plain.matches("</details>").count() + 1,
+        "only the second callout's own fold closes: {tricked}"
+    );
+    for text in [
+        "&lt;span title=&quot;&gt; &lt;/details&gt;&quot;&gt;",
+        "&lt;div title=&quot;a\n&lt;/details&gt;",
+        "&lt;!-- &lt;/details&gt; --&gt;",
+        "&lt;textarea&gt;\n&lt;/details&gt;",
+    ] {
+        assert!(tricked.contains(text), "{text} stays text: {tricked}");
+    }
+}
+
+#[test]
 fn each_type_is_held_to_the_roles_it_reads_within_one_call() {
     let (_dir, course, id) = no_map();
     let runs: BTreeMap<String, Vec<u8>> = [run_file(

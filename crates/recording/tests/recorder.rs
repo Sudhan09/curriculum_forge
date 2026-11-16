@@ -135,3 +135,35 @@ fn runs_that_differ_only_in_step_times_replay_as_each_other() {
     assert!(timed_run(0.5, 1).replays_as(&timed_run(0.9, 1)));
     assert!(!timed_run(0.5, 1).replays_as(&timed_run(0.5, 2)));
 }
+
+#[test]
+fn a_whole_number_a_picture_cant_read_exactly_is_text_from_recorder_to_run() {
+    let steps =
+        record("def look():\n    big = 2**64\n    edge = 2**53 - 1\n    return big\n\nlook()\n");
+    let back = steps
+        .iter()
+        .rfind(|s| s.event == Event::Return && s.function == "look")
+        .expect("look returns");
+    assert_eq!(
+        back.values["big"],
+        serde_json::json!("18446744073709551616")
+    );
+    assert_eq!(
+        back.values["edge"],
+        serde_json::json!(9_007_199_254_740_991_u64)
+    );
+
+    for raw in [
+        "18446744073709551616",
+        "9007199254740992",
+        "-9007199254740992",
+    ] {
+        let line = format!(
+            "{{\"event\": \"line\", \"line\": 1, \"function\": \"f\", \"values\": {{\"x\": {raw}, \"note\": \"{raw}\"}}}}\n"
+        );
+        let error = Step::parse_lines(line.as_bytes())
+            .expect_err("a raw number past 2^53 - 1 is refused, not rounded")
+            .to_string();
+        assert!(error.contains(raw), "{error}");
+    }
+}

@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import dis
+import functools
 import hashlib
 import heapq
 import inspect
@@ -23,11 +24,11 @@ LEFT_OUT = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, typ
 DEPTH = 4
 ITEMS = 200
 TEXT = 200
+EXACT = 2**53 - 1
 YIELDS = {dis.opmap[name] for name in ("YIELD_VALUE",) if name in dis.opmap}
 RETURNS = {dis.opmap[name] for name in ("RETURN_VALUE", "RETURN_CONST") if name in dis.opmap}
 RESUME = dis.opmap["RESUME"]
 SENDS = {dis.opmap[name] for name in ("SEND", "END_SEND") if name in dis.opmap}
-MACHINERY = ("StopIteration", "StopAsyncIteration")
 
 
 def whole_text(value: Any) -> str:
@@ -52,6 +53,8 @@ def sort_key(value: Any) -> tuple[str, str]:
 
 def safe(value: Any, depth: int = 0) -> Any:
     """A JSON-safe copy of a value: arrays, tuples and sets as lists, anything else as text."""
+    if isinstance(value, int) and not isinstance(value, bool) and abs(value) > EXACT:
+        return text(value)
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
@@ -81,10 +84,29 @@ def safe(value: Any, depth: int = 0) -> Any:
 
 
 def name_of(code: CodeType) -> str:
-    """A function's qualified name, with its first line when the name can't tell it apart, as for a lambda."""
+    """A function's qualified name, with where its body starts when the name can't tell it apart, as for a lambda."""
     if code.co_name.startswith("<") and code.co_name != "<module>":
-        return f"{code.co_qualname}@{code.co_firstlineno}"
+        column = next((c for n, (_, _, c, _) in enumerate(code.co_positions()) if n > 0 and c is not None), 0)
+        return f"{code.co_qualname}@{code.co_firstlineno}:{column}"
     return code.co_qualname
+
+
+@functools.cache
+def anext_sends(code: CodeType) -> frozenset[int]:
+    """The offsets where an async for awaits its next item, whose StopAsyncIteration only ends the loop."""
+    steps = list(dis.get_instructions(code))
+    return frozenset(
+        step.offset
+        for n, step in enumerate(steps)
+        if step.opname == "SEND" and n >= 2 and steps[n - 2].opname == "GET_ANEXT"
+    )
+
+
+def machinery(code: CodeType, offset: int, error: type[BaseException]) -> bool:
+    """Whether an exception at an await is the interpreter's own: a finished call's StopIteration, or an async for's end."""
+    if error is StopIteration:
+        return True
+    return error is StopAsyncIteration and offset in anext_sends(code)
 
 
 def local_values(frame: FrameType) -> dict[str, Any]:
@@ -174,7 +196,7 @@ class Recorder:
         code = frame.f_code.co_code
         at = frame.f_lasti
         op = code[at] if 0 <= at < len(code) else None
-        if event == "exception" and op in SENDS and arg[0].__name__ in MACHINERY:
+        if event == "exception" and op in SENDS and machinery(frame.f_code, at, arg[0]):
             return self.trace
         if event == "call":
             resumed = op == RESUME and at + 1 < len(code) and code[at + 1] & 3 != 0
