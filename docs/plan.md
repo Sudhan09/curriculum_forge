@@ -1316,7 +1316,7 @@ Status: Now
 | Check | `cargo test -p agents -p engine -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: orders row |
 | Depends on | M7.3 |
-| Status | Now |
+| Status | Done |
 
 #### M7.5. Tailor drafts to the learner's profile
 
@@ -1330,7 +1330,7 @@ Status: Now
 | Check | `cargo test -p agents -p engine --locked` passes |
 | Bar comes from | Pitch, Must-haves (Coach) |
 | Depends on | M7.4 |
-| Status | Waiting |
+| Status | Now |
 
 ### M8. W03's pictures and the reading page
 
@@ -2125,6 +2125,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 00:57 | M6 fix | Sol's second review of M6: 7 findings fixed and proved by tests that fail without them, the missed accepted-weeks fix among them. Re-scored on the same texts: banned, leaks and words still beat Sol | commit, push |
 | 2026-11-17 01:03 | M7.3 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:09 | M6 fix | Sol's third review of M6 handled: a one-line body is read statement by statement, and the certificate binds the outside evidence, so a changed manifest refuses admission; leaks still beats Sol (9 vs 6) on its new code | commit, push |
+| 2026-11-17 01:14 | M7.4 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

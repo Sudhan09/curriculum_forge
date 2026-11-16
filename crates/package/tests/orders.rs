@@ -200,3 +200,17 @@ fn the_measure_falls_and_never_goes_below_zero() {
         "a condition in Rewrite no longer counts"
     );
 }
+
+#[test]
+fn the_stuck_parts_carry_the_conditions_that_ended_the_order() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    assert_eq!(package.stuck_parts(), None, "no order ended");
+    end_an_order(&mut package);
+    let stuck = package.stuck_parts().expect("the order ended");
+    assert_eq!(stuck.keys().collect::<Vec<_>>(), ["theory"]);
+    let theory = &stuck["theory"];
+    assert_eq!(theory.len(), 1);
+    assert_eq!(theory[0].status, ConditionStatus::Rewrite);
+    assert_eq!(theory[0].tries, 3);
+}

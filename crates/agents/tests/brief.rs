@@ -21,7 +21,6 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
             "template.md",
             "tone.md",
         ],
-        AgentJob::Rewrite => vec!["brief.json", "conditions.json", "template.md", "tone.md"],
         AgentJob::Repair => vec![
             "brief.json",
             "conditions.json",

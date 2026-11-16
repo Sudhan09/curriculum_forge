@@ -148,6 +148,28 @@ impl Package {
         (rewrite || !parts.is_empty()).then_some(parts)
     }
 
+    /// Each part the next order rewrites, with the conditions in Rewrite that name it; None while the order runs.
+    pub fn stuck_parts(&self) -> Option<BTreeMap<String, Vec<Condition>>> {
+        let conditions = self.conditions();
+        let named = |part: &String| -> Vec<Condition> {
+            conditions
+                .iter()
+                .filter(|c| c.status == ConditionStatus::Rewrite)
+                .filter(|c| part_of(&c.finding.document).as_ref() == Some(part))
+                .cloned()
+                .collect()
+        };
+        Some(
+            self.order_end()?
+                .into_iter()
+                .map(|part| {
+                    let stuck = named(&part);
+                    (part, stuck)
+                })
+                .collect(),
+        )
+    }
+
     /// What preparation has left of its orders, rounds, tries and sessions.
     pub fn measure(&self) -> Measure {
         let order = self.order();

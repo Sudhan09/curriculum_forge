@@ -359,13 +359,46 @@ fn hand_in_failures<D: JobDesk, L: Lab>(
         .collect())
 }
 
-/// The failed runs a code writer sent back must fix, as JSON for it to read.
-fn run_failures(package: &Package) -> Vec<u8> {
-    let failures: Vec<Value> = run_findings(&committed(package, "runs/"))
+/// The recorded runs that failed, each as a finding a code writer can read.
+fn run_failures(package: &Package) -> Vec<Value> {
+    run_findings(&committed(package, "runs/"))
         .into_iter()
         .map(|f| json!({"check": "runs", "section": f.section, "what": f.what, "fix": f.fix}))
+        .collect()
+}
+
+/// The brief's rewrite section: the order that rewrites, and each part it names with why it got stuck.
+fn rewrite_section(package: &Package) -> Option<Value> {
+    let parts: Vec<Value> = package
+        .stuck_parts()?
+        .into_iter()
+        .map(|(part, conditions)| {
+            let mut entry = json!({"part": part, "conditions": conditions});
+            if part == package::CODE {
+                entry["failed_runs"] = json!(run_failures(package));
+            }
+            entry
+        })
         .collect();
-    serde_json::to_vec_pretty(&failures).unwrap_or_default()
+    Some(json!({"order": package.order().number + 1, "parts": parts}))
+}
+
+/// A part's entry in the frozen brief's rewrite section, which its writer gets as rewrite.json.
+fn rewrite_input(package: &Package, part: &str) -> BTreeMap<String, Vec<u8>> {
+    let brief: Value = package
+        .read("brief.json")
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    brief["rewrite"]["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["part"] == part)
+        .map(|entry| {
+            let bytes = serde_json::to_vec_pretty(entry).unwrap_or_default();
+            (agents::REWRITE.to_string(), bytes)
+        })
+        .collect()
 }
 
 /// Whether a report is the one checks writes when its check panicked.
@@ -439,7 +472,7 @@ fn line_targets(course: &Course, job: AgentJob) -> BTreeMap<String, u32> {
     all.into_iter()
         .filter(|(kind, _)| match job {
             AgentJob::WriteDocument(document) => document == *kind,
-            AgentJob::Rewrite | AgentJob::Repair | AgentJob::Coach | AgentJob::Tailor => true,
+            AgentJob::Repair | AgentJob::Coach | AgentJob::Tailor => true,
             AgentJob::WriteCode | AgentJob::Review | AgentJob::Close | AgentJob::SecondReview => {
                 false
             }
@@ -860,7 +893,7 @@ fn step<D: JobDesk, L: Lab>(
         Action::Resume => StepOutcome::Resumed,
         Action::Plan => {
             let plan = ctx.course.week_plan(id);
-            let brief = json!({
+            let mut brief = json!({
                 "schema": 1,
                 "package": id.as_str(),
                 "objective": plan.map(|p| p.objective.text.clone()),
@@ -871,6 +904,9 @@ fn step<D: JobDesk, L: Lab>(
                     "answers": ctx.course.settings().line_targets.answers,
                 },
             });
+            if let Some(rewrite) = rewrite_section(package) {
+                brief["rewrite"] = rewrite;
+            }
             let brief = serde_json::to_vec_pretty(&brief).unwrap_or_default();
             tracing::debug!(
                 event = "brief_size",
@@ -886,8 +922,10 @@ fn step<D: JobDesk, L: Lab>(
             if !sent_back.is_empty() {
                 inputs.extend(sent_back);
                 inputs.extend(committed(package, "runs/"));
-                inputs.insert(agents::FAILURES.to_string(), run_failures(package));
+                let failures = serde_json::to_vec_pretty(&run_failures(package));
+                inputs.insert(agents::FAILURES.to_string(), failures.unwrap_or_default());
             }
+            inputs.extend(rewrite_input(package, package::CODE));
             let done = agent_job(ctx, package, AgentJob::WriteCode, inputs)?;
             let files = done.files.clone();
             finished.push(done);
@@ -911,6 +949,7 @@ fn step<D: JobDesk, L: Lab>(
             inputs.extend(committed(package, "code/"));
             inputs.extend(committed(package, "runs/"));
             inputs.extend(committed(package, "drafts/"));
+            inputs.extend(rewrite_input(package, kind));
             let path = format!("drafts/{kind}.md");
             let mut request = job_request(ctx, package, AgentJob::WriteDocument(kind), inputs);
             let mut done = run_job(ctx, &request)?;

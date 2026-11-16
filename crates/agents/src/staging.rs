@@ -54,6 +54,9 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), AgentError> {
 /// The input that lists what an earlier hand-in failed, given when work comes back to its writer.
 pub const FAILURES: &str = "failures.json";
 
+/// The input that tells a writer why an earlier order got stuck on its part, given in the order that rewrites it.
+pub const REWRITE: &str = "rewrite.json";
+
 /// How every job hands in: files under out/, and a reply that fits the schema beside the brief.
 const HAND_IN: &str = "## How to hand in
 
@@ -89,6 +92,13 @@ rule's name.\n\n",
         for (name, rule) in &request.rules {
             text.push_str(&format!("- {name}: {rule}\n"));
         }
+    }
+    if request.inputs.contains_key(REWRITE) {
+        text.push_str(&format!(
+            "\n## Write it new\n\nAn earlier order got stuck on this part, so this order writes it again from scratch. \
+inputs/{REWRITE} says why: the conditions three repairs could not close and, for the code, the runs that failed. Write \
+the whole part new so that none of those problems comes back.\n"
+        ));
     }
     if request.inputs.contains_key(FAILURES) {
         text.push_str(&format!(

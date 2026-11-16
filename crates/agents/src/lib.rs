@@ -17,14 +17,13 @@ use serde_json::Value;
 
 pub use desk::{FileDesk, Submitted, Taken, TakenJob, session_manifests, taken_jobs};
 pub use leak::{KnownSource, LeakGuard};
-pub use staging::{FAILURES, InputManifest, LeakScan};
+pub use staging::{FAILURES, InputManifest, LeakScan, REWRITE};
 
 /// One kind of agent job, which names the helper's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AgentJob {
     WriteCode,
     WriteDocument(&'static str),
-    Rewrite,
     Repair,
     Coach,
     Review,
@@ -34,12 +33,11 @@ pub enum AgentJob {
 }
 
 /// Every job forge posts, each with its own brief in briefs/ and reply schema in schemas/replies/.
-pub const JOBS: [AgentJob; 11] = [
+pub const JOBS: [AgentJob; 10] = [
     AgentJob::WriteCode,
     AgentJob::WriteDocument("theory"),
     AgentJob::WriteDocument("practical"),
     AgentJob::WriteDocument("answers"),
-    AgentJob::Rewrite,
     AgentJob::Repair,
     AgentJob::Coach,
     AgentJob::Review,
@@ -54,7 +52,6 @@ impl AgentJob {
         match self {
             AgentJob::WriteCode => "write-code".to_string(),
             AgentJob::WriteDocument(kind) => format!("write-{kind}"),
-            AgentJob::Rewrite => "rewrite".to_string(),
             AgentJob::Repair => "repair".to_string(),
             AgentJob::Coach => "coach".to_string(),
             AgentJob::Review => "review".to_string(),
@@ -79,7 +76,6 @@ impl AgentJob {
             }
             AgentJob::WriteDocument("answers") => include_str!("../../../briefs/write-answers.md"),
             AgentJob::WriteDocument(_) => return None,
-            AgentJob::Rewrite => include_str!("../../../briefs/rewrite.md"),
             AgentJob::Repair => include_str!("../../../briefs/repair.md"),
             AgentJob::Coach => include_str!("../../../briefs/coach.md"),
             AgentJob::Review => include_str!("../../../briefs/review.md"),

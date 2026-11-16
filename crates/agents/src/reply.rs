@@ -124,9 +124,7 @@ enum Shape {
 
 fn shape(job: AgentJob) -> Shape {
     match job {
-        AgentJob::WriteCode | AgentJob::WriteDocument(_) | AgentJob::Rewrite | AgentJob::Coach => {
-            Shape::Files
-        }
+        AgentJob::WriteCode | AgentJob::WriteDocument(_) | AgentJob::Coach => Shape::Files,
         AgentJob::Review => Shape::Review,
         AgentJob::Repair => Shape::Repair,
         AgentJob::Close => Shape::Close,
