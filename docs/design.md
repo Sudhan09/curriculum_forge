@@ -82,7 +82,7 @@ flowchart LR
 | Part | What it does | Tools | Where its data lives |
 | --- | --- | --- | --- |
 | Internal API | The one list of operations: start a package (commits it if ready; otherwise finishes its preparation first), see status, pause, resume, list packages, read a package, run my code; plus two job operations for the forge skill: take the next agent job, and hand in its reply. Everything else calls it | Rust | None of its own |
-| MCP server | Offers the internal API's operations as tools to Claude Code and Codex, over standard input and output | Rust, the official Rust MCP kit | None |
+| MCP server | Offers the internal API's operations as tools to Claude Code and Codex, over standard input and output | Rust, a small MCP server of its own over standard input and output | None |
 | Command line | The same operations typed in a terminal, and the background job that runs the loop | Rust | None |
 | Loop | Runs each package's fixed steps in order and saves the result of every step before the next starts | Rust | Package Warehouse |
 | Job desk | Builds an agent's brief, lists every input in a manifest, scans the inputs for the target week's accepted text, prepares the job's staging folder, hands the job to the forge skill when it asks, checks the reply's shape, reissues a job nobody finished in time, and records each job's usage from the tool's local logs | Rust; the forge skill in the learner's Claude Code or Codex window | Package Warehouse (jobs: manifest, brief, reply, usage) |
@@ -252,7 +252,7 @@ driver it meets better. It is the shape that grew study_master.
 | Part | Tools | Proven or new | Why this one |
 | --- | --- | --- | --- |
 | Engine, internal API, loop, checks | Rust (1.99, installed), Cargo | New to this project | The owner asked for the most efficient language for each part; one fast program with nothing else for a learner to install |
-| MCP server | The official Rust MCP kit (rmcp) | Newer | Official kit, so the MCP server lives inside the same program and shares its core. This is the one unusual tool |
+| MCP server | A small MCP server of forge's own: JSON-RPC lines over standard input and output, for initialize, ping, tools/list and tools/call | New to this project | It lives inside the same program and shares its core. The official kit (rmcp) was dropped in the build (2026-11-16): it adds about 65 crates and an async runtime for a few tools over one pipe, and its macro crate pulls versions newer than the two-week rule allows. The MCP tests and the real-window tests keep it honest; switching to the kit later stays a two-way change |
 | Agents | Fresh helpers (subagents) inside the learner's open Claude Code or Codex window, started by the forge skill, with a reply shape per agent | Newer | Headless sessions are banned (owner, 2026-11-16); a window's own helpers still give each agent a small fresh context on the learner's plan |
 | Model for the proof weeks | gpt-6-luna on the owner's Codex credits (the account has no $20 plan; plan, section 9) | Proven | The owner's choice (brief) |
 | Lab containers | Docker, or Podman (installed on the owner's machine), through the same command-line calls and images | Proven | Same lab on Windows, Mac and Linux for the global launch; each run isolated with no internet, limited folders, time and memory (owner, A18) |
@@ -540,7 +540,7 @@ flowchart LR
 | Visualizations come only from recorded runs | One-way | Written |
 | Plain files, no database | Two-way while the data is small | Not needed |
 | Labs in containers (Docker or Podman), not bubblewrap | Two-way: the runner is one module | Not needed (owner's choice, agreed.txt A18) |
-| The official Rust MCP kit | Two-way; the MCP layer is thin | Not needed |
+| A small MCP server of forge's own, not the official kit | Two-way; the MCP layer is thin | Not needed |
 | The repo engine's method, in small fresh sessions | One-way: the loop, the Reviewer's replies and the package data rest on it | Written |
 | Prepare one package ahead; the promise starts at commit | One-way: the phases, the certificate and the status the learner sees rest on it | Written |
 | Agents work only in staging folders; the engine owns all evidence | One-way | Written |
@@ -638,3 +638,5 @@ Reviewer: GPT-6.1 Sol at xhigh, in a fresh session, on 2026-11-16.
 The owner approved this design on 2026-11-16 (design-1), and approved the rebased design on 2026-11-16 (design-2).
 Reopened from stage 6 when the owner banned headless sessions; agents became helpers in the learner's open window
 (owner's choice, 2026-11-16); the doc change approved under the owner's delegation on 2026-11-16 (design-3).
+Reopened from stage 6 when Sol's M1 review found the MCP server hand-written; the design keeps forge's own small
+MCP server, approved under the owner's delegation on 2026-11-16 (design-4).

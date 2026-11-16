@@ -35,6 +35,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-16 | 3 High-level design (reopened from stage 6) | Design changed and approved under the owner's delegation (v8, tag design-3) | The owner banned headless sessions for the engine and the build; agents became fresh helpers in the learner's open window, taking jobs over MCP (owner's choices); N14 now needs one "continue" after a plan reset |
 | 2026-11-16 | 4 Low-level design (reopened from stage 6) | Low-level design changed and approved under the owner's delegation (v8, tag low-level-design-2) | The job desk replaces the AI tool adapters: job files shared by the MCP server and the background job, next_job and submit_job (nine operations), the desk folder, usage read from the tools' local logs; Sol's review (16 findings), re-check (5) and closure all handled |
 | 2026-11-16 | 5 Planning (reopened from stage 6) | Plan changed and approved under the owner's delegation (v8, tag plan-2) | Cards rewritten for the job desk and window tests; calibration scores Sol's saved replies; the delegate builds every card in its own chat with the same checks, and starts no headless session |
+| 2026-11-16 | 3 High-level design (reopened from stage 6) | Design changed and approved under the owner's delegation (v9, tag design-4) | forge keeps its own small MCP server in place of the official kit (rmcp): about 65 fewer crates and no async runtime; found by Sol's M1 review |
 
 ## Earlier rounds
 
