@@ -4,6 +4,7 @@ mod conditions;
 mod flow;
 mod orders;
 mod repair;
+mod stale;
 mod store;
 
 use std::collections::BTreeMap;
@@ -25,6 +26,7 @@ pub use orders::{CODE, MAX_ORDERS, MAX_ROUNDS, MAX_SESSIONS, Measure, Order};
 pub use repair::{
     Change, Closure, ConditionsFile, Repair, RepairMark, ReviewVerdict, SecondOpinion, Verdict,
 };
+pub use stale::{CheckVersion, MadeFrom, Stale};
 pub use store::CommitStage;
 
 /// The schema number of every package file in round 1.
@@ -126,6 +128,7 @@ pub struct Package {
     id: PackageId,
     dir: PathBuf,
     state: State,
+    check_versions: Option<BTreeMap<String, stale::CheckVersion>>,
 }
 
 impl Package {
@@ -169,6 +172,7 @@ impl Package {
             id: id.clone(),
             dir,
             state,
+            check_versions: None,
         };
         if store::request_waits(&package.dir) {
             package.request()?;

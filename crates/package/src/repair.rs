@@ -77,6 +77,10 @@ pub struct ConditionsFile {
 #[derive(Clone, Debug, Default, Deserialize)]
 struct StoredReport {
     #[serde(default)]
+    implementation_hash: String,
+    #[serde(default)]
+    rule_data_hash: String,
+    #[serde(default)]
     mode: String,
     #[serde(default)]
     passed: bool,
@@ -107,6 +111,7 @@ fn parse_report(bytes: &[u8]) -> StoredReport {
             what: "the check's report is unreadable".to_string(),
             fix: "run the check again".to_string(),
         }],
+        ..StoredReport::default()
     })
 }
 
@@ -237,13 +242,49 @@ impl Package {
         reports
     }
 
-    /// Whether every judging check passed on exactly the code and drafts committed now.
+    /// Whether a stored report still counts: the same files, and the check's current code and rule data.
+    fn counts(&self, name: &str, report: &StoredReport) -> bool {
+        let current = self.check_versions.as_ref().is_none_or(|versions| {
+            versions.get(name).is_some_and(|v| {
+                v.implementation_hash == report.implementation_hash
+                    && v.rule_data_hash == report.rule_data_hash
+            })
+        });
+        current && report.judged == judged_files(&self.state.index)
+    }
+
+    /// The checks whose reports no longer count, and the current checks that have none.
+    pub(crate) fn stale_checks(&self) -> Vec<String> {
+        let reports = self.reports(&BTreeMap::new());
+        let mut stale: Vec<String> = reports
+            .iter()
+            .filter(|(name, report)| !self.counts(name, report))
+            .map(|(name, _)| name.clone())
+            .collect();
+        if let Some(versions) = &self.check_versions {
+            stale.extend(
+                versions
+                    .keys()
+                    .filter(|n| !reports.contains_key(*n))
+                    .cloned(),
+            );
+        }
+        stale.sort();
+        stale
+    }
+
+    /// Whether every judging check passed on exactly this version, by the checks' current code and rule data.
     pub fn checks_pass_now(&self) -> bool {
-        let now = judged_files(&self.state.index);
-        self.reports(&BTreeMap::new())
-            .values()
-            .filter(|r| r.judging())
-            .all(|r| r.passed && r.judged == now)
+        let reports = self.reports(&BTreeMap::new());
+        let missing = self
+            .check_versions
+            .as_ref()
+            .is_some_and(|versions| versions.keys().any(|n| !reports.contains_key(n)));
+        !missing
+            && reports
+                .iter()
+                .filter(|(_, r)| r.judging())
+                .all(|(name, r)| r.passed && self.counts(name, r))
     }
 
     /// Freezes every failed judging check and every Reviewer finding as a numbered condition.

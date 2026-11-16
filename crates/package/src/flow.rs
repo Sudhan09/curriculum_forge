@@ -171,7 +171,7 @@ impl Package {
         if !has_prefix(&state.index, "code/") {
             return Action::WriteCode;
         }
-        if !has_prefix(&state.index, "runs/") {
+        if !has_prefix(&state.index, "runs/") || self.stale().recordings {
             return Action::Record;
         }
         if self.runs_failed() && !self.has_document() {
@@ -253,14 +253,21 @@ impl Package {
                 if recordings.runs.is_empty() {
                     return Err(rejected(&action, "no run was recorded"));
                 }
+                next.index.retain(|path, _| !path.starts_with("runs/"));
+                let mut made = Vec::new();
                 for (id, run) in recordings.runs {
-                    writes.insert(format!("runs/{id}.json"), run);
+                    let path = format!("runs/{id}.json");
+                    made.push((path.clone(), self.inputs_of(&path)));
+                    writes.insert(path, run);
                 }
+                writes.insert("made.json".to_string(), json(&self.made_now(&made)));
             }
             (Action::WriteDocument(kind), StepOutcome::Session(mut session)) => {
                 writes.insert("order.json".to_string(), json(&self.session_used(kind)));
                 let path = draft(kind);
                 if let Some(text) = session.files.remove(&path) {
+                    let made = [(path.clone(), self.inputs_of(&path))];
+                    writes.insert("made.json".to_string(), json(&self.made_now(&made)));
                     writes.insert(path, text);
                 }
             }
@@ -287,6 +294,14 @@ impl Package {
                 order.rounds += 1;
                 let (changed, mut conditions) = self.repaired(repair);
                 cap(&mut conditions.conditions, order.rounds);
+                let made: Vec<_> = changed
+                    .keys()
+                    .filter(|path| path.starts_with("drafts/"))
+                    .map(|path| (path.clone(), self.inputs_of(path)))
+                    .collect();
+                if !made.is_empty() {
+                    writes.insert("made.json".to_string(), json(&self.made_now(&made)));
+                }
                 writes.extend(changed);
                 writes.insert("conditions.json".to_string(), json(&conditions));
                 writes.insert("order.json".to_string(), json(&order));
