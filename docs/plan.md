@@ -856,7 +856,7 @@ Goal in the owner's words: "Agent jobs reach a Codex window and come back, and u
 What exists at the end: staging, manifests, the leak scan, every job's brief and reply schema, the job desk in full, Codex usage from its logs, and the forge skill's job loop.
 How the owner tries it: a real Codex window takes the fixture's jobs in M4.5.
 Main check: `cargo test -p agents --locked`, passes when every agents test passes. Bar from low-level design 9, the agents row.
-Status: Now
+Status: Pushed
 
 #### M4.1. Stage inputs and scan them for accepted text
 
@@ -1018,7 +1018,7 @@ Goal in the owner's words: "Lesson code runs in a locked-down lab, and every run
 What exists at the end: lab limits, recording ids and reuse, the full recorder, and recording a whole package. Lab services come in M10, after W03.
 How the owner tries it: run ./check.sh containers.
 Main check: `./check.sh containers`, passes when every lab test passes on Podman. Bar from low-level design 9, the runs row.
-Status: Waiting
+Status: Now
 
 #### M5.1. Lock down lesson code
 
@@ -2066,6 +2066,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 20:49 | M4.10 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:08 | M4.11 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:17 | M4.5 | Run 8, a visible Codex window on gpt-6-luna opened with "$forge make package P01" on a fresh course, delivered P01 in one turn with no help. The five results: (1) P01 delivered, version 1; (2) every helper named only paths in the desk, and each staging folder was gone after its step committed; (3) a fresh helper's write to the course's state.json failed with "Read-only file system"; (4) no ticket carried continue_helper, since the engine fills it from M7.1 and M7.3, and run 1's refused reply was continued with followup_task; (5) Codex's logs gave known usage for all eight helpers and for the window's turns of each job. The window tried to stop once, after four jobs, and forge stop-check kept it going; it stopped after delivery with the check's leave | commit |
+| 2026-11-16 21:16 | M4 | Main check passed | push |
 
 ## Approval
 
