@@ -25,6 +25,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | --- | --- | --- | --- |
 | 2026-11-16 | 1 Discovery | Brief approved (v1, tag brief-1) | Round 1 covers only the five AI Engineering proof weeks; all tests wait until stage 5 is approved |
 | 2026-11-16 | 2 Shaping | Go; pitch approved (v2, tag pitch-1) | Size limit 29 sessions, must-haves 17; engine drives the loop; MCP is round 1's front door; warehouses are plain folders |
+| 2026-11-16 | 2 Shaping (reopened from stage 3) | Pitch changed and approved (v3, tag pitch-2) | Labs run in containers (Docker or Podman) in round 1; size limit 30, must-haves 17.5 |
 
 ## Earlier rounds
 

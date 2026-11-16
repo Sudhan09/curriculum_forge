@@ -12,9 +12,9 @@ Example: the repo engine's week 27 took 3 h 48 min, then the owner hit the plan'
 
 ## Size limit
 
-29 build sessions (owner, 2026-11-16). A session is one sitting of the build loop, a few hours long. Must-haves
-are about 17 sessions, inside the 17.4 that are 60% of the limit. (The owner first picked 20; the estimate of the
-chosen must-haves raised it to 29.)
+30 build sessions (owner, 2026-11-16). A session is one sitting of the build loop, a few hours long. Must-haves
+are about 17.5 sessions, inside the 18 that are 60% of the limit. (The owner first picked 20; the estimate of the
+chosen must-haves raised it to 29, and container support for the labs raised it to 30.)
 
 ## Solution
 
@@ -50,6 +50,9 @@ Claude Code or Codex ──(the forge skill)──► MCP server ──► inter
 - **Course data, not engine code:** the week plans, templates, tone rules, visualization map (pictures.md) and the
   lab setup (Python 3.14, Postgres, small local models) all belong to the AI Engineering course. The engine never
   names a course.
+- **Labs run in containers** (Docker, or Podman, which runs the same images): lesson code and lab services run in
+  the containers the course data names, the same on Windows, Mac and Linux. The engine itself stays a normal
+  program, because it needs the learner's Claude Code or Codex login.
 
 ## Must-haves
 
@@ -60,14 +63,14 @@ Claude Code or Codex ──(the forge skill)──► MCP server ──► inter
 | Agent runner on Codex and Claude Code, reading usage | 1.5 |
 | Course data: week plans, templates, tone rules, visualization map, labs | 1 |
 | Package Maker: writing and building | 1.5 |
-| Code runner, output replay, run recorder | 1.5 |
+| Code runner in containers, output replay, run recorder | 2 |
 | Checks, passing all 30 accepted weeks with no false alarms | 2 |
 | Reviewer and fix loop | 1 |
 | Coach: tailoring to the learner's profile | 0.5 |
 | The 15 visualization types the proof weeks need (14 from pictures.md plus the flow map) | 3 |
 | Reading page | 0.5 |
 | Proof runs and fixing the owner's findings | 1.5 |
-| **Total** | **17** |
+| **Total** | **17.5** |
 
 ## Nice-to-haves
 
@@ -81,7 +84,7 @@ Claude Code or Codex ──(the forge skill)──► MCP server ──► inter
 | --- | --- | --- |
 | Where the proof weeks' plans come from | Decision: the repo's compiled plans for all 57 weeks, read as course data | Decided |
 | 15 visualization types fed by recorded runs | Decision: build all 15; stop rule at 6 sessions | Decided (owner) |
-| Labs: Python 3.14, Postgres, small local models | Decision: each course carries its lab setup as data; the engine runs what it names | Decided (owner) |
+| Labs: Python 3.14, Postgres, small local models | Decision: each course carries its lab setup as data, as container images; the engine runs what it names in Docker or Podman | Decided (owner) |
 | Accepted weeks were 6,000 to 8,900 lines; the target is 2,500 a document plus Answers | Decision: the line target rules; concise writing under the word limits; checks enforce it | Decided |
 | Agents as fresh sessions on Codex and Claude Code | Done before (the repo engine's reviewer; study_master on Codex). Test T3 after stage 5 | Planned |
 | Word limits on the first try; a week in half a $20 window | Tests T1 and T2 after stage 5 (brief) | Planned |
@@ -121,4 +124,4 @@ Go (owner, 2026-11-16). The proof weeks are the shortest path to the first goal:
 
 ## Approval
 
-The owner approved this pitch on 2026-11-16.
+The owner approved this pitch on 2026-11-16. Reopened the same day for container support (size limit 30), approved again on 2026-11-16.

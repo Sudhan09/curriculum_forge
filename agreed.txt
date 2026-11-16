@@ -212,6 +212,14 @@ A17. Three warehouse layers, logical only (owner proposal, Claude agreed, 2026-1
 - Why it helps: research is made once and reused by every package (a big usage saving), and pause and resume are
   simple because each agent's finished work is already saved in its layer.
 
+A18. Docker support (owner, 2026-11-16)
+- Lesson code and lab services (Python, Postgres, small local models) run in containers named by the course data,
+  the same on Windows, Mac and Linux. Docker, or Podman, which runs the same images. They replace bubblewrap.
+- The engine itself is not containerised: it needs the learner's Claude Code or Codex login.
+- In round 1. The pitch's size limit rose from 29 to 30 sessions for it.
+- No dbt layers: there is no database or SQL pipeline; revisit only if many learners' results are ever analysed
+  together on a server (Claude's advice, 2026-11-16).
+
 ====================================================================
 PART B. THE OWNER'S 32 GOALS (from ~/goals.txt, every principle kept)
 ====================================================================
