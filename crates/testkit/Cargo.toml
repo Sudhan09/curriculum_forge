@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 agents = { path = "../agents" }
+engine = { path = "../engine" }
 runs = { path = "../runs" }
 serde_json.workspace = true
 

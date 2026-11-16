@@ -496,7 +496,7 @@ Status: Now
 | Check | `cargo test -p engine --locked` passes |
 | Bar comes from | Low-level design 9, the engine row |
 | Depends on | M1.11, M1.12, M1.13, M1.14 |
-| Status | Now |
+| Status | Done |
 
 #### M1.16. Start a package from the command line
 
@@ -510,7 +510,7 @@ Status: Now
 | Check | `cargo test -p forge --locked` passes |
 | Bar comes from | Low-level design 9, the forge row |
 | Depends on | M1.15 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.17. Add the CI workflow
 
@@ -1914,6 +1914,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:15 | M1.12 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:18 | M1.13 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:20 | M1.14 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:21 | M1.15 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

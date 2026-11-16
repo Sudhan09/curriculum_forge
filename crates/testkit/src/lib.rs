@@ -1,8 +1,10 @@
 //! Fakes and fixture courses, used only by tests.
 
+mod clock;
 mod desk;
 mod lab;
 
+pub use clock::FakeClock;
 pub use desk::{FakeDesk, canned};
 pub use lab::FakeLab;
 

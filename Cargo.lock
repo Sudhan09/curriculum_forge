@@ -97,6 +97,16 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 [[package]]
 name = "engine"
 version = "0.1.0"
+dependencies = [
+ "agents",
+ "checks",
+ "course",
+ "package",
+ "page",
+ "runs",
+ "serde_json",
+ "testkit",
+]
 
 [[package]]
 name = "files"
@@ -354,6 +364,7 @@ name = "testkit"
 version = "0.1.0"
 dependencies = [
  "agents",
+ "engine",
  "runs",
  "serde_json",
 ]

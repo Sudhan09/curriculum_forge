@@ -101,3 +101,5 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.13: A helper writes its files under the staging folder's out/ at their package paths, and the reply lists those paths in files.
 - M1.14: Rootless Podman here runs the lab with --network none, --read-only, --cap-drop all and --memory, in about 0.3 seconds a run.
 - M1.14: Lab output pipes are drained on their own threads, so a chatty script never stalls into a false timeout.
+- M1.15: engine::OnFirstUse makes the job desk and the lab only when a step needs them; a committed package delivers with both broken.
+- M1.15: testkit::FakeClock moves time forward on sleep, so waits in the loop cost no real time.
