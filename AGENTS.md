@@ -3,6 +3,18 @@
 Read docs/plan.md from the top, then build only the card marked Now.
 The owner typed "execute" for this whole build on 2026-11-16, so every builder session builds its card.
 
+## Commands
+
+| Command | What it runs |
+| --- | --- |
+| `./check.sh all` | Every group; run it before you report a card done |
+| `./check.sh rust` | cargo fmt check, Clippy with `-D warnings`, cargo-deny, every Rust test including the repository rules |
+| `./check.sh secrets` | gitleaks over the whole git history |
+| `cargo test -p <crate>` | One crate's tests; `-p repo-tests` runs the repository rules in tests/repo_rules.rs |
+
+check.sh pins the cargo-deny and gitleaks versions and stops when the installed tool differs. New checks join
+check.sh as a group, so CI and local runs share one list.
+
 ## Environment
 
 - Rust 1.99.1 (rust-toolchain.toml), Node 24 with npm, Python 3.14 with uv, and Podman for labs; Docker runs only in CI.
@@ -11,3 +23,58 @@ The owner typed "execute" for this whole build on 2026-11-16, so every builder s
   every check, containers included, outside the sandbox when you report DONE, and shows you any failure to fix.
 - FORGE_PRIVATE_DIR points at the owner's private folder: accepted/<week>/ holds each accepted week's documents, and
   calibration/ holds hand-marked texts. Read them in tests only; never copy them into the repository.
+
+## Modules and dependency rules
+
+Each module is one crate in the Cargo workspace. A crate may name only the project crates in its "May use" column as
+normal dependencies; `every_crate_uses_only_its_allowed_crates` in tests/repo_rules.rs enforces this table, and a new
+crate needs a row there. The full reasoning is in docs/low-level-design.md, sections 2 and 3.
+
+| Crate | Path | Job | May use |
+| --- | --- | --- | --- |
+| files | crates/files | Atomic writes, the course lock, hashes | Nothing in the project |
+| course | crates/course | Loads and checks a course once | files |
+| recording | crates/recording | The recorded run's format, reading it, finding values | Nothing in the project |
+| package | crates/package | A package's lifecycle and rules; decides the next action | course, files |
+| checks | crates/checks | Every exact check as a pure function, judging or shadow | package, course, recording |
+| page | crates/page | Renders and checks the reading page | package, course, recording |
+| agents | crates/agents | Runs one agent session; defines the AiTool port | package, course, files |
+| runs | crates/runs | Runs lesson code in lab containers; defines the Lab port | recording, course, package, files |
+| engine | crates/engine | Runs one package's loop; defines the Clock port | package, course, recording, checks, page, agents, runs, files |
+| forge | crates/forge | The program and the forge binary: api, mcp, cli, settings | engine, package, course, agents, runs, files |
+| testkit | crates/testkit | FakeAiTool, FakeLab, FakeClock, fixture courses | Every product crate |
+| forge-tools | tools/forge-tools | Hand-run tools: imports and calibration | course, checks, agents, recording, files |
+| repo-tests | tests | The repository rules | Nothing in the project |
+
+- testkit is only ever a dev-dependency (`testkit_is_only_a_dev_dependency`).
+- package and course reach files only inside a private storage file; their rules are pure functions. checks and
+  page touch no files.
+- Files have no port: tests use a real temporary folder.
+
+## Code rules
+
+- Every crate's Cargo.toml has `[lints] workspace = true`. Clippy denies unwrap, expect, todo, unimplemented, dbg,
+  printing to stdout or stderr, and `let _ =` on a must-use value.
+- Tests may unwrap: an integration test file starts with
+  `#![allow(clippy::unwrap_used, clippy::expect_used, reason = "tests may unwrap")]` (only the lints it needs).
+- Items stay private unless marked `pub`; helpers shared inside a crate use `pub(crate)`. lib.rs is the crate's public face.
+- One error enum per crate, `XxxError`, with variants named for what went wrong.
+- Names use the business words in docs/low-level-design.md section 8 (Package, Finding, Learner, Session, Run).
+  Yes or no values start with is, has or can; settings are FORGE_ plus the area; tests are named for the behavior
+  they check.
+- A test named on a card lives in a tests folder: crates/NAME/tests, tests/, web/tests or runners/python/tests.
+  Container tests carry `#[ignore]` and run only in check.sh's containers group.
+
+## Comment rule (owner's rule)
+
+A comment or docstring on a function or type is at most two lines. It says what the function or type is, or why it
+exists. Capabilities, history and run logs stay out of comments.
+
+## Lessons
+
+- M1.1: Tests may unwrap, but clippy.toml is not a starter file. Each integration test file therefore starts with `#![allow(clippy::expect_used, reason = "tests may unwrap")]`, listing only the lints it needs. AGENTS.md records this.
+- M1.1: Cargo fails when a workspace members glob (`crates/*`, `tools/*`) matches no folder.
+- M1.1: A new crate needs a row in ALLOWED in tests/repo_rules.rs, or the boundary test fails.
+- M1.1: After a quick manifest experiment, run plain `cargo metadata` to refresh Cargo.lock before running with `--locked`.
+- M1.1: Inside the builder sandbox, `git status` lists untracked masked files such as .bashrc, .github and .mcp.json. They are sandbox mounts, not changes from this card, so I left them alone.
+- M1.1: `cargo deny check` downloads the advisory database from github.com on each run.
