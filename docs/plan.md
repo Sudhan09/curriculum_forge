@@ -667,7 +667,7 @@ Status: Now
 | Slice | S1 |
 | Builds | Pause kinds (automatic with its reason and wake time; the learner's; an engine fault retried after 10 minutes, then hourly, and at once by a newer forge) and the requested flag, set in any phase |
 | Design links | Low-level design 5, The package's phase |
-| Touches | crates/package, Cargo.toml, Cargo.lock |
+| Touches | crates/package, crates/engine/src, Cargo.toml, Cargo.lock |
 | Test first | `pause_keeps_the_step_and_resume_returns_to_it` |
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: pause and resume and Phase: start rows |
