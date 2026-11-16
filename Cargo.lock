@@ -6,7 +6,9 @@ version = 4
 name = "agents"
 version = "0.1.0"
 dependencies = [
+ "course",
  "files",
+ "schemars",
  "serde",
  "serde_json",
  "sha2",
@@ -275,6 +277,7 @@ dependencies = [
 name = "repo-tests"
 version = "0.1.0"
 dependencies = [
+ "agents",
  "recording",
  "serde_json",
 ]

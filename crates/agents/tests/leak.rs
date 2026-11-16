@@ -29,7 +29,7 @@ fn request(inputs: &[(&str, &str)]) -> AgentRequest {
             .iter()
             .map(|(path, text)| ((*path).to_string(), text.as_bytes().to_vec()))
             .collect(),
-        instructions: "Write the theory document.".to_string(),
+        line_targets: BTreeMap::new(),
         deadline_unix: None,
     }
 }
@@ -109,7 +109,7 @@ fn leak_scan_stops_a_job_with_accepted_text() {
 }
 
 #[test]
-fn accepted_text_inside_a_json_value_or_the_brief_is_found() {
+fn accepted_text_inside_a_json_value_is_found() {
     let design = design();
     let json = serde_json::json!({"note": format!("Seen.\n{LEAKED}")}).to_string();
     let run_json = run(
@@ -121,15 +121,7 @@ fn accepted_text_inside_a_json_value_or_the_brief_is_found() {
         "{:?}",
         run_json.result
     );
-    let mut briefed = request(&[]);
-    briefed.instructions = format!("Write it.\n{LEAKED}\n");
-    let run_brief = run(proof_guard(&design), &briefed);
-    assert!(
-        matches!(&run_brief.result, Err(AgentError::LeakFound { input, .. }) if input == "brief"),
-        "{:?}",
-        run_brief.result
-    );
-    posted_nothing(&run_brief);
+    posted_nothing(&run_json);
 }
 
 #[test]

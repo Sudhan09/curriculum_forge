@@ -242,33 +242,24 @@ fn verdict(item: &Value) -> Option<Verdict> {
     }
 }
 
-fn instructions(job: AgentJob) -> String {
-    match job {
-        AgentJob::WriteCode => {
-            "Write the package's code and its tests under out/code/.".to_string()
-        }
-        AgentJob::WriteDocument(kind) => {
-            format!(
-                "Write the {kind} document to out/drafts/{kind}.md, following inputs/template.md and inputs/tone.md."
-            )
-        }
-        AgentJob::Review => {
-            "Review the package. Reply with a findings list; an empty list means no problem."
-                .to_string()
-        }
-        AgentJob::Repair => {
-            "Fix every condition in inputs/conditions.json. Write each changed file under out/, and reply with marks: the number of each condition you fixed and your evidence."
-                .to_string()
-        }
-        AgentJob::Close => {
-            "Judge each condition in inputs/conditions.json against the diff in inputs/diff/. Reply with verdicts (number, verdict fixed, still_open or withdraw, evidence) and any new finding the diff caused."
-                .to_string()
-        }
-        AgentJob::SecondReview => {
-            "Each condition in inputs/conditions.json was proposed for withdrawal. Reply with opinions: the number, whether you agree, and your evidence."
-                .to_string()
-        }
-    }
+/// The line targets a job's brief states: its own document's, or every document's for a job that may change any.
+fn line_targets(course: &Course, job: AgentJob) -> BTreeMap<String, u32> {
+    let targets = &course.settings().line_targets;
+    let all = [
+        ("theory", targets.theory),
+        ("practical", targets.practical),
+        ("answers", targets.answers),
+    ];
+    all.into_iter()
+        .filter(|(kind, _)| match job {
+            AgentJob::WriteDocument(document) => document == *kind,
+            AgentJob::Rewrite | AgentJob::Repair | AgentJob::Coach | AgentJob::Tailor => true,
+            AgentJob::WriteCode | AgentJob::Review | AgentJob::Close | AgentJob::SecondReview => {
+                false
+            }
+        })
+        .map(|(kind, lines)| (kind.to_string(), lines))
+        .collect()
 }
 
 /// Whether the package's folder takes a write the size of the certified version plus the delivery reserve.
@@ -337,7 +328,7 @@ fn agent_job<D: JobDesk, L: Lab>(
         step: package.state().step + 1,
         job,
         inputs,
-        instructions: instructions(job),
+        line_targets: line_targets(ctx.course, job),
         deadline_unix: None,
     };
     let now = || ctx.clock.now_unix();

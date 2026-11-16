@@ -242,8 +242,13 @@ impl LeakGuard {
         }
     }
 
-    /// Searches the request's inputs and brief for the target week's own accepted sentences.
-    pub(crate) fn check(&self, request: &AgentRequest, job_id: &str) -> Result<(), AgentError> {
+    /// Searches the job's inputs and brief for the target week's own accepted sentences.
+    pub(crate) fn check(
+        &self,
+        request: &AgentRequest,
+        brief: &str,
+        job_id: &str,
+    ) -> Result<(), AgentError> {
         let Some(proof) = &self.proof else {
             return Ok(());
         };
@@ -272,10 +277,7 @@ impl LeakGuard {
                     .collect()
             })
             .unwrap_or_default();
-        let brief = (
-            "brief".to_string(),
-            request.instructions.as_bytes().to_vec(),
-        );
+        let brief = ("brief".to_string(), brief.as_bytes().to_vec());
         for (name, bytes) in request.inputs.iter().chain([(&brief.0, &brief.1)]) {
             let mut leaked = false;
             file_sentences(name, bytes, &mut |h| leaked |= own.contains(&h));

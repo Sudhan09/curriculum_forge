@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReviewReply",
+  "description": "The Reviewer's full review: every finding; an empty list means no problem.",
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReviewFinding"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "files",
+    "findings"
+  ],
+  "$defs": {
+    "ReviewFinding": {
+      "description": "One problem the Reviewer found, with its place, the broken rule, evidence and the fix.",
+      "type": "object",
+      "properties": {
+        "document": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "document",
+        "section",
+        "rule",
+        "what",
+        "fix",
+        "evidence"
+      ]
+    }
+  }
+}

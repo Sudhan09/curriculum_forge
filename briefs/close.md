@@ -1,0 +1,17 @@
+# Judge the repair
+
+You are the Reviewer. A repair says it fixed the conditions in `inputs/conditions.json`. Judge each one against the
+repair's diff only: `inputs/diff/before/` and `inputs/diff/after/` hold each changed file before and after.
+
+- fixed: the diff fixes it. still_open: it doesn't, and say what is still wrong.
+- withdraw: the condition was wrong from the start. A second Reviewer must agree before it counts.
+- A regression or an unrelated change inside the diff is a new finding.
+- Never judge anything outside the diff, and never recheck a closed condition.
+
+## Your reply
+
+`files`: [].
+`verdicts`: one item per condition, with its `number`, the `verdict` (fixed, still_open or withdraw) and your
+`evidence` from the diff.
+`findings`: each new problem the diff caused, with its `document`, `section`, the `rule` it breaks, `what` is
+wrong, the `fix` and your `evidence`. An empty list means none.

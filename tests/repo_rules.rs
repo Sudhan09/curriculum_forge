@@ -657,19 +657,54 @@ fn short_comments_and_comments_inside_bodies_pass() {
     assert_eq!(long_comments(Language::Python, python), []);
 }
 
-/// A function that makes one generated schema's text.
-type MakeSchema = fn() -> String;
+/// Each generated schema file and its text, made from the Rust types.
+fn generated_schemas() -> Vec<(String, String)> {
+    let mut schemas = vec![(
+        "schemas/recording.schema.json".to_string(),
+        recording::schema_json(),
+    )];
+    for job in agents::JOBS {
+        schemas.push((
+            format!("schemas/replies/{}.schema.json", job.role()),
+            agents::reply::schema_json(job),
+        ));
+    }
+    schemas
+}
 
-/// Each generated schema file and the Rust function that makes it.
-const GENERATED_SCHEMAS: &[(&str, MakeSchema)] =
-    &[("schemas/recording.schema.json", recording::schema_json)];
+/// The file names in a folder of the repository.
+fn names_in(folder: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(repo_root().join(folder))
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+#[test]
+fn every_job_has_one_brief_and_one_reply_schema_and_nothing_else() {
+    let mut roles: Vec<String> = agents::JOBS.iter().map(agents::AgentJob::role).collect();
+    roles.sort();
+    let with = |suffix: &str| {
+        roles
+            .iter()
+            .map(|r| format!("{r}{suffix}"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names_in("briefs"), with(".md"));
+    assert_eq!(names_in("schemas/replies"), with(".schema.json"));
+}
 
 #[test]
 fn generated_schemas_are_current() {
     let write = std::env::var("FORGE_WRITE_SCHEMAS").is_ok_and(|v| v == "1");
-    for (path, make) in GENERATED_SCHEMAS {
-        let file = repo_root().join(path);
-        let fresh = make();
+    for (path, fresh) in generated_schemas() {
+        let file = repo_root().join(&path);
         if write {
             std::fs::create_dir_all(file.parent().expect("a schema sits in a folder"))
                 .expect("make schemas/");

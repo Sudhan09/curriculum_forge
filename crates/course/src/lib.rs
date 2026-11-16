@@ -25,6 +25,15 @@ pub const TEMPLATES: [&str; 4] = ["theory", "practical", "build-ship", "answers"
 /// The flow map, which sits on every Practical part and is never listed in the map.
 pub const FLOW_MAP: &str = "P26";
 
+/// The most words a sentence has (goal 13).
+pub const SENTENCE_WORDS: u32 = 20;
+/// The most words a Theory concept has; there is no minimum (owner, 2026-11-16).
+pub const CONCEPT_WORDS: u32 = 500;
+/// The most words a Practical paragraph has.
+pub const PARAGRAPH_WORDS: u32 = 100;
+/// The fewest and most words a Round 1 part's opening has, as the approved template sets.
+pub const OPENING_WORDS: (u32, u32) = (50, 70);
+
 /// Why a course could not be loaded or a value could not be found in it.
 #[derive(Debug)]
 pub enum CourseError {

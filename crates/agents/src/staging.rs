@@ -40,14 +40,52 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), AgentError> {
     fs::write(path, bytes).map_err(|e| io_error(path, e))
 }
 
-fn brief(request: &AgentRequest, job_id: &str) -> String {
-    format!(
-        "Job {job_id}\nRole: {role}\n\n{instructions}\n\nRead only the files in inputs/. Write your files under out/, \
-at their package paths (for example out/drafts/theory.md), and write nothing anywhere else.\n\
-Reply with one JSON object: {{\"files\": [the package paths you wrote under out/]}}, plus any fields your role asks for.\n",
-        role = request.job.role(),
-        instructions = request.instructions
-    )
+/// How every job hands in: files under out/, and a reply that fits the schema beside the brief.
+const HAND_IN: &str = "## How to hand in
+
+Write your files under out/, at their package paths (for example out/drafts/theory.md), and write nothing \
+anywhere else. Then reply with one JSON object that fits reply.schema.json in this folder. A reply that doesn't fit \
+is refused once with the reason; fix it and hand it in again.
+";
+
+/// The whole brief: the job's id and role, its instructions, its own inputs, its limits and how to hand in.
+pub(crate) fn brief(request: &AgentRequest, job_id: &str) -> Result<String, AgentError> {
+    let role = request.job.role();
+    let body = request.job.brief().ok_or_else(|| AgentError::Io {
+        path: format!("briefs/{role}.md").into(),
+        reason: "no brief for this job".to_string(),
+    })?;
+    let mut text = format!(
+        "Job {job_id}\nRole: {role}\n\n{}\n\n## Your inputs\n\n",
+        body.trim_end()
+    );
+    text.push_str("Read only these files. They are read-only copies in inputs/.\n\n");
+    if request.inputs.is_empty() {
+        text.push_str("- None.\n");
+    }
+    for path in request.inputs.keys() {
+        text.push_str(&format!("- inputs/{path}\n"));
+    }
+    if !request.line_targets.is_empty() {
+        text.push_str("\n## Limits\n\n");
+        for (kind, lines) in &request.line_targets {
+            text.push_str(&format!(
+                "- The {kind} document has at least {lines} lines of text; blank lines don't count.\n"
+            ));
+        }
+        let (fewest, most) = course::OPENING_WORDS;
+        text.push_str(&format!(
+            "- A sentence has at most {} words. A Theory concept, its question included, has at most {} words; \
+there is no minimum. A Practical paragraph has at most {} words, and a Round 1 part's opening has {fewest} to {most}. \
+Code, output, tables, diagrams, headings, bullet items and short instructions don't count.\n",
+            course::SENTENCE_WORDS,
+            course::CONCEPT_WORDS,
+            course::PARAGRAPH_WORDS,
+        ));
+    }
+    text.push('\n');
+    text.push_str(HAND_IN);
+    Ok(text)
 }
 
 /// Makes the job's staging folder, writes its brief and manifest, and returns the ticket to post.
@@ -85,14 +123,19 @@ pub(crate) fn prepare(
     let manifest_text = serde_json::to_vec_pretty(&manifest).map_err(|e| io_error(&folder, e))?;
     write(&folder.join("manifest.json"), &manifest_text)?;
     let brief_path = folder.join("brief.md");
-    write(&brief_path, brief(request, job_id).as_bytes())?;
+    write(&brief_path, brief(request, job_id)?.as_bytes())?;
+    let schema_path = folder.join("reply.schema.json");
+    write(
+        &schema_path,
+        crate::reply::schema_json(request.job).as_bytes(),
+    )?;
     Ok(JobTicket {
         job_id: job_id.to_string(),
         package: request.package.clone(),
         role: request.job.role(),
         staging_folder: folder,
         brief_path,
-        reply_schema_path: None,
+        reply_schema_path: Some(schema_path),
         continue_helper: None,
         posted_unix: now_unix,
     })

@@ -3,6 +3,7 @@
 
 mod desk;
 mod leak;
+pub mod reply;
 mod staging;
 
 use std::collections::BTreeMap;
@@ -22,11 +23,29 @@ pub use staging::InputManifest;
 pub enum AgentJob {
     WriteCode,
     WriteDocument(&'static str),
-    Review,
+    Rewrite,
     Repair,
+    Coach,
+    Review,
     Close,
     SecondReview,
+    Tailor,
 }
+
+/// Every job forge posts, each with its own brief in briefs/ and reply schema in schemas/replies/.
+pub const JOBS: [AgentJob; 11] = [
+    AgentJob::WriteCode,
+    AgentJob::WriteDocument("theory"),
+    AgentJob::WriteDocument("practical"),
+    AgentJob::WriteDocument("answers"),
+    AgentJob::Rewrite,
+    AgentJob::Repair,
+    AgentJob::Coach,
+    AgentJob::Review,
+    AgentJob::Close,
+    AgentJob::SecondReview,
+    AgentJob::Tailor,
+];
 
 impl AgentJob {
     /// The role name a ticket carries, such as write-theory or review.
@@ -34,15 +53,43 @@ impl AgentJob {
         match self {
             AgentJob::WriteCode => "write-code".to_string(),
             AgentJob::WriteDocument(kind) => format!("write-{kind}"),
-            AgentJob::Review => "review".to_string(),
+            AgentJob::Rewrite => "rewrite".to_string(),
             AgentJob::Repair => "repair".to_string(),
+            AgentJob::Coach => "coach".to_string(),
+            AgentJob::Review => "review".to_string(),
             AgentJob::Close => "close".to_string(),
             AgentJob::SecondReview => "second-review".to_string(),
+            AgentJob::Tailor => "tailor".to_string(),
         }
+    }
+
+    /// The job a ticket's role names, if forge posts it.
+    pub fn from_role(role: &str) -> Option<AgentJob> {
+        JOBS.into_iter().find(|job| job.role() == role)
+    }
+
+    /// The job's instructions, from briefs/ROLE.md.
+    pub fn brief(&self) -> Option<&'static str> {
+        Some(match self {
+            AgentJob::WriteCode => include_str!("../../../briefs/write-code.md"),
+            AgentJob::WriteDocument("theory") => include_str!("../../../briefs/write-theory.md"),
+            AgentJob::WriteDocument("practical") => {
+                include_str!("../../../briefs/write-practical.md")
+            }
+            AgentJob::WriteDocument("answers") => include_str!("../../../briefs/write-answers.md"),
+            AgentJob::WriteDocument(_) => return None,
+            AgentJob::Rewrite => include_str!("../../../briefs/rewrite.md"),
+            AgentJob::Repair => include_str!("../../../briefs/repair.md"),
+            AgentJob::Coach => include_str!("../../../briefs/coach.md"),
+            AgentJob::Review => include_str!("../../../briefs/review.md"),
+            AgentJob::Close => include_str!("../../../briefs/close.md"),
+            AgentJob::SecondReview => include_str!("../../../briefs/second-review.md"),
+            AgentJob::Tailor => include_str!("../../../briefs/tailor.md"),
+        })
     }
 }
 
-/// What the engine hands to one agent job: who it is for, and the package files the helper may read.
+/// What the engine hands to one agent job: who it is for, the package files the helper may read and its line targets.
 #[derive(Clone, Debug)]
 pub struct AgentRequest {
     pub package: String,
@@ -50,7 +97,7 @@ pub struct AgentRequest {
     pub step: u64,
     pub job: AgentJob,
     pub inputs: BTreeMap<String, Vec<u8>>,
-    pub instructions: String,
+    pub line_targets: BTreeMap<String, u32>,
     pub deadline_unix: Option<u64>,
 }
 
@@ -201,7 +248,9 @@ impl<D: JobDesk> Agents<D> {
         request: &AgentRequest,
         timing: &Timing<'_>,
     ) -> Result<SessionOutcome, AgentError> {
-        self.guard.check(request, &job_id(request, 1))?;
+        let first = job_id(request, 1);
+        self.guard
+            .check(request, &staging::brief(request, &first)?, &first)?;
         let mut attempt = 1;
         let mut fresh_after_refusals = false;
         loop {

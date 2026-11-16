@@ -238,8 +238,11 @@ impl FileDesk {
     }
 }
 
-/// The reply's shape: an object whose files list names only files the helper wrote under out/.
+/// The reply's shape: its role's reply type, whose files list names only files the helper wrote under out/.
 fn collect_output(ticket: &JobTicket, reply: &Value) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    let job = crate::AgentJob::from_role(&ticket.role)
+        .ok_or_else(|| format!("forge posts no {} job", ticket.role))?;
+    crate::reply::check(job, reply)?;
     let listed = reply
         .as_object()
         .and_then(|o| o.get("files"))

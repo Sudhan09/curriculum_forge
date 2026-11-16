@@ -30,7 +30,7 @@ fn request(job: AgentJob) -> AgentRequest {
         step: 4,
         job,
         inputs: BTreeMap::from([("code/double.py".to_string(), b"print(2 * 3)\n".to_vec())]),
-        instructions: "Write the theory document.".to_string(),
+        line_targets: BTreeMap::new(),
         deadline_unix: None,
     }
 }
@@ -147,7 +147,12 @@ fn a_reply_of_the_wrong_shape_is_refused_with_its_error() {
         .submit(&ticket, &json!({"text": "no files list"}))
         .expect("submit")
     {
-        Submitted::Refused(error) => assert!(error.contains("files list")),
+        Submitted::Refused(error) => {
+            assert!(
+                error.contains("doesn't fit its schema") && error.contains("text"),
+                "{error}"
+            );
+        }
         other => panic!("a wrong shape was {other:?}"),
     }
     match desk

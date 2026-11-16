@@ -13,6 +13,7 @@ name = "repo_rules"
 path = "repo_rules.rs"
 
 [dev-dependencies]
+agents = { path = "../crates/agents" }
 recording = { path = "../crates/recording" }
 serde_json.workspace = true
 

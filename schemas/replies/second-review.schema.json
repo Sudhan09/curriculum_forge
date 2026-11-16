@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SecondReviewReply",
+  "description": "The second review's reply: one opinion per proposed withdrawal.",
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "opinions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Opinion"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "files",
+    "opinions"
+  ],
+  "$defs": {
+    "Opinion": {
+      "description": "A second Reviewer's opinion on one proposed withdrawal.",
+      "type": "object",
+      "properties": {
+        "agrees": {
+          "type": "boolean"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "agrees",
+        "evidence"
+      ]
+    }
+  }
+}
