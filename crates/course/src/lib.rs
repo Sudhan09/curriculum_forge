@@ -1,5 +1,6 @@
 //! Loads and checks a course once: profile, week plans, templates, tone rules, visualization map, lab and prior work.
 
+mod prior;
 mod store;
 
 use std::collections::BTreeMap;
@@ -9,6 +10,8 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+pub use prior::{PriorWeek, PriorWork, TaughtTerm};
 
 /// The schema number every course JSON file carries in round 1.
 pub const SCHEMA: u32 = 1;
@@ -512,6 +515,9 @@ impl Course {
                 ));
             }
         }
+
+        let ids: Vec<String> = curriculum.packages.iter().map(|e| e.id.clone()).collect();
+        prior::check(dir, &ids)?;
 
         let mut templates = BTreeMap::new();
         for kind in TEMPLATES {
