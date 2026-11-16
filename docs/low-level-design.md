@@ -735,7 +735,8 @@ old version), and openWorldHint false for all nine, because the engine reaches n
 **The forge skill.** The learner opens the forge window in the desk folder (FORGE_DESK_DIR), never in the course,
 in the tool's normal sandbox or permission mode. The skill tells the window to loop: next_job with its tool's name;
 on a ticket, start a fresh helper
-(a subagent) in the ticket's staging folder with only the brief, write nothing else, and continue the named earlier
+(a subagent) with only the ticket's helper_message, which names its brief and staging folder, so the window never
+reads a brief; write nothing else, and continue the named earlier
 helper when continue_helper is set and the tool allows; submit_job with its reply; on refused, ask the same helper
 to fix it once; on stale, or on a second refusal, drop the reply and call next_job again; on wait, call again; on
 done, stop. On a tool error such as a plan limit, it stops and tells the
