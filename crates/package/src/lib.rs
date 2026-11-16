@@ -9,6 +9,7 @@ mod repair;
 mod stale;
 mod store;
 mod tailor;
+mod usage;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -35,6 +36,7 @@ pub use repair::{
 pub use stale::{CheckVersion, MadeFrom, Stale};
 pub use store::CommitStage;
 pub use tailor::{Attempt, MAX_TAILORING, TailoredVersion, Tailoring, TailoringRecord};
+pub use usage::{UsageEntry, UsageLedger, UsageState, UsageSummary, Whose};
 
 /// The schema number of every package file in round 1.
 pub const SCHEMA: u32 = 1;
