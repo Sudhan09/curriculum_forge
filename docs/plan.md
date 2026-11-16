@@ -1450,7 +1450,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | Design, Security (the reading page's policy) |
 | Depends on | M8.7 |
-| Status | Now |
+| Status | Done |
 
 ### M9. W03 on Luna
 
@@ -1472,7 +1472,7 @@ Status: Waiting
 | Check | `cargo test -p forge-tools --locked` passes |
 | Bar comes from | Brief N1 to N6; the token target and stop rule |
 | Depends on | M8.8 |
-| Status | Waiting |
+| Status | Now |
 
 #### M9.2. Make W03 with Luna
 
@@ -2150,6 +2150,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:56 | M7 fix | Sol's third review of M7 approved it; its one LOW is handled: the closure test proves the replay report is the fresh one | commit, push |
 | 2026-11-17 01:59 | M8.6 | Done in 1 attempt(s) | commit |
 | 2026-11-17 02:05 | M8.7 | Done in 1 attempt(s) | commit |
+| 2026-11-17 02:11 | M8.8 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

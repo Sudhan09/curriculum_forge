@@ -44,6 +44,8 @@ web() {
     npx tsc --noEmit -p .
     npx depcruise src
     npx vitest run
+    npx playwright install chromium
+    npx playwright test
     npm run build
     if ! git diff --quiet -- dist || [[ -n "$(git ls-files --others --exclude-standard -- dist)" ]]; then
         echo "check.sh: web/dist differs from a fresh build; run npm run build in web/ and commit it" >&2
