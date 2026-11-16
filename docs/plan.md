@@ -989,7 +989,7 @@ Status: Now
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | The skill tells the window that the learner approved every job of the package in advance, so it starts each one without asking. `forge stop-check`, run by the window's Stop hook, tells the window to keep going while a package the learner started is preparing or tailoring and has moved since the check last pushed; it lets the window stop when no started package moves, when one is paused or delivered, when nothing moved since its last push, and on any error of its own. skill/hooks holds the Stop hook files for Codex and Claude Code; M12.6's README installs them in the desk |
+| Builds | The skill tells the window that the learner approved every job of the package in advance, so it starts each one without asking. `forge stop-check`, run by the window's Stop hook, tells the window to keep going while a package the learner started is still being made, neither paused nor delivered, and has moved since the check last pushed; it lets the window stop when no started package is being made, when nothing moved since its last push, and on any error of its own. skill/hooks holds the Stop hook files for Codex and Claude Code; M12.6's README installs them in the desk |
 | Design links | Low-level design 6 (the forge skill); section 9, M4.5 runs 5 to 7 row |
 | Touches | crates/forge, skill, tests |
 | Test first | `the_stop_check_keeps_a_window_going_only_while_its_package_moves` |
