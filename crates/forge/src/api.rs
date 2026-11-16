@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use agents::{AgentSettings, Agents, FileDesk, JobTicket, Submitted, Taken};
+use agents::{
+    AgentSettings, Agents, FileDesk, JobTicket, KnownSource, LeakGuard, Submitted, Taken,
+};
 use course::{Course, CourseError, PackageId};
 use engine::{Clock, Context, OnFirstUse, Outcome, SystemClock};
 use files::{CourseLock, FilesError};
@@ -97,6 +99,31 @@ impl std::error::Error for ApiError {}
 #[derive(Clone, Debug)]
 pub struct Api {
     settings: Settings,
+}
+
+/// The leak scan for a proof course: its accepted weeks, and the design text every job may share.
+fn leak_guard(proof: bool, private_dir: Option<PathBuf>, design: &Path) -> LeakGuard {
+    if !proof {
+        return LeakGuard::off();
+    }
+    let mut known = Vec::new();
+    for entry in fs::read_dir(design).into_iter().flatten().flatten() {
+        if entry.file_name() == "prior" {
+            for week in fs::read_dir(entry.path()).into_iter().flatten().flatten() {
+                let root = week.path();
+                let name = root
+                    .is_dir()
+                    .then(|| week.file_name().to_string_lossy().to_string());
+                known.push(KnownSource { week: name, root });
+            }
+        } else {
+            known.push(KnownSource {
+                week: None,
+                root: entry.path(),
+            });
+        }
+    }
+    LeakGuard::proof(private_dir, known)
 }
 
 fn phase_name(phase: Phase) -> &'static str {
@@ -301,11 +328,13 @@ impl Api {
             job_minutes: self.settings.job_minutes,
             poll_every: Duration::from_secs(2),
         };
+        let (proof, private_dir) = (course.settings().proof, self.settings.private_dir.clone());
         let agents = OnFirstUse::new(move || {
-            Ok(Agents::new(
-                FileDesk::new(&desk_course),
-                agent_settings.clone(),
-            ))
+            let guard = leak_guard(proof, private_dir.clone(), &desk_course.join("design"));
+            Ok(
+                Agents::new(FileDesk::new(&desk_course), agent_settings.clone())
+                    .with_leak_guard(guard),
+            )
         });
         let tool = self.settings.container_tool.clone();
         let runs = OnFirstUse::new(move || {

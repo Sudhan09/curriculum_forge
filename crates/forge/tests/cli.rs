@@ -24,6 +24,7 @@ fn forge(config: &Path, desk: &Path, args: &[&str], env: &[(&str, &str)]) -> Out
         "FORGE_JOB_MINUTES",
         "FORGE_CONTAINER_TOOL",
         "FORGE_LOG_LEVEL",
+        "FORGE_PRIVATE_DIR",
     ] {
         command.env_remove(name);
     }
@@ -273,4 +274,49 @@ fn status_says_waiting_for_your_ai_tool_while_a_job_is_untaken() {
         .unwrap_or_default()
         .to_string();
     assert!(!message.contains("waiting for your AI tool"));
+}
+
+#[test]
+fn a_proof_course_without_its_private_folder_pauses_before_any_job() {
+    let s = setup();
+    let settings = s.course.path().join("course.json");
+    let text = fs::read_to_string(&settings).expect("course.json");
+    fs::write(
+        &settings,
+        text.replace("\"proof\": false", "\"proof\": true"),
+    )
+    .expect("make it a proof course");
+    let course = Course::open(s.course.path()).expect("the proof course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    Package::open(&course, &id)
+        .expect("open P01")
+        .request()
+        .expect("the learner asks");
+    let dir = s.course.path().to_string_lossy().to_string();
+    let out = forge(
+        s.config.path(),
+        s.desk.path(),
+        &["job", "P01", "--course", &dir],
+        &[],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(status(&s)["phase"], "paused");
+    let record = Package::open(&course, &id)
+        .expect("open P01")
+        .pause_record()
+        .expect("a pause in force");
+    assert_eq!(record.kind, package::PauseKind::Automatic);
+    assert!(
+        record.reason.contains("FORGE_PRIVATE_DIR"),
+        "{}",
+        record.reason
+    );
+    let staged = fs::read_dir(s.desk.path())
+        .map(Iterator::count)
+        .unwrap_or_default();
+    assert_eq!(staged, 0, "no job was posted");
 }

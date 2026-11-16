@@ -2,6 +2,7 @@
 //! The engine never starts an AI session; a fresh helper in the learner's open window answers each job.
 
 mod desk;
+mod leak;
 mod staging;
 
 use std::collections::BTreeMap;
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use desk::{FileDesk, Submitted, Taken};
+pub use leak::{KnownSource, LeakGuard};
 pub use staging::InputManifest;
 
 /// One kind of agent job, which names the helper's role.
@@ -163,6 +165,7 @@ pub(crate) fn io_error(path: &std::path::Path, e: impl fmt::Display) -> AgentErr
 pub struct Agents<D: JobDesk> {
     desk: D,
     settings: AgentSettings,
+    guard: LeakGuard,
 }
 
 /// A job id that names the package, version, step, role and attempt, unique in the course.
@@ -179,7 +182,17 @@ pub fn job_id(request: &AgentRequest, attempt: u32) -> String {
 impl<D: JobDesk> Agents<D> {
     /// Makes the agents part over one job desk.
     pub fn new(desk: D, settings: AgentSettings) -> Agents<D> {
-        Agents { desk, settings }
+        Agents {
+            desk,
+            settings,
+            guard: LeakGuard::off(),
+        }
+    }
+
+    /// The same agents part, scanning every job's inputs with this guard before it is posted.
+    #[must_use]
+    pub fn with_leak_guard(self, guard: LeakGuard) -> Agents<D> {
+        Agents { guard, ..self }
     }
 
     /// Posts the job and waits for its reply, however long no window takes it.
@@ -188,6 +201,7 @@ impl<D: JobDesk> Agents<D> {
         request: &AgentRequest,
         timing: &Timing<'_>,
     ) -> Result<SessionOutcome, AgentError> {
+        self.guard.check(request, &job_id(request, 1))?;
         let mut attempt = 1;
         let mut fresh_after_refusals = false;
         loop {

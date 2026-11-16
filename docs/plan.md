@@ -870,7 +870,7 @@ Status: Now
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Brief N6 |
 | Depends on | M3.5 |
-| Status | Now |
+| Status | Done |
 
 #### M4.2. Write every job's brief and reply schema
 
@@ -884,7 +884,7 @@ Status: Now
 | Check | `cargo test -p agents -p repo-tests --locked` passes |
 | Bar comes from | Low-level design 9, the agents row (brief building) |
 | Depends on | M4.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M4.3. Hand jobs out in full and read Codex usage
 
@@ -1958,6 +1958,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 19:01 | M3.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:04 | M3.5 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:05 | M3 | Main check passed | push |
+| 2026-11-16 19:14 | M4.1 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
