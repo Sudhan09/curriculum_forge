@@ -1,5 +1,6 @@
 //! FakeLab: answers every lab run at once, writing a canned recording where the recorder would.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::sync::Mutex;
 
@@ -9,6 +10,10 @@ use runs::{Lab, RunError, RunResult, RunSpec};
 #[derive(Debug, Default)]
 pub struct FakeLab {
     pub specs: Mutex<Vec<RunSpec>>,
+    /// Images this fake computer lacks.
+    pub missing: Vec<String>,
+    /// Outputs the next runs print, in order; once empty, each run prints 6.
+    pub outputs: Mutex<VecDeque<String>>,
 }
 
 const STEPS: &str = "{\"event\": \"call\", \"line\": 1, \"function\": \"double\"}\n\
@@ -24,11 +29,21 @@ impl Lab for FakeLab {
             fs::write(out.host.join("steps.jsonl"), STEPS)
                 .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
         }
+        let stdout = self
+            .outputs
+            .lock()
+            .ok()
+            .and_then(|mut outputs| outputs.pop_front())
+            .unwrap_or_else(|| "6\n".to_string());
         Ok(RunResult {
             exit_code: 0,
-            stdout: "6\n".to_string(),
+            stdout,
             stderr: String::new(),
             timed_out: false,
         })
+    }
+
+    fn has_image(&self, image: &str) -> Result<bool, RunError> {
+        Ok(!self.missing.iter().any(|m| m == image))
     }
 }

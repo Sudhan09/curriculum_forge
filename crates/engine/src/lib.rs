@@ -240,6 +240,54 @@ fn instructions(job: AgentJob) -> String {
     }
 }
 
+/// Whether the package's folder takes a write the size of the certified version plus the delivery reserve.
+fn disk_has_room(package: &Package) -> bool {
+    let version: u64 = package::DOCUMENTS
+        .iter()
+        .map(|kind| format!("drafts/{kind}.md"))
+        .chain(["page/page.html".to_string()])
+        .filter_map(|path| package.read(&path))
+        .map(|bytes| bytes.len() as u64)
+        .sum();
+    let Ok(size) = usize::try_from(version + package::RESERVE_BYTES) else {
+        return false;
+    };
+    let probe = package.dir().join("admission-probe.tmp");
+    let written = std::fs::write(&probe, vec![0; size]).is_ok();
+    let _removed = std::fs::remove_file(&probe);
+    written
+}
+
+/// What admission needs that only this computer can tell: the lab images, a replay of the recorded runs, and disk room.
+fn admission_facts<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    package: &Package,
+) -> AdmissionFacts {
+    let recorded: BTreeMap<String, Vec<u8>> = committed(package, "runs/")
+        .into_iter()
+        .filter_map(|(path, bytes)| {
+            let id = path.strip_prefix("runs/")?.strip_suffix(".json")?;
+            Some((id.to_string(), bytes))
+        })
+        .collect();
+    let (lab_images_present, runs_replay) = match ctx.runs.get() {
+        Ok(runs) => {
+            let present = runs.images_present(ctx.course).unwrap_or(false);
+            let replay = present
+                && runs
+                    .replays(ctx.course, &committed(package, "code/"), &recorded)
+                    .unwrap_or(false);
+            (present, replay)
+        }
+        Err(_) => (false, false),
+    };
+    AdmissionFacts {
+        lab_images_present,
+        runs_replay,
+        disk_has_room: disk_has_room(package),
+    }
+}
+
 /// Runs one agent job for the package and waits for its reply.
 fn agent_job<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
@@ -465,11 +513,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
                     }
                 }
             }
-            Action::Admit => StepOutcome::Admission(AdmissionFacts {
-                lab_images_present: true,
-                runs_replay: true,
-                disk_has_room: true,
-            }),
+            Action::Admit => StepOutcome::Admission(admission_facts(ctx, &package)),
             Action::Commit => StepOutcome::Committed {
                 at_unix: ctx.clock.now_unix(),
                 tailor_minutes: ctx.tailor_minutes,

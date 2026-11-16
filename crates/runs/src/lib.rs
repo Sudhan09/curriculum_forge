@@ -70,6 +70,8 @@ pub struct RunResult {
 pub trait Lab {
     /// Runs the spec and waits for it, within its time limit.
     fn run(&self, spec: &RunSpec) -> Result<RunResult, RunError>;
+    /// Whether this computer already holds the image, without pulling it.
+    fn has_image(&self, image: &str) -> Result<bool, RunError>;
 }
 
 /// Docker or Podman, called the same way.
@@ -211,6 +213,17 @@ impl Lab for ContainerLab {
             timed_out,
         })
     }
+
+    fn has_image(&self, image: &str) -> Result<bool, RunError> {
+        Command::new(&self.tool)
+            .args(["image", "inspect", image])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|status| status.success())
+            .map_err(|e| RunError::LabUnavailable(e.to_string()))
+    }
 }
 
 /// Reads a child's output on its own thread, so a full pipe never stalls the run.
@@ -261,6 +274,33 @@ impl<L: Lab> Runs<L> {
     /// The lab this runs part uses.
     pub fn lab(&self) -> &L {
         &self.lab
+    }
+
+    /// Whether every image the course's lab names is on this computer.
+    pub fn images_present(&self, course: &Course) -> Result<bool, RunError> {
+        for image in course.lab().images.values() {
+            if !self.lab.has_image(image)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether recording the code again on this computer gives exactly the recorded runs, by recording id.
+    pub fn replays(
+        &self,
+        course: &Course,
+        code: &BTreeMap<String, Vec<u8>>,
+        recorded: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<bool, RunError> {
+        let parse = |bytes: &Vec<u8>| serde_json::from_slice::<serde_json::Value>(bytes).ok();
+        let fresh = self.record_package(course, code)?;
+        Ok(fresh.runs.len() == recorded.len()
+            && fresh.runs.iter().all(|(id, bytes)| {
+                recorded
+                    .get(id)
+                    .is_some_and(|old| parse(old).is_some() && parse(old) == parse(bytes))
+            }))
     }
 
     /// Records the package's Python script in the course's pinned image and returns its recorded run.

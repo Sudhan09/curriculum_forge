@@ -265,6 +265,7 @@ dependencies = [
  "course",
  "package",
  "recording",
+ "serde_json",
  "sha2",
  "testkit",
 ]

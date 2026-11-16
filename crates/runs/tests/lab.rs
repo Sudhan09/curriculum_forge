@@ -163,3 +163,36 @@ fn docker_runs_as_the_owner_of_the_writable_folder() {
         "rootless Podman's root is already the host user"
     );
 }
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn the_pinned_image_is_present_and_a_made_up_one_is_not() {
+    let (_dir, course) = course();
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
+    let pinned = course.lab().images.get("python").expect("a python image");
+    assert!(lab.has_image(pinned).expect("the tool answers"));
+    assert!(
+        !lab.has_image("localhost/forge-no-such-image:never")
+            .expect("the tool answers")
+    );
+}
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn a_recorded_run_replays_on_this_computer() {
+    let (_dir, course) = course();
+    let runs = Runs::new(ContainerLab::detect(&tool()).expect("Podman or Docker answers"));
+    let recorded = runs
+        .record_package(&course, &code())
+        .expect("the script is recorded");
+    assert!(
+        runs.replays(&course, &code(), &recorded.runs)
+            .expect("the replay runs")
+    );
+    let other = BTreeMap::from([("code/double.py".to_string(), b"print(7)\n".to_vec())]);
+    assert!(
+        !runs
+            .replays(&course, &other, &recorded.runs)
+            .expect("the replay runs")
+    );
+}
