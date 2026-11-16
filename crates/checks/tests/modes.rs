@@ -68,7 +68,7 @@ fn an_uncalibrated_check_is_shadow_and_its_rule_goes_to_the_reviewer() {
         .iter()
         .find(|r| r.check == "lines")
         .expect("lines' rule");
-    assert!(rule.rule.contains("line target"), "{}", rule.rule);
+    assert!(rule.rule.contains("500 lines a study day"), "{}", rule.rule);
     let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
     let course = Course::open(dir.path()).expect("the fixture course loads");
     let reports = run_all(&CheckInputs::new(&course, BTreeMap::new()));

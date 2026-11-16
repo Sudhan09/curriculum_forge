@@ -1,10 +1,11 @@
-//! The Lines check: each document reaches its line target from the course.
+//! The Lines check: the Theory and the Practical each land within 95% to 105% of their target from the study days.
 
 use crate::{Check, CheckFinding, CheckInputs};
 
 pub(crate) const CHECK: Check = Check {
     name: "lines",
-    rule: "Each document reaches the course's line target for it; blank lines don't count.",
+    rule: "The Theory and the Practical each hold 500 lines a study day and 350 a weekend day, code included, within \
+           95% to 105%; blank lines don't count, and the Answers hold every answer, never padded.",
     source: include_str!("lines.rs"),
     rule_data,
     run,
@@ -21,24 +22,36 @@ fn count(text: &str) -> u32 {
 
 fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
     let mut findings = Vec::new();
-    for (kind, target) in &inputs.line_targets {
+    for kind in ["theory", "practical"] {
+        let Some(&target) = inputs.line_targets.get(kind) else {
+            continue;
+        };
+        let finding = |what: String, fix: String| CheckFinding {
+            document: kind.to_string(),
+            section: String::new(),
+            what,
+            fix,
+        };
         let Some(text) = inputs.document(kind) else {
-            findings.push(CheckFinding {
-                document: kind.clone(),
-                section: String::new(),
-                what: format!("the {kind} document is missing"),
-                fix: format!("write the {kind} document"),
-            });
+            findings.push(finding(
+                format!("the {kind} document is missing"),
+                format!("write the {kind} document"),
+            ));
             continue;
         };
         let lines = count(&text);
-        if lines < *target {
-            findings.push(CheckFinding {
-                document: kind.clone(),
-                section: String::new(),
-                what: format!("{kind} has {lines} lines; its target is {target}"),
-                fix: format!("add {} lines of teaching to {kind}", target - lines),
-            });
+        let least = (target * 95).div_ceil(100);
+        let most = target * 105 / 100;
+        if lines < least {
+            findings.push(finding(
+                format!("{kind} has {lines} lines; its target is {target}, so at least {least}"),
+                format!("add {} lines of teaching to {kind}", least - lines),
+            ));
+        } else if lines > most {
+            findings.push(finding(
+                format!("{kind} has {lines} lines; its target is {target}, so at most {most}"),
+                format!("cut {} lines from {kind} by saying less", lines - most),
+            ));
         }
     }
     findings

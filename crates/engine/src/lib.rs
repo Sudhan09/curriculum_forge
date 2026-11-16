@@ -214,19 +214,20 @@ fn runs_report(runs: &BTreeMap<String, Vec<u8>>, inputs: &CheckInputs) -> CheckR
 }
 
 /// Every check's current version, the page's and the runs' included; stored reports count only while they match.
-fn check_versions(course: &Course) -> BTreeMap<String, CheckVersion> {
-    let mut versions: BTreeMap<String, CheckVersion> = checks::versions(course)
-        .into_iter()
-        .map(|(name, (implementation_hash, rule_data_hash))| {
-            (
-                name,
-                CheckVersion {
-                    implementation_hash,
-                    rule_data_hash,
-                },
-            )
-        })
-        .collect();
+fn check_versions(course: &Course, id: &PackageId) -> BTreeMap<String, CheckVersion> {
+    let mut versions: BTreeMap<String, CheckVersion> =
+        checks::versions(course, course.week_plan(id))
+            .into_iter()
+            .map(|(name, (implementation_hash, rule_data_hash))| {
+                (
+                    name,
+                    CheckVersion {
+                        implementation_hash,
+                        rule_data_hash,
+                    },
+                )
+            })
+            .collect();
     for (name, policy) in [("page", page::policy()), ("runs", RUNS_POLICY.to_string())] {
         versions.insert(
             name.to_string(),
@@ -242,13 +243,14 @@ fn check_versions(course: &Course) -> BTreeMap<String, CheckVersion> {
 /// Every check's report, the page's and the runs', as JSON by check name.
 fn check_reports(
     course: &Course,
+    package: &Package,
     files: BTreeMap<String, Vec<u8>>,
-    runs: &BTreeMap<String, Vec<u8>>,
 ) -> Result<BTreeMap<String, Vec<u8>>, EngineError> {
-    let inputs = CheckInputs::new(course, files);
+    let runs = committed(package, "runs/");
+    let inputs = CheckInputs::new(course, files).with_plan(course.week_plan(package.id()));
     let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
     reports.push(page_report(course, &inputs));
-    reports.push(runs_report(runs, &inputs));
+    reports.push(runs_report(&runs, &inputs));
     Ok(reports
         .into_iter()
         .map(|r| {
@@ -442,7 +444,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     id: &PackageId,
 ) -> Result<Outcome, EngineError> {
-    let versions = check_versions(ctx.course);
+    let versions = check_versions(ctx.course, id);
     let mut package = Package::open(ctx.course, id).map_err(EngineError::Package)?;
     package.use_forge_version(FORGE_VERSION);
     package.use_check_versions(versions.clone());
@@ -746,7 +748,7 @@ fn step<D: JobDesk, L: Lab>(
         Action::Examine => {
             let report = replay_report(ctx, package)?;
             let files = judged(package);
-            let reports = check_reports(ctx.course, files.clone(), &committed(package, "runs/"))?;
+            let reports = check_reports(ctx.course, package, files.clone())?;
             let review = agent_job(ctx, package, AgentJob::Review, files)?;
             let findings = texts(&review.reply, "findings");
             finished_job = Some(review);
@@ -786,7 +788,7 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Close => {
             let report = replay_report(ctx, package)?;
-            let reports = check_reports(ctx.course, judged(package), &committed(package, "runs/"))?;
+            let reports = check_reports(ctx.course, package, judged(package))?;
             let diff = package.closure_diff();
             let reviewers = |c: &Condition| {
                 c.status == ConditionStatus::SelfVerified && !c.finding.from_check()

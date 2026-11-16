@@ -2,12 +2,18 @@
 
 mod lines;
 mod prose;
+mod shape;
 mod words;
+
+/// A Theory or Practical document's lines for one study day, and for one weekend day (goals 1 to 4).
+pub const STUDY_LINES: u32 = 500;
+/// See STUDY_LINES.
+pub const WEEKEND_LINES: u32 = 350;
 
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
 
-use course::Course;
+use course::{Course, WeekPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -49,6 +55,8 @@ pub struct CheckReport {
 #[derive(Clone, Debug)]
 pub struct CheckInputs {
     pub line_targets: BTreeMap<String, u32>,
+    /// The package's week plan, when the course has one for it.
+    pub plan: Option<WeekPlan>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub hashes: BTreeMap<String, String>,
 }
@@ -68,9 +76,36 @@ impl CheckInputs {
             .collect();
         CheckInputs {
             line_targets,
+            plan: None,
             files,
             hashes,
         }
+    }
+
+    /// The same inputs with the package's week plan, which sets its line targets from the study days.
+    #[must_use]
+    pub fn with_plan(mut self, plan: Option<&WeekPlan>) -> CheckInputs {
+        if let Some(plan) = plan {
+            let days: u32 = plan
+                .days
+                .iter()
+                .map(|d| {
+                    if matches!(d.weekday.as_str(), "Sat" | "Sun") {
+                        WEEKEND_LINES
+                    } else {
+                        STUDY_LINES
+                    }
+                })
+                .sum();
+            if days > 0 {
+                self.line_targets = BTreeMap::from([
+                    ("theory".to_string(), days),
+                    ("practical".to_string(), days),
+                ]);
+            }
+        }
+        self.plan = plan.cloned();
+        self
     }
 
     /// A draft document's text by kind, if the package has it.
@@ -98,7 +133,7 @@ pub(crate) struct Check {
     pub run: fn(&CheckInputs) -> Vec<CheckFinding>,
 }
 
-const CHECKS: &[Check] = &[lines::CHECK, words::CHECK];
+const CHECKS: &[Check] = &[lines::CHECK, shape::CHECK, words::CHECK];
 
 fn report(check: &Check, inputs: &CheckInputs, findings: Vec<CheckFinding>) -> CheckReport {
     CheckReport {
@@ -130,9 +165,9 @@ pub(crate) fn run_one(check: &Check, inputs: &CheckInputs) -> CheckReport {
     }
 }
 
-/// Each check's current version: the hashes of its code and of the rule data the course gives it.
-pub fn versions(course: &Course) -> BTreeMap<String, (String, String)> {
-    let inputs = CheckInputs::new(course, BTreeMap::new());
+/// Each check's current version: the hashes of its code and of the rule data the course and the week plan give it.
+pub fn versions(course: &Course, plan: Option<&WeekPlan>) -> BTreeMap<String, (String, String)> {
+    let inputs = CheckInputs::new(course, BTreeMap::new()).with_plan(plan);
     CHECKS
         .iter()
         .map(|check| {

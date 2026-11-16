@@ -15,6 +15,7 @@ schemars = "1.2.3"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 sha2 = "0.11.1"
 libc = "0.2.191"
+regex = "1.12.3"
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [workspace.lints.clippy]
