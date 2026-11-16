@@ -1,26 +1,21 @@
 # Example settings for curriculum_forge. Copy this file to ~/.config/curriculum_forge/settings.toml.
 # An environment variable of the same name overrides each setting. No setting is a secret: the AI tools keep
 # their own logins. forge checks every setting at startup and stops with the name of any bad one.
+# forge never starts an AI session: the forge skill in your open Claude Code or Codex window takes each agent job,
+# and that window's own model does the work.
 
 # The course folder used when a command names none. Required.
 FORGE_COURSE_DIR = "~/courses/ai-engineering"
 
-# The AI tool that runs every agent session: codex or claude-code. Required.
-FORGE_AI_TOOL = "codex"
+# The desk folder: open your forge window here; every job's staging folder lives here, outside every course.
+# Optional; ~/.local/share/curriculum_forge/desk.
+FORGE_DESK_DIR = "~/.local/share/curriculum_forge/desk"
 
-# The model for every agent. Required.
-FORGE_MODEL = "gpt-6-luna"
-
-# Reasoning effort for each role. Optional; medium until tests T1 and T2 set them.
-FORGE_EFFORT_PACKAGE_MAKER = "medium"
-FORGE_EFFORT_COACH = "medium"
-FORGE_EFFORT_REVIEWER = "medium"
+# How long a taken agent job may go unanswered, in minutes, before it is posted fresh. Optional; 30.
+FORGE_JOB_MINUTES = 30
 
 # The container tool for labs: auto, podman or docker. Optional; auto finds whichever answers.
 FORGE_CONTAINER_TOOL = "auto"
-
-# Each agent session's time limit, in minutes. Optional; 30.
-FORGE_SESSION_MINUTES = 30
 
 # Tailoring's deadline after commit, in minutes, written once into commit.json. Optional; 60.
 FORGE_TAILOR_MINUTES = 60
@@ -29,7 +24,7 @@ FORGE_TAILOR_MINUTES = 60
 FORGE_TAILOR_DISK_MB = 200
 
 # The owner's accepted weeks and calibration folder, for the leak scan and calibration only.
-# Required for a proof course, which course.json marks; without it a proof package pauses before any session.
+# Required for a proof course, which course.json marks; without it a proof package pauses before any job.
 # Other courses have no accepted text to scan, so it stays empty.
 FORGE_PRIVATE_DIR = ""
 

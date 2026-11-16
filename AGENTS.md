@@ -103,3 +103,5 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.14: Lab output pipes are drained on their own threads, so a chatty script never stalls into a false timeout.
 - M1.15: engine::OnFirstUse makes the job desk and the lab only when a step needs them; a committed package delivers with both broken.
 - M1.15: testkit::FakeClock moves time forward on sleep, so waits in the loop cost no real time.
+- M1.16: The toml crate pulls two winnow versions, which cargo-deny refuses; forge reads its flat settings.toml with a small reader instead.
+- M1.16: start-package checks the course lock, spawns forge job detached, and returns; the job's stderr goes to packages/ID/job.stderr.log.
