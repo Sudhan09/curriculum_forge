@@ -84,3 +84,5 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.3: dependency-cruiser can't read TypeScript 7 yet, so web/ stays on TypeScript 6 until it can.
 - M1.3: web/dist is checked against the index, not HEAD, so a staged fresh build passes and a stale one fails.
 - M1.4: The recorder's virtual environment and Ruff cache live in .cache, so runners/python stays clean.
+- M1.5: The end-to-end test fixes the job fields it speaks: next_job gives kind, job_id, role and staging_folder; submit_job answers result; delivered/v1 holds theory.md, practical.md, answers.md and page.html.
+- M1.5: Canned replies for the stand-in window live in crates/testkit/fixtures/replies/ROLE, as reply.json plus files/ to copy into staging.

@@ -355,7 +355,7 @@ Status: Now
 | Guard exception | skip-mark, because the end-to-end test is ignored as a container test and stays an expected failure until M1.18 |
 | Bar comes from | Planning skill, step 2: the end-to-end check comes first and fails until the skeleton works |
 | Depends on | M1.1 |
-| Status | Now |
+| Status | Done |
 
 #### M1.6. Write files atomically, lock the course and hash files
 
@@ -369,7 +369,7 @@ Status: Now
 | Check | `cargo test -p files --locked` passes |
 | Bar comes from | Low-level design 9, the files row |
 | Depends on | M1.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.7. Load a minimal course and the fixture course
 
@@ -1904,6 +1904,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:30 | Plan | Reopened for the headless ban: design-3, low-level-design-2 and plan-2, after Sol's review, re-check and closure | commit |
 | 2026-11-16 17:02 | M1.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:02 | M1.4 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:03 | M1.5 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
