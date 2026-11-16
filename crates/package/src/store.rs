@@ -94,7 +94,12 @@ pub(crate) fn commit_until(
     stop_after: CommitStage,
 ) -> Result<State, PackageError> {
     let mut moves = Vec::new();
-    for (target, bytes) in writes {
+    let publication = |path: &str| [PUBLICATION, NEXT_STATE].contains(&path);
+    let ordered = writes
+        .iter()
+        .filter(|(path, _)| !publication(path))
+        .chain(writes.iter().filter(|(path, _)| publication(path)));
+    for (target, bytes) in ordered {
         let temp = format!("{target}{TEMP_MARK}{step}");
         write_durable(&dir.join(&temp), bytes)?;
         let hash = FileHash::of(bytes).to_string();
@@ -241,12 +246,26 @@ pub(crate) fn recover(dir: &Path, state: Option<State>) -> Result<Option<State>,
         let bytes = fs::read(&path).map_err(|e| std_io(&path, e))?;
         let journal: Journal =
             serde_json::from_slice(&bytes).map_err(|e| PackageError::data(&path, e.to_string()))?;
-        live.extend(journal.moves.iter().map(|m| m.temp.clone()));
-        finish(dir, &journal, CommitStage::Done)?;
-        state = Some(journal.state);
+        match finish(dir, &journal, CommitStage::Done) {
+            Ok(()) => {
+                live.extend(journal.moves.iter().map(|m| m.temp.clone()));
+                state = Some(journal.state);
+            }
+            Err(e) if after_commit(state.as_ref(), &journal) => {
+                let _cannot_finish = e;
+                fs::remove_file(&path).map_err(|e| std_io(&path, e))?;
+            }
+            Err(e) => return Err(e),
+        }
     }
     remove_orphan_temps(dir, dir, &live)?;
     Ok(state)
+}
+
+/// Whether a journal is an optional step after commit, which the package may drop to stay on its last durable state.
+fn after_commit(state: Option<&State>, journal: &Journal) -> bool {
+    state.is_some_and(|s| s.phase == crate::Phase::Committed)
+        && journal.state.phase == crate::Phase::Committed
 }
 
 fn remove_orphan_temps(root: &Path, folder: &Path, live: &[String]) -> Result<(), PackageError> {

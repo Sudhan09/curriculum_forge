@@ -284,6 +284,21 @@ impl Package {
         if self.state.phase != Phase::Committed {
             return Err(PackageError::NotInProgress);
         }
+        let publishes = |path: &str| {
+            path.starts_with("delivered/")
+                || [store::PUBLICATION, store::NEXT_STATE].contains(&path)
+        };
+        if let Some(path) = self
+            .state
+            .index
+            .keys()
+            .find(|path| publishes(path) && self.read(path).is_none())
+        {
+            return Err(PackageError::data(
+                &self.dir.join(path),
+                "a file delivery needs no longer matches its certified hash".to_string(),
+            ));
+        }
         self.publish_until(CommitStage::Done)
     }
 

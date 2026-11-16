@@ -196,3 +196,23 @@ fn runs_that_never_replay_stop_as_a_fault_after_three_refusals() {
     }
     assert!(matches!(package.next_action(), Action::Fault(_)));
 }
+
+#[test]
+fn a_missing_lab_never_counts_as_a_replay_that_differs() {
+    let (_dir, mut package) = ready();
+    package.request().expect("the learner asks");
+    package
+        .apply(StepOutcome::Admission(AdmissionFacts {
+            lab_images_present: false,
+            runs_replay: false,
+            ..ALL
+        }))
+        .expect("a refusal applies");
+    let refusal: package::Refusal = serde_json::from_slice(
+        &package
+            .read("admission-refused.json")
+            .expect("the refusal record"),
+    )
+    .expect("it parses");
+    assert_eq!(refusal.replay_refusals, 0);
+}

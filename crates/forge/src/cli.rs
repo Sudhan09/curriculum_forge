@@ -69,6 +69,7 @@ fn serve_logged(api: &Api) -> std::io::Result<()> {
 
 /// Runs one command from the program's arguments.
 pub fn main(args: &[String]) -> ExitCode {
+    crate::log::quiet_panics();
     let settings = match Settings::load() {
         Ok(settings) => settings,
         Err(e) => return fail(&e.to_string(), 2),

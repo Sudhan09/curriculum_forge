@@ -178,3 +178,29 @@ impl Subscriber for JsonLines {
 
     fn exit(&self, _span: &Id) {}
 }
+
+/// The one line a panic writes: its place, and its message's hash and size, never the message, which may quote package text.
+pub fn panic_line(message: &str, place: &str) -> String {
+    format!(
+        "forge: a panic at {place}; message hash {}, {} bytes",
+        files::FileHash::of(message.as_bytes()),
+        message.len()
+    )
+}
+
+/// Swaps Rust's panic hook, which prints the panic's message, for one that prints only panic_line.
+pub fn quiet_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        let place = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_default();
+        let _written = writeln!(std::io::stderr(), "{}", panic_line(&message, &place));
+    }));
+}

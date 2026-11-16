@@ -146,3 +146,39 @@ fn usage_recorded_after_commit_survives_delivery() {
     );
     assert_eq!(package.usage().tokens, 42, "the usage entry is still there");
 }
+
+#[test]
+fn the_fallback_delivery_refuses_a_changed_certified_file() {
+    let (_dir, _course, _id, mut package) = committed();
+    fs::write(
+        package.dir().join("delivered/v1.pending/theory.md"),
+        "# Changed after certification\n",
+    )
+    .expect("change the pending theory");
+    assert!(package.deliver_now().is_err());
+    assert_eq!(
+        package.status().phase,
+        Phase::Committed,
+        "nothing was delivered"
+    );
+    assert!(!package.dir().join("delivered/v1").exists());
+}
+
+#[test]
+fn a_post_commit_step_that_cannot_finish_leaves_the_last_durable_state() {
+    let (_dir, course, id, mut package) = committed();
+    fs::create_dir_all(package.dir().join("tailoring.json")).expect("block tailoring.json");
+    package.use_time(1_100);
+    assert_eq!(package.next_action(), package::Action::StartTailoring(1));
+    match package.apply(StepOutcome::TailoringStarted) {
+        Err(package::PackageError::Files(_)) => {}
+        other => panic!("the rename onto a folder should fail: {other:?}"),
+    }
+    drop(package);
+    let mut reopened = Package::open(&course, &id).expect("the reopen drops the stuck journal");
+    assert_eq!(reopened.status().phase, Phase::Committed);
+    reopened
+        .deliver_now()
+        .expect("deliver the certified version");
+    assert_delivered(&reopened);
+}

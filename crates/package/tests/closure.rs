@@ -207,3 +207,30 @@ fn a_damaged_committed_file_stops_the_package_from_opening() {
         Err(package::PackageError::Data { .. })
     ));
 }
+
+#[test]
+fn a_duplicated_line_counts_as_a_change() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    repair_all(&mut package, "# theory\n# theory\n");
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::Fixed)],
+        vec![regression("theory", "correctness", "# theory")],
+    );
+    assert_eq!(
+        package.conditions().len(),
+        2,
+        "the added copy of a line is part of the diff"
+    );
+}
+
+#[test]
+fn conditions_lost_after_open_are_a_fault_not_a_clean_package() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    std::fs::remove_file(package.dir().join("conditions.json")).expect("lose the conditions");
+    assert!(matches!(package.next_action(), package::Action::Fault(_)));
+}

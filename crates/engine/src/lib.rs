@@ -362,12 +362,15 @@ fn admission_facts<D: JobDesk, L: Lab>(
                     .and_then(|run| run["exit_code"].as_i64())
                     == Some(0)
             });
-            let replay = present
-                && clean
-                && runs
-                    .replays(ctx.course, &committed(package, "code/"), &recorded)
-                    .unwrap_or(false);
-            (present, replay)
+            let replay = if present && clean {
+                runs.replays(ctx.course, &committed(package, "code/"), &recorded)
+            } else {
+                Ok(false)
+            };
+            match (present, replay) {
+                (true, Ok(replay)) => (true, replay),
+                _ => (false, false),
+            }
         }
         Err(_) => (false, false),
     };

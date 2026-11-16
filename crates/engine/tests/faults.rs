@@ -328,3 +328,18 @@ fn a_changed_check_takes_effect_on_a_ready_package() {
         "the delivered certificate binds the changed rule"
     );
 }
+
+#[test]
+fn a_post_commit_rename_that_never_finishes_still_delivers() {
+    let f = fixture();
+    committed(&f);
+    let blocked = f.course.dir().join("packages/P01/tailoring.json");
+    std::fs::create_dir_all(&blocked).expect("block tailoring.json with a folder");
+    let runs = OnFirstUse::new(|| Ok(Runs::new(FakeLab::default())));
+    assert_eq!(
+        run_with(&f, &working_agents(&f), &runs).expect("the loop ends"),
+        Outcome::Delivered(1)
+    );
+    let package = Package::open(&f.course, &f.id).expect("open P01");
+    assert!(package.read("delivered/v1/theory.md").is_some());
+}

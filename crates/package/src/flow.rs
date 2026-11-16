@@ -182,6 +182,14 @@ impl Package {
             Phase::Paused => return Action::Paused,
             Phase::Preparing => {}
         }
+        let decides = |path: &str| !path.contains('/') && path.ends_with(".json");
+        if state
+            .index
+            .keys()
+            .any(|path| decides(path) && self.read(path).is_none())
+        {
+            return Action::Fault("a committed record changed after the package opened");
+        }
         if self.order_end().is_some() {
             if self.order().number >= MAX_ORDERS {
                 return Action::Fault("a third order ended open");
@@ -437,7 +445,9 @@ impl Package {
                         writes.insert("pause.json".to_string(), json(&record));
                         next.phase = Phase::Paused;
                     }
-                    let replay_refusals = if named(admission::RUNS) {
+                    let replay_refusals = if named(admission::LAB) {
+                        self.replay_refusals()
+                    } else if named(admission::RUNS) {
                         self.replay_refusals() + 1
                     } else {
                         0

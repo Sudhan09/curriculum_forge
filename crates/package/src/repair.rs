@@ -166,6 +166,55 @@ fn reviewer_finding(text: &str, judged: &BTreeMap<String, String>) -> Finding {
 /// The source of a condition the dependency map raises: a document made from older code or runs.
 pub const DEPENDENCY: &str = "dependency";
 
+/// The most line pairs the ordered diff compares; past it every line between the common ends counts as changed.
+const DIFF_CELLS: usize = 4_000_000;
+
+/// The lines a change added or removed, by an ordered diff that keeps repeats, moves and spacing.
+fn changed_lines(before: &str, after: &str) -> Vec<String> {
+    let (old, new): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
+    let head = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let tail = old[head..]
+        .iter()
+        .rev()
+        .zip(new[head..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let (old, new) = (&old[head..old.len() - tail], &new[head..new.len() - tail]);
+    if old.len().saturating_mul(new.len()) > DIFF_CELLS {
+        return old
+            .iter()
+            .chain(new.iter())
+            .map(|l| (*l).to_string())
+            .collect();
+    }
+    let width = new.len() + 1;
+    let mut common = vec![0u32; (old.len() + 1) * width];
+    for i in (0..old.len()).rev() {
+        for j in (0..new.len()).rev() {
+            common[i * width + j] = if old[i] == new[j] {
+                common[(i + 1) * width + j + 1] + 1
+            } else {
+                common[(i + 1) * width + j].max(common[i * width + j + 1])
+            };
+        }
+    }
+    let (mut i, mut j, mut changed) = (0, 0, Vec::new());
+    while i < old.len() || j < new.len() {
+        if i < old.len() && j < new.len() && old[i] == new[j] {
+            (i, j) = (i + 1, j + 1);
+        } else if j < new.len()
+            && (i == old.len() || common[i * width + j + 1] >= common[(i + 1) * width + j])
+        {
+            changed.push(new[j].to_string());
+            j += 1;
+        } else {
+            changed.push(old[i].to_string());
+            i += 1;
+        }
+    }
+    changed
+}
+
 /// Whether a finding's evidence quotes a line the change added, altered or removed.
 fn quotes_a_change(change: &Change, evidence: &str) -> bool {
     let text = |bytes: &Option<Vec<u8>>| {
@@ -174,15 +223,7 @@ fn quotes_a_change(change: &Change, evidence: &str) -> bool {
             .map(|b| String::from_utf8_lossy(b).into_owned())
             .unwrap_or_default()
     };
-    let (before, after) = (text(&change.before), text(&change.after));
-    let lines = |s: &str| -> std::collections::BTreeSet<String> {
-        s.lines()
-            .map(|l| l.trim().to_string())
-            .filter(|l| !l.is_empty())
-            .collect()
-    };
-    let (old, new) = (lines(&before), lines(&after));
-    let changed: Vec<&String> = new.symmetric_difference(&old).collect();
+    let changed = changed_lines(&text(&change.before), &text(&change.after));
     evidence
         .lines()
         .map(str::trim)
@@ -382,6 +423,12 @@ impl Package {
 
     /// The repair's changed code and drafts, and its marks moved Open to Edited to Self-verified.
     pub(crate) fn repaired(&self, repair: Repair) -> (BTreeMap<String, Vec<u8>>, ConditionsFile) {
+        let handed: Vec<String> = repair
+            .files
+            .keys()
+            .filter(|path| path.starts_with("drafts/"))
+            .cloned()
+            .collect();
         let changed: BTreeMap<String, Vec<u8>> = repair
             .files
             .into_iter()
@@ -392,26 +439,34 @@ impl Package {
             })
             .collect();
         let mut conditions = self.conditions();
-        if !changed.is_empty() {
-            let edit = format!(
-                "changed {}",
-                changed.keys().cloned().collect::<Vec<_>>().join(", ")
-            );
-            for mark in &repair.marks {
-                let Some(c) = conditions.iter_mut().find(|c| c.number == mark.number) else {
-                    continue;
-                };
-                if c.status == ConditionStatus::Open {
-                    step(c, ConditionStatus::Edited, Actor::Repair, &edit);
-                }
-                if c.status == ConditionStatus::Edited {
-                    step(
-                        c,
-                        ConditionStatus::SelfVerified,
-                        Actor::Repair,
-                        &mark.evidence,
-                    );
-                }
+        let edit = format!(
+            "changed {}",
+            changed.keys().cloned().collect::<Vec<_>>().join(", ")
+        );
+        for mark in &repair.marks {
+            let Some(c) = conditions.iter_mut().find(|c| c.number == mark.number) else {
+                continue;
+            };
+            let refreshed = c.finding.source == DEPENDENCY
+                && handed.contains(&document_file(&c.finding.document));
+            if changed.is_empty() && !refreshed {
+                continue;
+            }
+            let how = if changed.is_empty() {
+                "handed in again from the current code and runs"
+            } else {
+                edit.as_str()
+            };
+            if c.status == ConditionStatus::Open {
+                step(c, ConditionStatus::Edited, Actor::Repair, how);
+            }
+            if c.status == ConditionStatus::Edited {
+                step(
+                    c,
+                    ConditionStatus::SelfVerified,
+                    Actor::Repair,
+                    &mark.evidence,
+                );
             }
         }
         (

@@ -169,3 +169,62 @@ fn a_document_made_from_older_runs_is_a_condition_until_it_is_refreshed() {
     );
     assert_eq!(package.next_action(), Action::Accept);
 }
+
+#[test]
+fn an_unchanged_document_handed_in_again_clears_its_dependency_condition() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    repair(&mut package, "code/double.py", "print(3 * 2)\n");
+    assert_eq!(package.next_action(), Action::Record);
+    package
+        .apply(StepOutcome::Recorded(package::Recordings {
+            runs: BTreeMap::from([("b".repeat(64), br#"{"exit_code": 0, "out": "6"}"#.to_vec())]),
+        }))
+        .expect("record again");
+    assert_eq!(package.next_action(), Action::Close);
+    package
+        .apply(StepOutcome::Closed(Closure {
+            verdicts: vec![common::verdict(1, package::Verdict::Fixed)],
+            ..Closure::default()
+        }))
+        .expect("close");
+    let dependency: Vec<_> = package
+        .conditions()
+        .into_iter()
+        .filter(|c| c.finding.source == package::DEPENDENCY)
+        .collect();
+    assert_eq!(dependency.len(), 3, "one per stale document");
+    assert_eq!(package.next_action(), Action::Repair);
+    let marks = dependency
+        .iter()
+        .map(|c| RepairMark {
+            number: c.number,
+            evidence: "outputs updated".to_string(),
+        })
+        .collect();
+    let files = package::DOCUMENTS
+        .iter()
+        .map(|kind| {
+            (
+                format!("drafts/{kind}.md"),
+                format!("# {kind}\n").into_bytes(),
+            )
+        })
+        .collect();
+    package
+        .apply(StepOutcome::Repaired(Repair { files, marks }))
+        .expect("refresh the documents");
+    assert!(package.stale().documents.is_empty());
+    package
+        .apply(StepOutcome::Closed(Closure::default()))
+        .expect("close");
+    assert!(
+        package
+            .conditions()
+            .iter()
+            .filter(|c| c.finding.source == package::DEPENDENCY)
+            .all(|c| c.status == package::ConditionStatus::Closed)
+    );
+    assert_eq!(package.next_action(), Action::Accept);
+}

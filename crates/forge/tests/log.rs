@@ -286,3 +286,11 @@ fn a_week_past_its_usage_target_is_logged() {
         std::fs::read_to_string(course.dir().join("packages/P01/log.jsonl")).expect("the log");
     assert_eq!(log.matches("usage_over_target").count(), 1, "flagged once");
 }
+
+#[test]
+fn a_panic_line_names_its_place_but_never_its_text() {
+    let line = forge::log::panic_line("theory says SECRET", "crates/engine/src/lib.rs:12");
+    assert!(line.contains("crates/engine/src/lib.rs:12"), "{line}");
+    assert!(line.contains("18 bytes"), "{line}");
+    assert!(!line.contains("SECRET"), "{line}");
+}
