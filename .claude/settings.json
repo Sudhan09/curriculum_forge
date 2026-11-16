@@ -1,9 +1,0 @@
-{
-  "sandbox": {
-    "excludedCommands": [
-      "./check.sh",
-      "podman",
-      "docker"
-    ]
-  }
-}

@@ -36,5 +36,8 @@
   ],
   "notify": "",
   "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
-  "claude": "claude"
+  "claude": "claude",
+  "sandbox_network_extra": {
+    "allowAllUnixSockets": true
+  }
 }
