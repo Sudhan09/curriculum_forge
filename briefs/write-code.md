@@ -9,6 +9,8 @@ pyproject.toml, its source and its tests.
 - Give the project one entry, out/code/main.py, that runs the tool on a small example and prints what it shows.
   Forge's lab runs it from code/, with code/ and code/src/ on the import path.
 - Don't run anything. Forge runs and records the code in its own lab after you hand in.
+- The lab holds Python's standard library, pytest, pytest-asyncio and the `tools` the plan lists, at those versions,
+  and nothing else; it has no network, so the code calls no outside service and its tests fake any.
 - Every run prints the same output each time: seed any randomness, and never print times, dates or memory addresses.
 - Code that needs something the lab lacks, such as a GPU or an API key, says so in a comment at its top.
 - `inputs/pictures.json` lists the pictures the documents will draw from main.py's run and the values each type

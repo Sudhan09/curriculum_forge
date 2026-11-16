@@ -2,5 +2,6 @@
 
 pub mod calibrate;
 pub mod import;
+pub mod lab;
 pub mod prior;
 pub mod proof;

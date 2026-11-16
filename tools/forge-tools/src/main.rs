@@ -4,7 +4,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: forge-tools import --weekly DIR --study-master DIR --out COURSE [--proof] | forge-tools import-prior --weekly DIR --packages DIR --out COURSE | forge-tools calibrate prepare --private DIR --course DIR | forge-tools calibrate score --private DIR --course DIR --modes FILE --date YYYY-MM-DD | forge-tools proof-report [--course DIR] WEEK...";
+const USAGE: &str = "usage: forge-tools import --weekly DIR --study-master DIR --out COURSE [--proof] | forge-tools import-prior --weekly DIR --packages DIR --out COURSE | forge-tools calibrate prepare --private DIR --course DIR | forge-tools calibrate score --private DIR --course DIR --modes FILE --date YYYY-MM-DD | forge-tools proof-report [--course DIR] WEEK... | forge-tools lab-image --course DIR --through WEEK";
 
 /// Runs calibrate prepare or score with its flags, and says what it did.
 fn calibrate(args: &[String]) -> Option<Result<String, Box<dyn std::error::Error>>> {
@@ -87,10 +87,43 @@ fn proof_report(args: &[String]) -> ExitCode {
     }
 }
 
+/// Builds the course's lab image for the weeks up to the one named, and pins it in the course's lab setup.
+fn lab_image(args: &[String]) -> ExitCode {
+    let flag = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|at| args.get(at + 1))
+    };
+    let (Some(dir), Some(through)) = (flag("--course"), flag("--through")) else {
+        let _written = writeln!(std::io::stderr(), "{USAGE}");
+        return ExitCode::from(2);
+    };
+    let tool = std::env::var("FORGE_CONTAINER_TOOL").unwrap_or_else(|_| "podman".to_string());
+    let built = course::Course::open(std::path::Path::new(dir))
+        .map_err(|e| e.to_string())
+        .and_then(|course| {
+            let week = course::PackageId::parse(&course, through).map_err(|e| e.to_string())?;
+            forge_tools::lab::build(&course, &week, &tool).map_err(|e| e.to_string())
+        });
+    match built {
+        Ok(image) => {
+            let _written = writeln!(std::io::stdout(), "the lab's python image is {image}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let _written = writeln!(std::io::stderr(), "forge-tools: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("proof-report") {
         return proof_report(&args);
+    }
+    if args.first().map(String::as_str) == Some("lab-image") {
+        return lab_image(&args);
     }
     if args.first().map(String::as_str) == Some("calibrate") {
         return match calibrate(&args) {
