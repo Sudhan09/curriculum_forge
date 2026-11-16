@@ -653,7 +653,7 @@ Status: Now
 | Slice | S1 |
 | Builds | next_action row 0a: up to 3 tailoring attempts while time before the deadline remains and the last attempt didn't report no change; a dead attempt counts as used; tailoring's files are capped by FORGE_TAILOR_DISK_MB and never touch the reserve; passing changes form a new certified version, a failing change is dropped; nothing after commit pauses |
 | Design links | Low-level design 5, After commit A3 |
-| Touches | crates/package, Cargo.toml, Cargo.lock |
+| Touches | crates/package, crates/engine/src, Cargo.toml, Cargo.lock |
 | Test first | `three_failed_tailoring_attempts_deliver_the_certified_version` |
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: tailor and deliver row |
