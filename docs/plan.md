@@ -1098,7 +1098,7 @@ Status: Now
 | Check | `cargo test -p checks -p repo-tests --locked` passes |
 | Bar comes from | Goals 31 and 32 |
 | Depends on | M5.4 |
-| Status | Now |
+| Status | Done |
 
 #### M6.2. Check word limits
 
@@ -1112,7 +1112,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | Goals 13 to 16; brief N8 |
 | Depends on | M6.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M6.3. Check lines and template shape
 
@@ -2077,6 +2077,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 21:36 | M5.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:52 | M5.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:53 | M5 | Main check passed | push |
+| 2026-11-16 22:03 | M6.1 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

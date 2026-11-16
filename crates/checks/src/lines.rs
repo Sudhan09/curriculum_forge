@@ -4,6 +4,7 @@ use crate::{Check, CheckFinding, CheckInputs};
 
 pub(crate) const CHECK: Check = Check {
     name: "lines",
+    rule: "Each document reaches the course's line target for it; blank lines don't count.",
     source: include_str!("lines.rs"),
     rule_data,
     run,

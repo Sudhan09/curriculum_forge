@@ -86,6 +86,8 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 /// One exact check: its name, its source text (hashed as its implementation) and the rule it applies.
 pub(crate) struct Check {
     pub name: &'static str,
+    /// The rule in words, for the Reviewer's brief while the check is in shadow mode.
+    pub rule: &'static str,
     pub source: &'static str,
     pub rule_data: fn(&CheckInputs) -> String,
     pub run: fn(&CheckInputs) -> Vec<CheckFinding>,
@@ -99,7 +101,7 @@ fn report(check: &Check, inputs: &CheckInputs, findings: Vec<CheckFinding>) -> C
         check: check.name.to_string(),
         implementation_hash: hash(check.source.as_bytes()),
         rule_data_hash: hash((check.rule_data)(inputs).as_bytes()),
-        mode: Mode::Shadow,
+        mode: mode_of(check),
         judged: inputs.hashes.clone(),
         passed: findings.is_empty(),
         findings,
@@ -151,10 +153,132 @@ pub fn run_as(
     run_one(
         &Check {
             name,
+            rule: "",
             source: "",
             rule_data: |_| String::new(),
             run,
         },
         inputs,
     )
+}
+
+/// One check's A/B result against Sol on hand-marked texts, as forge-tools calibrate writes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckRecord {
+    pub check: String,
+    pub mode: Mode,
+    /// The check's implementation hash when it was calibrated; empty before its first calibration.
+    pub implementation_hash: String,
+    pub texts: u32,
+    pub check_right: u32,
+    pub sol_right: u32,
+    pub check_ms: u64,
+    pub sol_ms: u64,
+    pub sol_model: String,
+    pub sol_effort: String,
+    pub date: String,
+    pub evidence_hash: String,
+}
+
+/// The least hand-marked texts a calibration needs (goal 32).
+pub const LEAST_TEXTS: u32 = 10;
+
+impl CheckRecord {
+    /// Whether this record lets its check judge: at least 10 texts, right more often than Sol, faster, on this code.
+    pub fn beats_sol(&self, implementation_hash: &str) -> bool {
+        self.mode == Mode::Judging
+            && self.texts >= LEAST_TEXTS
+            && self.check_right > self.sol_right
+            && self.check_ms < self.sol_ms
+            && self.implementation_hash == implementation_hash
+    }
+
+    /// The record of a check never calibrated: shadow, with no numbers.
+    fn uncalibrated(check: &str) -> CheckRecord {
+        CheckRecord {
+            check: check.to_string(),
+            mode: Mode::Shadow,
+            implementation_hash: String::new(),
+            texts: 0,
+            check_right: 0,
+            sol_right: 0,
+            check_ms: 0,
+            sol_ms: 0,
+            sol_model: String::new(),
+            sol_effort: String::new(),
+            date: String::new(),
+            evidence_hash: String::new(),
+        }
+    }
+}
+
+/// crates/checks/modes.json, embedded when forge is built.
+const MODES: &str = include_str!("../modes.json");
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModesFile {
+    schema: u32,
+    records: Vec<CheckRecord>,
+}
+
+/// Every record in modes.json as written, including any for a check that no longer exists.
+pub fn records() -> Vec<CheckRecord> {
+    serde_json::from_str::<ModesFile>(MODES)
+        .ok()
+        .filter(|file| file.schema == 1)
+        .map(|file| file.records)
+        .unwrap_or_default()
+}
+
+/// Each check's record; a check without one in modes.json is shadow.
+pub fn list() -> Vec<CheckRecord> {
+    let written = records();
+    CHECKS
+        .iter()
+        .map(|check| {
+            written
+                .iter()
+                .find(|r| r.check == check.name)
+                .cloned()
+                .unwrap_or_else(|| CheckRecord::uncalibrated(check.name))
+        })
+        .collect()
+}
+
+/// Each check's current implementation hash, by name.
+pub fn implementation_hashes() -> BTreeMap<String, String> {
+    CHECKS
+        .iter()
+        .map(|check| (check.name.to_string(), hash(check.source.as_bytes())))
+        .collect()
+}
+
+/// A check judges only while its record beats Sol on its current code; otherwise it is shadow.
+fn mode_of(check: &Check) -> Mode {
+    let current = hash(check.source.as_bytes());
+    let judging = records()
+        .iter()
+        .any(|r| r.check == check.name && r.beats_sol(&current));
+    if judging { Mode::Judging } else { Mode::Shadow }
+}
+
+/// A rule a check doesn't judge yet, which the Reviewer judges in its place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShadowRule {
+    pub check: &'static str,
+    pub rule: &'static str,
+}
+
+/// The rules whose checks are in shadow mode, for the Reviewer's brief.
+pub fn shadow_rules() -> Vec<ShadowRule> {
+    CHECKS
+        .iter()
+        .filter(|check| mode_of(check) == Mode::Shadow)
+        .map(|check| ShadowRule {
+            check: check.name,
+            rule: check.rule,
+        })
+        .collect()
 }

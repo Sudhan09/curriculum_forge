@@ -802,3 +802,28 @@ fn the_desk_hook_runs_the_stop_check() {
         "skill/hooks.json runs forge stop-check on Stop"
     );
 }
+
+#[test]
+fn a_judging_check_has_a_current_record_that_beats_sol() {
+    let current = checks::implementation_hashes();
+    let records = checks::records();
+    for name in current.keys() {
+        let count = records.iter().filter(|r| r.check == *name).count();
+        assert_eq!(
+            count, 1,
+            "crates/checks/modes.json needs one record for {name}"
+        );
+    }
+    for record in &records {
+        let hash = current
+            .get(&record.check)
+            .unwrap_or_else(|| panic!("modes.json names no check called {}", record.check));
+        if record.mode == checks::Mode::Judging {
+            assert!(
+                record.beats_sol(hash),
+                "{} judges without a current record that beats Sol: calibrate it again or set it to shadow",
+                record.check
+            );
+        }
+    }
+}

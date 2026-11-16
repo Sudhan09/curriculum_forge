@@ -43,6 +43,7 @@ version = "0.1.0"
 dependencies = [
  "course",
  "serde",
+ "serde_json",
  "sha2",
  "testkit",
 ]
@@ -279,6 +280,7 @@ name = "repo-tests"
 version = "0.1.0"
 dependencies = [
  "agents",
+ "checks",
  "recording",
  "serde_json",
 ]
