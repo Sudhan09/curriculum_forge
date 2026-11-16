@@ -83,7 +83,8 @@ impl Package {
         }
         let mut bytes = serde_json::to_vec_pretty(&ledger).unwrap_or_default();
         bytes.push(b'\n');
-        let next = self.state.clone();
+        let mut next = self.state.clone();
+        next.usage_steps += 1;
         self.commit(&BTreeMap::from([("usage.json".to_string(), bytes)]), next)
     }
 

@@ -4,6 +4,8 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use agents::{
@@ -428,4 +430,57 @@ fn a_pipe_in_the_staging_folder_never_blocks_a_reply() {
         Submitted::Accepted,
         "an unlisted pipe is never opened"
     );
+}
+
+/// Makes a pipe at a path, as mkfifo does.
+fn make_pipe(path: &std::path::Path) {
+    let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).expect("a path");
+    // SAFETY: name is a valid NUL-ended path that outlives the call.
+    let made = unsafe { libc::mkfifo(name.as_ptr(), 0o644) };
+    assert_eq!(made, 0, "mkfifo");
+}
+
+#[test]
+fn a_pipe_swapped_in_while_handing_in_never_blocks() {
+    let s = setup();
+    for round in 0..30_u64 {
+        let mut job = request();
+        job.step = 100 + round;
+        let ticket = posted(&s, &job);
+        let window = FileDesk::new(s.course.path());
+        window
+            .take(&format!("window-{round}"), "codex", 1_000)
+            .expect("take");
+        write_theory(&ticket, "# Theory\n");
+        let target = ticket.staging_folder.join("out/drafts/theory.md");
+        let stop = Arc::new(AtomicBool::new(false));
+        let swapper = {
+            let (stop, target) = (Arc::clone(&stop), target.clone());
+            std::thread::spawn(move || {
+                let (pipe, plain) = (
+                    target.with_extension("pipe"),
+                    target.with_extension("plain"),
+                );
+                while !stop.load(Ordering::Relaxed) {
+                    make_pipe(&pipe);
+                    fs::rename(&pipe, &target).expect("swap a pipe in");
+                    fs::write(&plain, "# Theory\n").expect("a plain file");
+                    fs::rename(&plain, &target).expect("swap the file back");
+                }
+            })
+        };
+        let (sent, got) = std::sync::mpsc::channel();
+        let (course, job_id) = (s.course.path().to_path_buf(), ticket.job_id.clone());
+        std::thread::spawn(move || {
+            let submitted = FileDesk::new(&course).submit(&job_id, &theory_reply());
+            let _ended = sent.send(submitted.is_ok());
+        });
+        let answered = got.recv_timeout(Duration::from_secs(10));
+        stop.store(true, Ordering::Relaxed);
+        swapper.join().expect("the swapper ends");
+        assert!(
+            answered.is_ok(),
+            "round {round}: the hand-in hung on a pipe swapped in after its check"
+        );
+    }
 }

@@ -284,11 +284,21 @@ impl FileDesk {
 }
 
 /// A file's bytes, only when it is a plain file: never a link, a pipe or a device, which could hang or leave the folder.
+/// It opens without following a link or waiting on a pipe, then checks and reads that same open file.
 fn read_plain(path: &Path) -> Option<Vec<u8>> {
-    fs::symlink_metadata(path)
-        .ok()
-        .filter(|m| m.file_type().is_file())
-        .and_then(|_| fs::read(path).ok())
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    Some(bytes)
 }
 
 /// Every file in the job's staging folder with its hash, so a refusal is remembered only for the files it judged.

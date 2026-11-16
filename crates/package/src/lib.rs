@@ -105,6 +105,9 @@ pub struct State {
     pub package: String,
     pub phase: Phase,
     pub step: u64,
+    /// The steps that only recorded usage; a job id counts the other steps, so recording usage never moves it.
+    #[serde(default)]
+    pub usage_steps: u64,
     pub requested: bool,
     pub version: u32,
     pub index: BTreeMap<String, String>,
@@ -205,6 +208,7 @@ impl Package {
                     package: id.as_str().to_string(),
                     phase: Phase::Preparing,
                     step: 0,
+                    usage_steps: 0,
                     requested: false,
                     version: 0,
                     index: BTreeMap::new(),
@@ -252,6 +256,11 @@ impl Package {
     /// The committed state; changed only by a commit.
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// The steps that moved the package's work, leaving out usage records; job ids are made from it.
+    pub fn work_step(&self) -> u64 {
+        self.state.step - self.state.usage_steps
     }
 
     /// Phase, step and request, read without changing anything.

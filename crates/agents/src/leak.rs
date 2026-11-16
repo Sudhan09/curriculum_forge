@@ -133,6 +133,7 @@ fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
         if body.is_empty()
             || body.starts_with('#')
             || body.starts_with("```")
+            || body.starts_with("~~~")
             || body.starts_with('|')
         {
             flush(&mut paragraph, &mut split);

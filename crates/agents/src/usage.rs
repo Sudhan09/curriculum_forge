@@ -236,12 +236,20 @@ fn read_session(text: &str, job_id: &str, since_unix: u64) -> Found {
         }
     }
     let mut since_last_response = false;
+    let mut turn = String::new();
     for line in &own {
+        let named = turn_of(line);
+        if !named.is_empty() {
+            turn = named;
+        }
         if unix_seconds(line).is_some_and(|at| at < since_unix) {
             continue;
         }
         if tool_line(line) && names(&line.to_string(), job_id) {
             since_last_response = true;
+            if !turn.is_empty() && !found.helper_turns.contains(&turn) {
+                found.window_turns.insert(turn.clone());
+            }
         }
         if line["type"] == "token_usage_record" {
             let turn = turn_of(line);
@@ -328,8 +336,8 @@ pub fn read_codex(folders: &[PathBuf], job_id: &str, posted_unix: u64) -> JobUsa
         (true, false, tokens) => Reading::Known(tokens.unwrap_or_default()),
     };
     let window = match (window, window_open) {
-        (None, _) => Reading::Unknown,
-        (Some(_), true) => Reading::Pending,
+        (_, true) => Reading::Pending,
+        (None, false) => Reading::Unknown,
         (Some(tokens), false) => Reading::Known(tokens),
     };
     JobUsage { helper, window }

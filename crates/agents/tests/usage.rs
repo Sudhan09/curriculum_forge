@@ -119,3 +119,12 @@ fn a_window_still_in_its_turn_is_pending() {
         "the turn that handed the job in may still log tokens for it"
     );
 }
+
+#[test]
+fn a_later_turn_that_names_the_job_keeps_the_window_pending_before_its_first_tokens() {
+    assert_eq!(
+        read_codex(&logs(), "P03-v1-0006-review-a1", 0).window,
+        Reading::Pending,
+        "the first turn ended, but the second named the job and hasn't logged its tokens yet"
+    );
+}

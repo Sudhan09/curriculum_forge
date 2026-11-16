@@ -267,3 +267,49 @@ fn recording_usage_never_moves_the_step_a_restarted_job_is_named_from() {
         "the first job after a restart is named from the state it opened with"
     );
 }
+
+fn usage_entries(f: &Fixture, job_id: &str) -> usize {
+    Package::open(&f.course, &f.id)
+        .expect("open P01")
+        .usage_ledger()
+        .entries
+        .iter()
+        .filter(|e| e.session_id == job_id)
+        .count()
+}
+
+#[test]
+fn a_paused_package_still_records_its_jobs_usage() {
+    let f = fixture();
+    f.desk.delay("write-theory", vec![JobState::RefusedTwice]);
+    f.desk.delay("write-theory", vec![JobState::RefusedTwice]);
+    assert_eq!(run(&f), Outcome::Paused);
+    let job_id = "P01-v1-0009-write-code-a1";
+    plant_ended_job(&f, job_id);
+    let step = Package::open(&f.course, &f.id)
+        .expect("open P01")
+        .work_step();
+    assert_eq!(run(&f), Outcome::Paused);
+    assert_eq!(
+        usage_entries(&f, job_id),
+        2,
+        "helper and window, while paused"
+    );
+    assert_eq!(
+        Package::open(&f.course, &f.id)
+            .expect("open P01")
+            .work_step(),
+        step,
+        "recording usage never moves the step job ids are made from"
+    );
+}
+
+#[test]
+fn a_delivered_package_still_records_its_jobs_usage() {
+    let f = fixture();
+    assert_eq!(run(&f), Outcome::Delivered(1));
+    let job_id = "P01-v1-0009-write-code-a1";
+    plant_ended_job(&f, job_id);
+    assert_eq!(run(&f), Outcome::Delivered(1));
+    assert_eq!(usage_entries(&f, job_id), 2);
+}

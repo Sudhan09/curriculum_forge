@@ -315,7 +315,8 @@ impl Api {
                 continue;
             };
             let jobs = fs::read_dir(folder.join("sessions")).map_or(0, Iterator::count);
-            mark.push_str(&format!("{}:{}:{jobs};", entry.id, state.step));
+            let work = state.step - state.usage_steps;
+            mark.push_str(&format!("{}:{work}:{jobs};", entry.id));
         }
         let folder = self.settings.desk_dir.join(".forge-stop-checks");
         let key = format!("{}\n{window}", course.dir().display());
