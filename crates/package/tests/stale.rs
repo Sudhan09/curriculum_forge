@@ -260,3 +260,34 @@ fn a_check_step_keeps_the_replay_report_its_checks_judged() {
         "each check step keeps the report it judged with"
     );
 }
+
+#[test]
+fn two_sections_one_check_flags_become_two_conditions() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    written(&mut package);
+    let finding = |section: &str| serde_json::json!({"document": "theory", "section": section, "what": "Words: too long", "fix": "say less"});
+    let report = serde_json::json!({
+        "schema": 1,
+        "check": "words",
+        "implementation_hash": "i",
+        "rule_data_hash": "r",
+        "mode": "judging",
+        "judged": {},
+        "passed": false,
+        "findings": [finding("Concept 1"), finding("Concept 2"), finding("Concept 1")],
+    });
+    package
+        .apply(StepOutcome::Examined(package::Examination {
+            reports: BTreeMap::from([("words".to_string(), report.to_string().into_bytes())]),
+            ..Default::default()
+        }))
+        .expect("examine");
+    package.apply(StepOutcome::Merged).expect("merge");
+    let sections: Vec<String> = package
+        .conditions()
+        .iter()
+        .map(|c| c.finding.section.clone())
+        .collect();
+    assert_eq!(sections, ["Concept 1", "Concept 2"]);
+}

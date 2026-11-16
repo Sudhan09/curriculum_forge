@@ -161,6 +161,7 @@ fn page_report(course: &Course, inputs: &CheckInputs) -> CheckReport {
                     .find(|kind| f.0.contains(&format!("the {kind} document")))
                     .map(|kind| (*kind).to_string())
                     .unwrap_or_default(),
+                section: f.0.clone(),
                 what: f.0,
                 fix: "change the drafts so the assembled page passes".to_string(),
             })
@@ -191,6 +192,7 @@ fn runs_report(runs: &BTreeMap<String, Vec<u8>>, inputs: &CheckInputs) -> CheckR
                 .and_then(|run| run["exit_code"].as_i64());
             (code != Some(0)).then(|| CheckFinding {
                 document: "code".to_string(),
+                section: path.clone(),
                 what: format!(
                     "{path} exited with code {}",
                     code.map_or_else(|| "none".to_string(), |c| c.to_string())
@@ -908,6 +910,7 @@ mod tests {
         let findings = if crashed {
             vec![CheckFinding {
                 document: String::new(),
+                section: String::new(),
                 what: format!("the {check} check crashed"),
                 fix: String::new(),
             }]

@@ -97,6 +97,8 @@ struct StoredFinding {
     #[serde(default)]
     document: String,
     #[serde(default)]
+    section: String,
+    #[serde(default)]
     what: String,
     #[serde(default)]
     fix: String,
@@ -110,6 +112,7 @@ fn parse_report(bytes: &[u8]) -> StoredReport {
         judged: BTreeMap::new(),
         findings: vec![StoredFinding {
             document: String::new(),
+            section: String::new(),
             what: "the check's report is unreadable".to_string(),
             fix: "run the check again".to_string(),
         }],
@@ -126,7 +129,8 @@ impl StoredReport {
         self.findings
             .iter()
             .map(|f| {
-                let mut finding = Finding::new(check, &f.document, "", check, &f.what, &f.fix);
+                let mut finding =
+                    Finding::new(check, &f.document, &f.section, check, &f.what, &f.fix);
                 finding.judged = self.judged.clone();
                 finding
             })

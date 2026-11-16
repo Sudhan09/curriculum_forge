@@ -1112,7 +1112,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | Goals 13 to 16; brief N8 |
 | Depends on | M6.1 |
-| Status | Now |
+| Status | Done |
 
 #### M6.3. Check lines and template shape
 
@@ -1126,7 +1126,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | Goals 1 to 4 and 21 to 24; brief N7, N10 |
 | Depends on | M6.2 |
-| Status | Waiting |
+| Status | Now |
 
 #### M6.4. Check plan coverage
 
@@ -2079,6 +2079,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 21:52 | M5.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:53 | M5 | Main check passed | push |
 | 2026-11-16 22:03 | M6.1 | Done in 1 attempt(s) | commit |
+| 2026-11-16 22:06 | M6.2 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

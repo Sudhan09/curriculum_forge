@@ -25,6 +25,7 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
         let Some(text) = inputs.document(kind) else {
             findings.push(CheckFinding {
                 document: kind.clone(),
+                section: String::new(),
                 what: format!("the {kind} document is missing"),
                 fix: format!("write the {kind} document"),
             });
@@ -34,6 +35,7 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
         if lines < *target {
             findings.push(CheckFinding {
                 document: kind.clone(),
+                section: String::new(),
                 what: format!("{kind} has {lines} lines; its target is {target}"),
                 fix: format!("add {} lines of teaching to {kind}", target - lines),
             });

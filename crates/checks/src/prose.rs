@@ -1,0 +1,189 @@
+//! Reads a document's prose: the paragraphs a learner reads, with the headings above them.
+
+/// One paragraph of prose: where it starts, its words' text, and the headings it sits under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Paragraph {
+    pub line: usize,
+    pub text: String,
+    pub h2: String,
+    pub h3: String,
+    /// It comes before any code, step or rule line in its section: the section's opening.
+    pub opening: bool,
+}
+
+impl Paragraph {
+    /// The section a finding names: the nearest heading above.
+    pub fn section(&self) -> &str {
+        if self.h3.is_empty() {
+            &self.h2
+        } else {
+            &self.h3
+        }
+    }
+}
+
+/// The words in text: tokens with a letter or digit.
+pub(crate) fn words(text: &str) -> usize {
+    text.split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .count()
+}
+
+/// The text's sentences, ended by ".", "!" or "?" before a space or the end.
+pub(crate) fn sentences(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        if matches!(c, '.' | '!' | '?') && chars.peek().is_none_or(|(_, n)| n.is_whitespace()) {
+            found.push(&text[start..=at]);
+            start = at + 1;
+        }
+    }
+    if !text[start..].trim().is_empty() {
+        found.push(&text[start..]);
+    }
+    found
+}
+
+/// A line without its quote marks, callout marker and HTML tags; a summary's own text goes too.
+fn plain(line: &str) -> String {
+    let mut rest = line.trim_start();
+    while let Some(after) = rest.strip_prefix('>') {
+        rest = after.trim_start();
+    }
+    if rest.starts_with("[!") {
+        rest = rest.split_once(']').map_or("", |(_, after)| after);
+        rest = rest.trim_start_matches(['-', '+']);
+    }
+    let mut out = String::new();
+    let mut text = rest;
+    while let Some(open) = text.find('<') {
+        out.push_str(&text[..open]);
+        let tail = &text[open..];
+        let Some(close) = tail.find('>') else {
+            out.push_str(tail);
+            text = "";
+            break;
+        };
+        text = if tail.starts_with("<summary>") {
+            tail.find("</summary>")
+                .map_or("", |end| &tail[end + "</summary>".len()..])
+        } else {
+            &tail[close + 1..]
+        };
+    }
+    out.push_str(text);
+    out
+}
+
+/// The text a reader reads in a line: no code spans, no link targets.
+fn readable(line: &str) -> String {
+    let no_code: String = line.split('`').step_by(2).collect::<Vec<_>>().join(" ");
+    let mut out = String::new();
+    let mut rest = no_code.as_str();
+    while let Some(at) = rest.find("](") {
+        out.push_str(&rest[..at]);
+        rest = rest[at + 2..]
+            .split_once(')')
+            .map_or("", |(_, after)| after);
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_list_item(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("- ")
+        || line.starts_with("* ")
+        || line.starts_with("+ ")
+        || line
+            .split_once(". ")
+            .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Whether a line is a short instruction that never counts: a step label, Write: or Done when:.
+fn is_instruction(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("**Step ") || line.starts_with("Write:") || line.starts_with("Done when:")
+}
+
+/// Every prose paragraph of a Markdown document; code, output, tables, headings, list items and instructions are left out.
+pub(crate) fn paragraphs(document: &str) -> Vec<Paragraph> {
+    let mut found = Vec::new();
+    let (mut h2, mut h3) = (String::new(), String::new());
+    let mut opening = true;
+    let mut fenced = false;
+    let mut in_list = false;
+    let mut current: Option<Paragraph> = None;
+    let end = |current: &mut Option<Paragraph>, found: &mut Vec<Paragraph>| {
+        if let Some(p) = current.take().filter(|p| words(&p.text) > 0) {
+            found.push(p);
+        }
+    };
+    for (n, raw) in document.lines().enumerate() {
+        let line = plain(raw);
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            fenced = !fenced;
+            end(&mut current, &mut found);
+            opening = false;
+            continue;
+        }
+        if fenced {
+            continue;
+        }
+        if trimmed.starts_with('#') && trimmed.trim_start_matches('#').starts_with(' ') {
+            end(&mut current, &mut found);
+            let level = trimmed.chars().take_while(|c| *c == '#').count();
+            let title = trimmed.trim_start_matches('#').trim().to_string();
+            match level {
+                1 | 2 => (h2, h3) = (title, String::new()),
+                _ => h3 = title,
+            }
+            opening = true;
+            in_list = false;
+            continue;
+        }
+        if trimmed.is_empty() {
+            end(&mut current, &mut found);
+            in_list = false;
+            continue;
+        }
+        if trimmed.chars().all(|c| matches!(c, '-' | '*' | '_')) && trimmed.len() >= 3 {
+            end(&mut current, &mut found);
+            opening = false;
+            continue;
+        }
+        if trimmed.starts_with('|') || is_instruction(trimmed) {
+            end(&mut current, &mut found);
+            if is_instruction(trimmed) {
+                opening = false;
+            }
+            continue;
+        }
+        if is_list_item(trimmed) || (in_list && raw.starts_with(' ')) {
+            end(&mut current, &mut found);
+            in_list = true;
+            continue;
+        }
+        let text = readable(trimmed);
+        match current.as_mut() {
+            Some(p) => {
+                p.text.push(' ');
+                p.text.push_str(&text);
+            }
+            None => {
+                current = Some(Paragraph {
+                    line: n + 1,
+                    text,
+                    h2: h2.clone(),
+                    h3: h3.clone(),
+                    opening,
+                });
+            }
+        }
+    }
+    end(&mut current, &mut found);
+    found
+}

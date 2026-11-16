@@ -1,6 +1,8 @@
 //! Runs every exact check as a pure function, each with its mode (judging or shadow).
 
 mod lines;
+mod prose;
+mod words;
 
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
@@ -22,6 +24,9 @@ pub enum Mode {
 #[serde(deny_unknown_fields)]
 pub struct CheckFinding {
     pub document: String,
+    /// The concept or part heading it is in, never a line number, so its condition keeps one id.
+    #[serde(default)]
+    pub section: String,
     pub what: String,
     pub fix: String,
 }
@@ -93,7 +98,7 @@ pub(crate) struct Check {
     pub run: fn(&CheckInputs) -> Vec<CheckFinding>,
 }
 
-const CHECKS: &[Check] = &[lines::CHECK];
+const CHECKS: &[Check] = &[lines::CHECK, words::CHECK];
 
 fn report(check: &Check, inputs: &CheckInputs, findings: Vec<CheckFinding>) -> CheckReport {
     CheckReport {
@@ -117,6 +122,7 @@ pub(crate) fn run_one(check: &Check, inputs: &CheckInputs) -> CheckReport {
             inputs,
             vec![CheckFinding {
                 document: String::new(),
+                section: String::new(),
                 what: format!("the {} check crashed", check.name),
                 fix: "nothing in the package; the check itself is logged for the owner".to_string(),
             }],
