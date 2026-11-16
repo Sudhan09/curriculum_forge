@@ -310,7 +310,7 @@ Status: Now
 | Check | `cargo test -p repo-tests --locked` passes |
 | Bar comes from | The owner's comment rule; low-level design 10, starter files |
 | Depends on | M1.1 |
-| Status | Now |
+| Status | Owner |
 
 #### M1.3. Add the web starter and the web group
 
@@ -1892,6 +1892,7 @@ The build loop adds one line after each commit and each push.
 | Date and time | Task | What happened | Commit or push |
 | --- | --- | --- | --- |
 | 2026-11-16 16:11 | M1.1 | Done in 1 attempt(s) | commit |
+| 2026-11-16 16:21 | M1.2 | The agent reported BLOCKED. Read .loop/run/attempts/M1.2-1.md | commit |
 
 ## Approval
 
