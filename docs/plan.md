@@ -1042,7 +1042,7 @@ Status: Now
 | Slice | S4 |
 | Builds | RecordingId over every declared input (code tree hash, entry and arguments, environment, image digest, each service's digest and seed hash, recorder version); an existing recording with that id is reused; a missing or corrupt recording is made again once |
 | Design links | Low-level design 5 (RecordingId) and 7 (BadRecording) |
-| Touches | crates/recording, crates/runs, Cargo.toml, Cargo.lock |
+| Touches | crates/recording, crates/runs, crates/engine, Cargo.toml, Cargo.lock |
 | Test first | `a_changed_fixture_or_argument_changes_the_id` |
 | Check | `cargo test -p recording -p runs --locked` passes |
 | Bar comes from | Low-level design 9, Recording inputs row |
@@ -1267,7 +1267,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S6 |
-| Builds | The Write step: the code and its tests first, recorded by the engine; then one session per document in the order Theory, Practical, Answers. After each hand-in the engine runs the exact checks on the staged files and resumes the same session with every failure, at most twice; what still fails becomes a condition at Examine |
+| Builds | The Write step: the code and its tests first, recorded by the engine, and a recording that comes back bad twice sends the code back to its writer; then one session per document in the order Theory, Practical, Answers. After each hand-in the engine runs the exact checks on the staged files and resumes the same session with every failure, at most twice; what still fails becomes a condition at Examine |
 | Design links | Low-level design 5, Preparation step 2 |
 | Touches | crates/agents, crates/engine, briefs, Cargo.toml, Cargo.lock |
 | Test first | `a_writer_is_resumed_with_check_failures_at_most_twice` |
@@ -2001,6 +2001,7 @@ decision according to my principles").
 | 2026-11-16 | M4.5 run 4, opened with the learner's own words, "$forge make package P01": the window went straight to next_job, since the skill never says to start the package the learner names, and passed P01 as next_job's course, whose input had no description; forge answered with a course error and the window stopped as the skill says | Delegated | Fix card M4.10 before M4.5: the skill starts a named package with start_package before the loop, and "continue" goes straight to the loop; every tool's course input says it is the course folder, left out to use the learner's course, and the skill leaves it out |
 | 2026-11-16 | M4.5 runs 5 to 7: run 5 started P01 itself but stopped after two jobs, asking the learner to say continue; with the desk's skill telling the window every job is approved in advance, run 6 stopped after four, and run 7 delivered P01 in one turn. Run 6's pause came from the test: an engine left from run 5 watched a course folder swapped under it. In run 7 a Stop hook running a prototype check fired once and let the window stop after delivery | Delegated | Fix card M4.11 before M4.5: the skill says every job is approved in advance, and forge stop-check, run by the window's Stop hook in Codex and Claude Code, keeps the window going while a started package moves, once per move, so a plan limit still ends the loop. M12.6's README installs and trusts the hook files. Run 8 uses the committed skill and the real stop check on a fresh course, after stopping every engine left from earlier runs |
 | 2026-11-16 | M5.1: the skeleton's lab already runs with no network, a read-only root and code, and time and memory limits, but its run folder takes any amount of disk (a probe wrote 300 MB), and forge keeps every byte a run prints (a probe printed 50 MB) | Delegated | M5.1 also bounds both: a run whose run folder passes 256 MB is stopped, printed output past 1 MB is cut, and the run's result says it was cut, which its recording keeps as truncated. M5.1 also touches crates/testkit for the fake lab's result |
+| 2026-11-16 | M5.2: the skeleton's recording id covered the code, entry, image and recorder but not the arguments, the environment or the lab services; record_package always ran the lab, since it never saw the package's earlier recordings; and nothing yet sends the code back when a recording comes back bad twice | Delegated | M5.2 builds RecordingInputs in recording, whose id hashes every declared input. The engine's Record step hands record_package the committed runs/ beside code/, which the design calls the snapshot; a recording whose id and contents check out is reused, and a bad one is recorded again once, then the lab answers BadRecording. M5.2 also touches crates/engine for that one call. Sending the code back after BadRecording joins M7.1's Write step |
 
 ## 10. Progress log
 
