@@ -51,12 +51,28 @@ fn code_lines(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<Stri
         .collect()
 }
 
+/// How many brackets a line opens, less those it closes.
+fn bracket_balance(line: &str) -> i64 {
+    line.chars()
+        .map(|c| match c {
+            '(' | '[' | '{' => 1,
+            ')' | ']' | '}' => -1,
+            _ => 0,
+        })
+        .sum()
+}
+
 /// The lines of a hint's code that go past signatures, fields, docstrings and `...` bodies.
 fn hint_bodies(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<usize> {
     let mut found = Vec::new();
     let mut in_docstring = false;
+    let mut open_signature = 0;
     for n in start + 1..end {
         let line = unquote(doc.lines[n], depth).trim();
+        if open_signature > 0 {
+            open_signature += bracket_balance(line);
+            continue;
+        }
         let quotes = line.matches("\"\"\"").count() + line.matches("'''").count();
         if in_docstring || line.starts_with("\"\"\"") || line.starts_with("'''") {
             if quotes % 2 == 1 {
@@ -64,7 +80,12 @@ fn hint_bodies(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<usi
             }
             continue;
         }
-        if !line.is_empty() && !is_signature(line) {
+        if ["def ", "async def ", "class "]
+            .iter()
+            .any(|s| line.starts_with(s))
+        {
+            open_signature = bracket_balance(line).max(0);
+        } else if !line.is_empty() && !is_signature(line) {
             found.push(n);
         }
     }

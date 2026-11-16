@@ -1224,7 +1224,7 @@ Status: Now
 | Check | `FORGE_REQUIRE_PRIVATE=1 cargo test -p checks --test accepted_weeks --locked` passes |
 | Bar comes from | Pitch, New risks: checks fight the templates |
 | Depends on | M6.9 |
-| Status | Now |
+| Status | Done |
 
 #### M6.11. Build the calibration tool
 
@@ -1238,7 +1238,7 @@ Status: Now
 | Check | `cargo test -p forge-tools --locked` passes |
 | Bar comes from | Goal 32 |
 | Depends on | M6.10 |
-| Status | Waiting |
+| Status | Now |
 
 #### M6.12. Calibrate the checks against Sol
 
@@ -2103,6 +2103,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 22:58 | M6.7 | Done in 1 attempt(s) | commit |
 | 2026-11-16 23:13 | M6.8 | Done in 1 attempt(s) | commit |
 | 2026-11-16 23:15 | M6.9 | Done in 1 attempt(s) | commit |
+| 2026-11-16 23:25 | M6.10 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

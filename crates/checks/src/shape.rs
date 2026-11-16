@@ -18,7 +18,7 @@ pub(crate) const CHECK: Check = Check {
 };
 
 /// The repo's G1 layout for the agreed study_master engine: each document's headings, in order.
-const LAYOUT: [(&str, &[&str]); 3] = [
+const LAYOUT: [(&str, &[&str]); 4] = [
     (
         "theory",
         &[
@@ -59,6 +59,15 @@ const LAYOUT: [(&str, &[&str]); 3] = [
             "## Gauntlet debriefs",
             "## Follow-up answers",
             "## Mock reference",
+            "## How these answers were checked",
+        ],
+    ),
+    (
+        "capstone answers",
+        &[
+            r"# (?:Week \d+|P[FR]-\d+) Answers",
+            "## Navigate answer keys",
+            "## Break it debriefs",
             "## How these answers were checked",
         ],
     ),
@@ -195,7 +204,14 @@ fn finding(kind: &str, section: &str, problems: &[String]) -> CheckFinding {
 
 fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
     let mut findings = Vec::new();
-    for (kind, layout) in PATTERNS.iter() {
+    let capstone = inputs.plan.as_ref().is_some_and(|p| p.kind == "capstone");
+    for (layout_name, layout) in PATTERNS.iter() {
+        let kind = match *layout_name {
+            "capstone answers" if capstone => "answers",
+            "answers" if capstone => continue,
+            "capstone answers" => continue,
+            other => other,
+        };
         let Some(text) = inputs.document(kind) else {
             continue;
         };
@@ -204,7 +220,7 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
         if !problems.is_empty() {
             findings.push(finding(kind, "", &problems));
         }
-        if *kind != "theory" {
+        if kind != "theory" {
             continue;
         }
         for (title, first, end) in doc.sections(2) {

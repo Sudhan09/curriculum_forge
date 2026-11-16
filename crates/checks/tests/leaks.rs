@@ -133,3 +133,20 @@ fn every_bug_needs_its_debrief_with_every_beat_in_order() {
     assert!(found[0].what.contains("G1 has no debrief"), "{found:?}");
     assert!(!found[0].what.contains("Bug 1"), "{found:?}");
 }
+
+#[test]
+fn a_signature_over_several_lines_is_not_a_leak() {
+    let spread = PRACTICAL.replace(
+        "> def load(path: str) -> list[str]:\n",
+        "> def load(\n>     path: str,\n>     *,\n>     **options: str,\n> ) -> list[str]:\n",
+    );
+    assert_eq!(findings("leaks", &[("practical", &spread)]), []);
+    let leaky = spread.replace(">     ...\n", ">     return []\n");
+    let found = findings("leaks", &[("practical", &leaky)]);
+    assert!(
+        found.iter().any(|f| f
+            .what
+            .contains("a hint shows code beyond a signature: 'return []'")),
+        "{found:?}"
+    );
+}

@@ -124,3 +124,12 @@ fn a_round_one_opening_has_50_to_70_words() {
     assert!(found[0].what.contains("opening has 49 words"));
     assert!(found[1].what.contains("opening has 71 words"));
 }
+
+#[test]
+fn a_sentence_ends_after_bold_or_a_quote() {
+    let eleven = ["word"; 11].join(" ");
+    let theory = format!(
+        "# Theory\n\n### Concept 1 - Retries\n\n**{eleven}.** {eleven}. \"{eleven}.\" {eleven}.\n"
+    );
+    assert_eq!(words(&[("theory", theory)]), []);
+}

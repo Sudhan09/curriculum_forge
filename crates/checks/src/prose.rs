@@ -29,15 +29,23 @@ pub(crate) fn words(text: &str) -> usize {
         .count()
 }
 
-/// The text's sentences, ended by ".", "!" or "?" before a space or the end.
+/// The marks that may close a sentence after its stop: bold, italics, quotes and brackets.
+const CLOSERS: &[char] = &['*', '_', '"', '\'', ')', ']', '\u{2019}', '\u{201d}'];
+
+/// The text's sentences, ended by ".", "!" or "?", and any closing marks, before a space or the end.
 pub(crate) fn sentences(text: &str) -> Vec<&str> {
     let mut found = Vec::new();
     let mut start = 0;
-    let mut chars = text.char_indices().peekable();
-    while let Some((at, c)) = chars.next() {
-        if matches!(c, '.' | '!' | '?') && chars.peek().is_none_or(|(_, n)| n.is_whitespace()) {
-            found.push(&text[start..=at]);
-            start = at + 1;
+    for (at, c) in text.char_indices() {
+        if at < start || !matches!(c, '.' | '!' | '?') {
+            continue;
+        }
+        let after = &text[at + 1..];
+        let rest = after.trim_start_matches(CLOSERS);
+        if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+            let end = text.len() - rest.len();
+            found.push(&text[start..end]);
+            start = end;
         }
     }
     if !text[start..].trim().is_empty() {

@@ -111,3 +111,39 @@ fn a_heading_inside_a_code_block_is_no_heading() {
     let commented = CONCEPT.replace("print(1)", "# Contents\nprint(1)");
     assert_eq!(findings(&theory(&commented)), []);
 }
+
+/// The shape findings on an answer file, for a plan of the given kind.
+fn answer_findings(answers: &str, kind: &str) -> Vec<CheckFinding> {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let id = course::PackageId::parse(&course, "P01").expect("P01");
+    let mut plan = course.week_plan(&id).expect("P01's plan").clone();
+    plan.kind = kind.to_string();
+    let files = BTreeMap::from([("drafts/answers.md".to_string(), answers.as_bytes().to_vec())]);
+    run_all(&CheckInputs::new(&course, files).with_plan(Some(&plan)))
+        .into_iter()
+        .find(|r| r.check == "shape")
+        .expect("a shape report")
+        .findings
+}
+
+#[test]
+fn a_capstone_answer_file_has_its_own_headings() {
+    let capstone = "# Week 16 Answers\n\n## Navigate answer keys\n\nKeys.\n\n## Break it debriefs\n\nDebriefs.\n\n\
+## How these answers were checked\n\nRun.\n";
+    assert_eq!(answer_findings(capstone, "capstone"), []);
+    let found = answer_findings(capstone, "normal");
+    assert!(
+        found
+            .iter()
+            .any(|f| f.what.contains("no '## Interviewer notes' heading")),
+        "{found:?}"
+    );
+    let found = answer_findings(&capstone.replace("## Break it debriefs\n", ""), "capstone");
+    assert!(
+        found
+            .iter()
+            .any(|f| f.what.contains("no '## Break it debriefs' heading")),
+        "{found:?}"
+    );
+}
