@@ -574,7 +574,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, next_action rows |
 | Depends on | M2.1 |
-| Status | Now |
+| Status | Done |
 
 #### M2.3. Close conditions on the diff only
 
@@ -588,7 +588,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Closure rules row |
 | Depends on | M2.2 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.4. Cap orders, rounds, tries and sessions
 
@@ -1923,6 +1923,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:29 | M1 | Main check passed | push |
 | 2026-11-16 17:31 | M2.1 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:10 | M1 fix | CI's Docker job failed: Docker's root has no capabilities, so it couldn't write the run's out folder. Docker now runs as the folder's owner; Podman is unchanged | commit, push |
+| 2026-11-16 17:41 | M2.2 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

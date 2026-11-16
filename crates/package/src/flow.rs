@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::conditions::ConditionStatus;
+use crate::repair::{Closure, Repair, SecondOpinion};
 use crate::{Package, PackageError, Phase, SCHEMA};
 
 /// The three documents of a package, written in this order.
@@ -18,6 +20,9 @@ pub enum Action {
     WriteDocument(&'static str),
     Examine,
     Merge,
+    Repair,
+    Close,
+    SecondReview,
     Accept,
     Certify,
     Admit,
@@ -39,7 +44,7 @@ pub struct Recordings {
     pub runs: BTreeMap<String, Vec<u8>>,
 }
 
-/// Every check report and the Reviewer's findings, as JSON by name.
+/// Every check report by check name, and each Reviewer finding as its JSON text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Examination {
     pub reports: BTreeMap<String, Vec<u8>>,
@@ -62,6 +67,9 @@ pub enum StepOutcome {
     Recorded(Recordings),
     Examined(Examination),
     Merged,
+    Repaired(Repair),
+    Closed(Closure),
+    SecondReviewed(Vec<SecondOpinion>),
     Accepted,
     Certified { page: Vec<u8> },
     Admission(AdmissionFacts),
@@ -132,6 +140,20 @@ impl Package {
         if !has("conditions.json") {
             return Action::Merge;
         }
+        let conditions = self.conditions();
+        let any = |status: ConditionStatus| conditions.iter().any(|c| c.status == status);
+        if any(ConditionStatus::Open) || any(ConditionStatus::Edited) {
+            return Action::Repair;
+        }
+        if any(ConditionStatus::SelfVerified) {
+            return Action::Close;
+        }
+        if any(ConditionStatus::WithdrawalProposed) {
+            return Action::SecondReview;
+        }
+        if !self.checks_pass_now() {
+            return Action::Close;
+        }
         if !has("acceptance.json") {
             return Action::Accept;
         }
@@ -186,17 +208,25 @@ impl Package {
                 writes.insert("examination.json".to_string(), json(&judged));
             }
             (Action::Merge, StepOutcome::Merged) => {
-                let findings: Vec<String> = self
-                    .read("review/findings.json")
-                    .and_then(|b| serde_json::from_slice(&b).ok())
-                    .unwrap_or_default();
-                if !findings.is_empty() {
-                    return Err(rejected(
-                        &action,
-                        "findings need conditions, which come with the full lifecycle",
-                    ));
+                writes.insert("conditions.json".to_string(), json(&self.merged()));
+            }
+            (Action::Repair, StepOutcome::Repaired(repair)) => {
+                let (changed, conditions) = self.repaired(repair);
+                writes.extend(changed);
+                writes.insert("conditions.json".to_string(), json(&conditions));
+            }
+            (Action::Close, StepOutcome::Closed(closure)) => {
+                let conditions = self.closed(&closure);
+                for (name, report) in closure.reports {
+                    writes.insert(format!("checks/{name}.json"), report);
                 }
-                writes.insert("conditions.json".to_string(), json(&Vec::<String>::new()));
+                writes.insert("conditions.json".to_string(), json(&conditions));
+            }
+            (Action::SecondReview, StepOutcome::SecondReviewed(opinions)) => {
+                writes.insert(
+                    "conditions.json".to_string(),
+                    json(&self.second_reviewed(&opinions)),
+                );
             }
             (Action::Accept, StepOutcome::Accepted) => {
                 writes.insert("acceptance.json".to_string(), json(&self.state.index));

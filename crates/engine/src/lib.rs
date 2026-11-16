@@ -244,6 +244,11 @@ pub fn run_package<D: JobDesk, L: Lab>(
                 StepOutcome::Examined(Examination { reports, findings })
             }
             Action::Merge => StepOutcome::Merged,
+            action @ (Action::Repair | Action::Close | Action::SecondReview) => {
+                return Err(EngineError::Adapter(format!(
+                    "this engine can't run {action:?} yet"
+                )));
+            }
             Action::Accept => StepOutcome::Accepted,
             Action::Certify => {
                 let documents = package::DOCUMENTS

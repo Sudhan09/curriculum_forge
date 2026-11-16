@@ -49,7 +49,9 @@ fn outcome_for(action: &Action) -> StepOutcome {
             tailor_minutes: 60,
         },
         Action::Deliver => StepOutcome::Delivered,
-        Action::Wait | Action::Done(_) => panic!("{action:?} has no outcome"),
+        Action::Repair | Action::Close | Action::SecondReview | Action::Wait | Action::Done(_) => {
+            panic!("{action:?} is not on the clean path")
+        }
     }
 }
 

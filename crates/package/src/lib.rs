@@ -2,6 +2,7 @@
 
 mod conditions;
 mod flow;
+mod repair;
 mod store;
 
 use std::collections::BTreeMap;
@@ -19,6 +20,9 @@ pub use conditions::{
 pub use flow::{
     Action, AdmissionFacts, Certificate, CommitRecord, DOCUMENTS, Examination, Recordings,
     SessionOutcome, StepOutcome,
+};
+pub use repair::{
+    Closure, ConditionsFile, Repair, RepairMark, ReviewVerdict, SecondOpinion, Verdict,
 };
 pub use store::CommitStage;
 

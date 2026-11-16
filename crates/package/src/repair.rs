@@ -1,0 +1,374 @@
+//! Merge, repair, close and second review: how findings become conditions and how each step moves them.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::conditions::{Actor, Condition, ConditionStatus, Finding, FindingId};
+use crate::{Package, SCHEMA};
+
+/// One condition the repair session says it fixed, with its evidence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepairMark {
+    pub number: u32,
+    pub evidence: String,
+}
+
+/// What one repair session handed in: changed files and the conditions it self-verified.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Repair {
+    pub files: BTreeMap<String, Vec<u8>>,
+    pub marks: Vec<RepairMark>,
+}
+
+/// The Reviewer's word on one condition at closure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Fixed,
+    StillOpen,
+    Withdraw,
+}
+
+/// One closure verdict with the line that shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReviewVerdict {
+    pub number: u32,
+    pub verdict: Verdict,
+    pub evidence: String,
+}
+
+/// What one closure handed in: every check's fresh report and the Reviewer's verdicts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Closure {
+    pub reports: BTreeMap<String, Vec<u8>>,
+    pub verdicts: Vec<ReviewVerdict>,
+}
+
+/// A second fresh Reviewer's answer to one proposed withdrawal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecondOpinion {
+    pub number: u32,
+    pub agrees: bool,
+    pub evidence: String,
+}
+
+/// conditions.json: every condition frozen for this version, in number order.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConditionsFile {
+    pub schema: u32,
+    pub conditions: Vec<Condition>,
+}
+
+/// A stored check report, read loosely: package keeps reports but never depends on checks.
+#[derive(Clone, Debug, Default, Deserialize)]
+struct StoredReport {
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    passed: bool,
+    #[serde(default)]
+    judged: BTreeMap<String, String>,
+    #[serde(default)]
+    findings: Vec<StoredFinding>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct StoredFinding {
+    #[serde(default)]
+    document: String,
+    #[serde(default)]
+    what: String,
+    #[serde(default)]
+    fix: String,
+}
+
+/// An unreadable report counts as a failed judging one, so it can never let a package through.
+fn parse_report(bytes: &[u8]) -> StoredReport {
+    serde_json::from_slice(bytes).unwrap_or_else(|_| StoredReport {
+        mode: "judging".to_string(),
+        passed: false,
+        judged: BTreeMap::new(),
+        findings: vec![StoredFinding {
+            document: String::new(),
+            what: "the check's report is unreadable".to_string(),
+            fix: "run the check again".to_string(),
+        }],
+    })
+}
+
+impl StoredReport {
+    fn judging(&self) -> bool {
+        self.mode == "judging"
+    }
+
+    fn findings_of(&self, check: &str) -> Vec<Finding> {
+        self.findings
+            .iter()
+            .map(|f| {
+                let mut finding = Finding::new(check, &f.document, "", check, &f.what, &f.fix);
+                finding.judged = self.judged.clone();
+                finding
+            })
+            .collect()
+    }
+}
+
+/// The files every check and the Reviewer judge: the code and the drafts.
+fn judged_files(index: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    index
+        .iter()
+        .filter(|(path, _)| path.starts_with("code/") || path.starts_with("drafts/"))
+        .map(|(path, hash)| (path.clone(), hash.clone()))
+        .collect()
+}
+
+/// A Reviewer finding from its JSON text; text that isn't an object becomes the finding's description.
+fn reviewer_finding(text: &str, judged: &BTreeMap<String, String>) -> Finding {
+    let value: Value = serde_json::from_str(text).unwrap_or(Value::String(text.to_string()));
+    let field = |name: &str| value.get(name).and_then(Value::as_str).unwrap_or_default();
+    let what = match &value {
+        Value::String(s) => s.clone(),
+        _ if field("what").is_empty() => text.to_string(),
+        _ => field("what").to_string(),
+    };
+    let mut finding = Finding::new(
+        "reviewer",
+        field("document"),
+        field("section"),
+        field("rule"),
+        &what,
+        field("fix"),
+    );
+    finding.judged = judged.clone();
+    finding
+}
+
+/// Adds a finding as the next numbered condition unless a blocking condition already holds its id.
+fn freeze(conditions: &mut Vec<Condition>, finding: Finding) {
+    let held = |id: &FindingId| conditions.iter().any(|c| c.blocks() && c.finding.id == *id);
+    if held(&finding.id) {
+        return;
+    }
+    let number = conditions.iter().map(|c| c.number).max().unwrap_or(0) + 1;
+    conditions.push(Condition::open(number, finding));
+}
+
+/// A chart move the step's own rules already allow; one that isn't allowed is skipped, never forced.
+fn step(condition: &mut Condition, to: ConditionStatus, by: Actor, evidence: &str) {
+    let _allowed = condition.move_to(to, by, evidence);
+}
+
+impl Package {
+    /// The frozen conditions; none before Merge.
+    pub fn conditions(&self) -> Vec<Condition> {
+        self.read("conditions.json")
+            .and_then(|b| serde_json::from_slice::<ConditionsFile>(&b).ok())
+            .map(|f| f.conditions)
+            .unwrap_or_default()
+    }
+
+    /// Every stored check report by check name, with the given fresh reports in place of the stored ones.
+    fn reports(&self, fresh: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, StoredReport> {
+        let mut reports: BTreeMap<String, StoredReport> = self
+            .state
+            .index
+            .keys()
+            .filter_map(|path| {
+                let name = path.strip_prefix("checks/")?.strip_suffix(".json")?;
+                Some((name.to_string(), parse_report(&self.read(path)?)))
+            })
+            .collect();
+        for (name, bytes) in fresh {
+            reports.insert(name.clone(), parse_report(bytes));
+        }
+        reports
+    }
+
+    /// Whether every judging check passed on exactly the code and drafts committed now.
+    pub fn checks_pass_now(&self) -> bool {
+        let now = judged_files(&self.state.index);
+        self.reports(&BTreeMap::new())
+            .values()
+            .filter(|r| r.judging())
+            .all(|r| r.passed && r.judged == now)
+    }
+
+    /// Freezes every failed judging check and every Reviewer finding as a numbered condition.
+    pub(crate) fn merged(&self) -> ConditionsFile {
+        let mut conditions = Vec::new();
+        for (name, report) in self.reports(&BTreeMap::new()) {
+            if report.judging() && !report.passed {
+                for finding in report.findings_of(&name) {
+                    freeze(&mut conditions, finding);
+                }
+            }
+        }
+        let judged = judged_files(&self.state.index);
+        let findings: Vec<String> = self
+            .read("review/findings.json")
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        for text in findings {
+            freeze(&mut conditions, reviewer_finding(&text, &judged));
+        }
+        ConditionsFile {
+            schema: SCHEMA,
+            conditions,
+        }
+    }
+
+    /// The repair's changed code and drafts, and its marks moved Open to Edited to Self-verified.
+    pub(crate) fn repaired(&self, repair: Repair) -> (BTreeMap<String, Vec<u8>>, ConditionsFile) {
+        let changed: BTreeMap<String, Vec<u8>> = repair
+            .files
+            .into_iter()
+            .filter(|(path, _)| path.starts_with("code/") || path.starts_with("drafts/"))
+            .filter(|(path, bytes)| {
+                self.state.index.get(path).map(String::as_str)
+                    != Some(files::FileHash::of(bytes).as_str())
+            })
+            .collect();
+        let mut conditions = self.conditions();
+        if !changed.is_empty() {
+            let edit = format!(
+                "changed {}",
+                changed.keys().cloned().collect::<Vec<_>>().join(", ")
+            );
+            for mark in &repair.marks {
+                let Some(c) = conditions.iter_mut().find(|c| c.number == mark.number) else {
+                    continue;
+                };
+                if c.status == ConditionStatus::Open {
+                    step(c, ConditionStatus::Edited, Actor::Repair, &edit);
+                }
+                if c.status == ConditionStatus::Edited {
+                    step(
+                        c,
+                        ConditionStatus::SelfVerified,
+                        Actor::Repair,
+                        &mark.evidence,
+                    );
+                }
+            }
+        }
+        (
+            changed,
+            ConditionsFile {
+                schema: SCHEMA,
+                conditions,
+            },
+        )
+    }
+
+    /// Judges every self-verified condition by its check or the Reviewer, and freezes any new check failure.
+    pub(crate) fn closed(&self, closure: &Closure) -> ConditionsFile {
+        use ConditionStatus::{Closed, Open, SelfVerified, WithdrawalProposed};
+        let reports = self.reports(&closure.reports);
+        let mut conditions = self.conditions();
+        for c in &mut conditions {
+            let verdict = closure.verdicts.iter().find(|v| v.number == c.number);
+            if c.finding.from_check() {
+                if c.status != SelfVerified {
+                    continue;
+                }
+                let source = c.finding.source.clone();
+                let still = reports
+                    .get(&source)
+                    .is_none_or(|r| r.findings_of(&source).iter().any(|f| f.id == c.finding.id));
+                if still {
+                    step(
+                        c,
+                        Open,
+                        Actor::Engine,
+                        &format!("the {source} check still fails"),
+                    );
+                } else {
+                    step(
+                        c,
+                        Closed,
+                        Actor::Engine,
+                        &format!("the {source} check passes"),
+                    );
+                }
+                continue;
+            }
+            match (c.status, verdict.map(|v| v.verdict)) {
+                (SelfVerified, Some(Verdict::Fixed)) => {
+                    let evidence = verdict.map(|v| v.evidence.as_str()).unwrap_or_default();
+                    step(
+                        c,
+                        Closed,
+                        Actor::Engine,
+                        &format!("the Reviewer says FIXED: {evidence}"),
+                    );
+                }
+                (SelfVerified, Some(Verdict::Withdraw)) => {
+                    step(c, Open, Actor::Engine, "the Reviewer retracts it");
+                    let evidence = verdict.map(|v| v.evidence.as_str()).unwrap_or_default();
+                    step(c, WithdrawalProposed, Actor::Reviewer, evidence);
+                }
+                (SelfVerified, Some(Verdict::StillOpen)) => {
+                    let evidence = verdict.map(|v| v.evidence.as_str()).unwrap_or_default();
+                    step(
+                        c,
+                        Open,
+                        Actor::Engine,
+                        &format!("the Reviewer says STILL OPEN: {evidence}"),
+                    );
+                }
+                (SelfVerified, None) => {
+                    step(c, Open, Actor::Engine, "the Reviewer gave no verdict");
+                }
+                (Open, Some(Verdict::Withdraw)) => {
+                    let evidence = verdict.map(|v| v.evidence.as_str()).unwrap_or_default();
+                    step(c, WithdrawalProposed, Actor::Reviewer, evidence);
+                }
+                _ => {}
+            }
+        }
+        for (name, report) in &reports {
+            if report.judging() && !report.passed {
+                for finding in report.findings_of(name) {
+                    freeze(&mut conditions, finding);
+                }
+            }
+        }
+        ConditionsFile {
+            schema: SCHEMA,
+            conditions,
+        }
+    }
+
+    /// Settles each proposed withdrawal: Withdrawn when the second Reviewer agrees, otherwise Open again.
+    pub(crate) fn second_reviewed(&self, opinions: &[SecondOpinion]) -> ConditionsFile {
+        let mut conditions = self.conditions();
+        for c in &mut conditions {
+            if c.status != ConditionStatus::WithdrawalProposed {
+                continue;
+            }
+            match opinions.iter().find(|o| o.number == c.number) {
+                Some(o) if o.agrees => {
+                    step(
+                        c,
+                        ConditionStatus::Withdrawn,
+                        Actor::SecondReviewer,
+                        &o.evidence,
+                    );
+                }
+                Some(o) => step(c, ConditionStatus::Open, Actor::SecondReviewer, &o.evidence),
+                None => step(
+                    c,
+                    ConditionStatus::Open,
+                    Actor::SecondReviewer,
+                    "the second Reviewer gave no answer",
+                ),
+            }
+        }
+        ConditionsFile {
+            schema: SCHEMA,
+            conditions,
+        }
+    }
+}
