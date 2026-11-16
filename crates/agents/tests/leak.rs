@@ -313,6 +313,33 @@ fn a_sentence_wrapped_inside_a_tilde_fence_is_still_found() {
 }
 
 #[test]
+fn an_accepted_code_line_is_no_leak_but_its_comment_prose_is() {
+    let design = design();
+    let code = "from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_random_exponential\n\n\
+                def fetch_json(url: str, attempts: int = 3, timeout: float = 5.0) -> dict[str, object]:\n    return {}\n";
+    let clean = run(proof_guard(&design), &request(&[("code/fetch.py", code)]));
+    assert!(
+        clean.result.is_ok(),
+        "an import line and a signature are code: {:?}",
+        clean.result
+    );
+
+    let commented = format!(
+        "{code}# Retry only the failures that waiting can fix, never a request the server refused outright.\n"
+    );
+    let leaking = run(
+        proof_guard(&design),
+        &request(&[("code/fetch.py", &commented)]),
+    );
+    assert!(
+        matches!(&leaking.result, Err(AgentError::LeakFound { input, .. }) if input == "code/fetch.py"),
+        "{:?}",
+        leaking.result
+    );
+    posted_nothing(&leaking);
+}
+
+#[test]
 fn a_posted_proof_job_records_its_leak_scan_in_its_manifest() {
     let design = design();
     let course = testkit::fixture_course("course-mini").expect("copy the fixture course");

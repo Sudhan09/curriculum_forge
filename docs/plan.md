@@ -1500,7 +1500,7 @@ Status: Now
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Brief N6: no accepted text reaches a job, and a week isn't stopped by text its code needs |
 | Depends on | M9.3 |
-| Status | Now |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2191,6 +2191,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 02:57 | M8 fix | Fixed Sol's second review of M8: fold tags inside attributes stay text, own values only, fixed capacity checked by role, big numbers read from text, the escaping exception and caught cancellations recorded, lambdas and same-named tasks kept apart, bad guards cleared; check.sh all passed | commit, push |
 | 2026-11-17 03:10 | M9.3 | Done in 1 attempt(s) | commit |
 | 2026-11-17 03:14 | M8 fix | Fixed Sol third and last review of M8 with tests: a fold tag inside other markup stays text, whole numbers past 2^53 - 1 kept as text and refused raw, an awaited StopAsyncIteration kept, same-line lambdas named apart; check.sh all passed | commit, push |
+| 2026-11-17 03:28 | M9.4 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

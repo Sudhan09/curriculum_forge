@@ -75,10 +75,32 @@ pub struct LeakGuard {
     proof: Option<Proof>,
 }
 
-/// Calls `found` with the hash of each sentence of at least ten words, in lower case without punctuation,
+/// How many of a piece's words are prose: a word joined to others by a code mark, as in `retry_if_exception`, is a code name.
+fn prose_words(piece: &str) -> usize {
+    piece
+        .split_whitespace()
+        .map(|token| token.trim_matches(|c: char| c.is_ascii_punctuation()))
+        .filter(|token| {
+            token
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '\'' || c == '-' || !c.is_ascii())
+        })
+        .map(|token| {
+            token
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .count()
+        })
+        .sum()
+}
+
+/// Calls `found` with the hash of each sentence of at least ten prose words, in lower case without punctuation,
 /// split per line and again per Markdown block with its line breaks joined, so rewrapping hides nothing.
 fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
     let mut part = |piece: &str| {
+        if prose_words(piece) < LEAST_WORDS {
+            return;
+        }
         let plain: String = piece
             .chars()
             .map(|c| {
