@@ -21,6 +21,9 @@ pub enum AgentJob {
     WriteCode,
     WriteDocument(&'static str),
     Review,
+    Repair,
+    Close,
+    SecondReview,
 }
 
 impl AgentJob {
@@ -30,6 +33,9 @@ impl AgentJob {
             AgentJob::WriteCode => "write-code".to_string(),
             AgentJob::WriteDocument(kind) => format!("write-{kind}"),
             AgentJob::Review => "review".to_string(),
+            AgentJob::Repair => "repair".to_string(),
+            AgentJob::Close => "close".to_string(),
+            AgentJob::SecondReview => "second-review".to_string(),
         }
     }
 }

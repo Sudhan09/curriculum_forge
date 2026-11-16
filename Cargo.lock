@@ -101,6 +101,7 @@ dependencies = [
  "agents",
  "checks",
  "course",
+ "files",
  "package",
  "page",
  "runs",

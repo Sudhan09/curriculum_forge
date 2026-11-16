@@ -6,13 +6,15 @@ use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use agents::{AgentError, AgentJob, AgentRequest, Agents, JobDesk, Timing};
-use checks::CheckInputs;
+use checks::{CheckFinding, CheckInputs, CheckReport, Mode};
 use course::{Course, PackageId};
 use package::{
-    Action, AdmissionFacts, Examination, Package, PackageError, SessionOutcome, StepOutcome,
+    Action, AdmissionFacts, Closure, Condition, ConditionStatus, Examination, Package,
+    PackageError, Repair, RepairMark, ReviewVerdict, SecondOpinion, SessionOutcome, StepOutcome,
+    Verdict,
 };
 use runs::{Lab, RunError, Runs};
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// The port that SystemClock and testkit's FakeClock fill: tell the time and wait.
 pub trait Clock {
@@ -116,6 +118,99 @@ fn committed(package: &Package, prefix: &str) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+/// The code and drafts every check and the Reviewer judge.
+fn judged(package: &Package) -> BTreeMap<String, Vec<u8>> {
+    let mut files = committed(package, "drafts/");
+    files.extend(committed(package, "code/"));
+    files
+}
+
+/// The assembled page judged as one more check, so a page finding is frozen and fixed like any failed check.
+fn page_report(course: &Course, inputs: &CheckInputs) -> CheckReport {
+    let documents = course::DOCUMENT_KINDS
+        .iter()
+        .filter_map(|kind| Some(((*kind).to_string(), inputs.document(kind)?)))
+        .collect();
+    let findings: Vec<CheckFinding> = match page::build(course, &documents) {
+        Ok(_) => Vec::new(),
+        Err(found) => found
+            .into_iter()
+            .map(|f| CheckFinding {
+                document: course::DOCUMENT_KINDS
+                    .iter()
+                    .find(|kind| f.0.contains(&format!("the {kind} document")))
+                    .map(|kind| (*kind).to_string())
+                    .unwrap_or_default(),
+                what: f.0,
+                fix: "change the drafts so the assembled page passes".to_string(),
+            })
+            .collect(),
+    };
+    CheckReport {
+        schema: 1,
+        check: "page".to_string(),
+        implementation_hash: files::FileHash::of(page::policy().as_bytes()).to_string(),
+        rule_data_hash: String::new(),
+        mode: Mode::Judging,
+        judged: inputs.hashes.clone(),
+        passed: findings.is_empty(),
+        findings,
+    }
+}
+
+/// Every check's report and the page's, as JSON by check name.
+fn check_reports(course: &Course, files: BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
+    let inputs = CheckInputs::new(course, files);
+    let mut reports = checks::run_all(&inputs);
+    reports.push(page_report(course, &inputs));
+    reports
+        .into_iter()
+        .map(|r| {
+            (
+                r.check.clone(),
+                serde_json::to_vec_pretty(&r).unwrap_or_default(),
+            )
+        })
+        .collect()
+}
+
+/// The conditions a helper must act on, as JSON for it to read.
+fn conditions_input(package: &Package, pick: impl Fn(&Condition) -> bool) -> Vec<u8> {
+    let chosen: Vec<Condition> = package.conditions().into_iter().filter(pick).collect();
+    serde_json::to_vec_pretty(&chosen).unwrap_or_default()
+}
+
+/// The number field of one reply item; an item without one is skipped.
+fn number(item: &Value) -> Option<u32> {
+    item["number"].as_u64().and_then(|n| u32::try_from(n).ok())
+}
+
+fn evidence(item: &Value) -> String {
+    item["evidence"].as_str().unwrap_or_default().to_string()
+}
+
+/// Each item of a reply's list as its JSON text.
+fn texts(reply: &Value, field: &str) -> Vec<String> {
+    reply[field]
+        .as_array()
+        .map(|items| items.iter().map(Value::to_string).collect())
+        .unwrap_or_default()
+}
+
+fn verdict(item: &Value) -> Option<Verdict> {
+    let word = item["verdict"]
+        .as_str()?
+        .trim()
+        .to_lowercase()
+        .replace([' ', '-'], "_");
+    match word.as_str() {
+        "fixed" => Some(Verdict::Fixed),
+        "still_open" => Some(Verdict::StillOpen),
+        "withdraw" => Some(Verdict::Withdraw),
+        _ => None,
+    }
+}
+
 fn instructions(job: AgentJob) -> String {
     match job {
         AgentJob::WriteCode => {
@@ -128,6 +223,18 @@ fn instructions(job: AgentJob) -> String {
         }
         AgentJob::Review => {
             "Review the package. Reply with a findings list; an empty list means no problem."
+                .to_string()
+        }
+        AgentJob::Repair => {
+            "Fix every condition in inputs/conditions.json. Write each changed file under out/, and reply with marks: the number of each condition you fixed and your evidence."
+                .to_string()
+        }
+        AgentJob::Close => {
+            "Judge each condition in inputs/conditions.json against the diff in inputs/diff/. Reply with verdicts (number, verdict fixed, still_open or withdraw, evidence) and any new finding the diff caused."
+                .to_string()
+        }
+        AgentJob::SecondReview => {
+            "Each condition in inputs/conditions.json was proposed for withdrawal. Reply with opinions: the number, whether you agree, and your evidence."
                 .to_string()
         }
     }
@@ -228,30 +335,113 @@ pub fn run_package<D: JobDesk, L: Lab>(
                 StepOutcome::Session(SessionOutcome { files })
             }
             Action::Examine => {
-                let mut files = committed(&package, "drafts/");
-                files.extend(committed(&package, "code/"));
-                let reports = checks::run_all(&CheckInputs::new(ctx.course, files.clone()))
-                    .into_iter()
-                    .map(|r| {
-                        (
-                            r.check.clone(),
-                            serde_json::to_vec_pretty(&r).unwrap_or_default(),
-                        )
-                    })
-                    .collect();
+                let files = judged(&package);
+                let reports = check_reports(ctx.course, files.clone());
                 let review = agent_job(ctx, &package, AgentJob::Review, files)?;
-                let findings = review.reply["findings"]
-                    .as_array()
-                    .map(|items| items.iter().map(|f| f.to_string()).collect())
-                    .unwrap_or_default();
+                let findings = texts(&review.reply, "findings");
                 finished_job = Some(review);
                 StepOutcome::Examined(Examination { reports, findings })
             }
             Action::Merge => StepOutcome::Merged,
-            action @ (Action::Repair | Action::Close | Action::SecondReview) => {
-                return Err(EngineError::Adapter(format!(
-                    "this engine can't run {action:?} yet"
-                )));
+            Action::Repair => {
+                let mut inputs = committed(&package, "brief.json");
+                inputs.extend(committed(&package, "runs/"));
+                inputs.extend(judged(&package));
+                let open = conditions_input(&package, |c| {
+                    matches!(c.status, ConditionStatus::Open | ConditionStatus::Edited)
+                });
+                inputs.insert("conditions.json".to_string(), open);
+                let done = agent_job(ctx, &package, AgentJob::Repair, inputs)?;
+                let marks = done.reply["marks"]
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|m| {
+                                Some(RepairMark {
+                                    number: number(m)?,
+                                    evidence: evidence(m),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let files = done.files.clone();
+                finished_job = Some(done);
+                StepOutcome::Repaired(Repair { files, marks })
+            }
+            Action::Close => {
+                let reports = check_reports(ctx.course, judged(&package));
+                let diff = package.closure_diff();
+                let reviewers = |c: &Condition| {
+                    c.status == ConditionStatus::SelfVerified && !c.finding.from_check()
+                };
+                if !diff.is_empty() || package.conditions().iter().any(reviewers) {
+                    let mut inputs = BTreeMap::from([(
+                        "conditions.json".to_string(),
+                        conditions_input(&package, reviewers),
+                    )]);
+                    for change in diff {
+                        for (side, bytes) in [("before", change.before), ("after", change.after)] {
+                            if let Some(bytes) = bytes {
+                                inputs.insert(format!("diff/{side}/{}", change.path), bytes);
+                            }
+                        }
+                    }
+                    let review = agent_job(ctx, &package, AgentJob::Close, inputs)?;
+                    let verdicts = review.reply["verdicts"]
+                        .as_array()
+                        .map(|items| {
+                            items
+                                .iter()
+                                .filter_map(|v| {
+                                    Some(ReviewVerdict {
+                                        number: number(v)?,
+                                        verdict: verdict(v)?,
+                                        evidence: evidence(v),
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let findings = texts(&review.reply, "findings");
+                    finished_job = Some(review);
+                    StepOutcome::Closed(Closure {
+                        reports,
+                        verdicts,
+                        findings,
+                    })
+                } else {
+                    StepOutcome::Closed(Closure {
+                        reports,
+                        ..Closure::default()
+                    })
+                }
+            }
+            Action::SecondReview => {
+                let mut inputs = judged(&package);
+                let proposed = conditions_input(&package, |c| {
+                    c.status == ConditionStatus::WithdrawalProposed
+                });
+                inputs.insert("conditions.json".to_string(), proposed);
+                let done = agent_job(ctx, &package, AgentJob::SecondReview, inputs)?;
+                let opinions = done.reply["opinions"]
+                    .as_array()
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|o| {
+                                Some(SecondOpinion {
+                                    number: number(o)?,
+                                    agrees: o["agrees"].as_bool()?,
+                                    evidence: evidence(o),
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                finished_job = Some(done);
+                StepOutcome::SecondReviewed(opinions)
             }
             Action::Accept => StepOutcome::Accepted,
             Action::Certify => {

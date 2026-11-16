@@ -9,6 +9,7 @@ publish.workspace = true
 agents = { path = "../agents" }
 checks = { path = "../checks" }
 course = { path = "../course" }
+files = { path = "../files" }
 package = { path = "../package" }
 page = { path = "../page" }
 runs = { path = "../runs" }

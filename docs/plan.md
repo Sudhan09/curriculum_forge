@@ -714,7 +714,7 @@ Status: Now
 | Check | `cargo test -p engine --locked` passes |
 | Bar comes from | Brief N4 |
 | Depends on | M2.11 |
-| Status | Now |
+| Status | Done |
 
 #### M2.13. Gather admission facts in the engine
 
@@ -728,7 +728,7 @@ Status: Now
 | Check | `cargo test -p engine --locked` passes |
 | Bar comes from | Low-level design 9, Phase: certify, admit, commit row |
 | Depends on | M2.12 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.14. Handle agent job waits, reissues and errors in the engine
 
@@ -1940,6 +1940,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:11 | M2.9 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:12 | M2.10 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:25 | M2.11 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:32 | M2.12 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
