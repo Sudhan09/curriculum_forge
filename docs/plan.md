@@ -1107,7 +1107,7 @@ Status: Now
 | Slice | S5 |
 | Builds | Words: at most 20 words a sentence; at most 500 a Theory concept, with no minimum; at most 100 a Practical paragraph; a Round 1 part's opening 50 to 70; code, output, tables, diagrams, headings, bullet items and short instructions don't count |
 | Design links | Low-level design 5, The checks (Words) |
-| Touches | crates/checks, crates/package, Cargo.toml, Cargo.lock |
+| Touches | crates/checks, crates/package, crates/engine, Cargo.toml, Cargo.lock |
 | Test first | `a_21_word_sentence_is_a_finding` |
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | Goals 13 to 16; brief N8 |
