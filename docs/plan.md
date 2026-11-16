@@ -248,7 +248,7 @@ tailoring after commit, remakes, the capstone check, ten picture types, the full
 | M1 | "One tiny package goes from start to a delivered page, through every part" | The walking skeleton, check.sh and CI | Run `./check.sh all`, then open the fixture's delivered page | 18 |
 | M2 | "A package is never delivered with an open finding, every fix loop ends, and a crash loses nothing" | The full lifecycle, the model check, the engine's repair loop, errors and logs | Run `cargo test -p package -p engine` and read the model check's output | 16 |
 | M3 | "The AI Engineering course loads from the repo engine's data" | Course parsing, the import tool and prior work | Import the repo's data into a temporary folder and load it | 5 |
-| M4 | "Agent jobs reach a Codex window and come back, and usage is read" | Staging, leak scan, briefs, the job desk in full, Codex usage, the skill's job loop | A real Codex window takes the fixture's jobs | 10 |
+| M4 | "Agent jobs reach a Codex window and come back, and usage is read" | Staging, leak scan, briefs, the job desk in full, Codex usage, the skill's job loop | A real Codex window takes the fixture's jobs | 11 |
 | M5 | "Lesson code runs in a locked-down lab, and every run is recorded" | Limits, recording ids, the full recorder, recording a package | Run `./check.sh containers` | 4 |
 | M6 | "Every exact check runs, and judges only after beating Sol" | 13 checks, the accepted-weeks test, calibration | Run the checks tests with the private folder; read modes.json | 12 |
 | M7 | "A planted problem is caught, fixed and closed, and nobody is asked" | The Package Maker, Reviewer, repair, closure, rewrite and Coach sessions | Run `cargo test -p agents -p engine` | 5 |
@@ -984,6 +984,20 @@ Status: Now
 | Depends on | M4.9 |
 | Status | Done |
 
+#### M4.11. Keep the window going until forge is done
+
+| Field | Value |
+| --- | --- |
+| Slice | S3 |
+| Builds | The skill tells the window that the learner approved every job of the package in advance, so it starts each one without asking. `forge stop-check`, run by the window's Stop hook, tells the window to keep going while a package the learner started is preparing or tailoring and has moved since the check last pushed; it lets the window stop when no started package moves, when one is paused or delivered, when nothing moved since its last push, and on any error of its own. skill/hooks holds the Stop hook files for Codex and Claude Code; M12.6's README installs them in the desk |
+| Design links | Low-level design 6 (the forge skill); section 9, M4.5 runs 5 to 7 row |
+| Touches | crates/forge, skill, tests |
+| Test first | `the_stop_check_keeps_a_window_going_only_while_its_package_moves` |
+| Check | `cargo test -p forge --locked` and `cargo test -p repo-tests --locked` pass |
+| Bar comes from | M4.5's first result: P01 delivered with no help from the delegate |
+| Depends on | M4.10 |
+| Status | Waiting |
+
 #### M4.5. Run a real Codex window on the fixture's jobs
 
 | Field | Value |
@@ -995,7 +1009,7 @@ Status: Now
 | Test first | None: a hand-run large test |
 | Check | `forge package-status P01` on the test course shows delivered, and the progress log holds the five results, with the outside write failed |
 | Bar comes from | Brief N15; design, decision note on helpers |
-| Depends on | M4.10 |
+| Depends on | M4.11 |
 | Status | Owner |
 
 ### M5. Lab runs
@@ -1799,7 +1813,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S11 |
-| Builds | skill/SKILL.md for Claude Code and Codex: when to call each of the nine tools, beside M4.4's job loop, how to follow a package with package_status, and how to open the page; README's setup steps for both tools; a repository rule that the skill names every MCP tool |
+| Builds | skill/SKILL.md for Claude Code and Codex: when to call each of the nine tools, beside M4.4's job loop, how to follow a package with package_status, and how to open the page; README's setup steps for both tools, including the desk's Stop hook files from skill/hooks and trusting them in Codex; a repository rule that the skill names every MCP tool |
 | Design links | Design, Chosen structure (the forge skill) |
 | Touches | skill, README.md, tests |
 | Test first | `the_skill_names_every_mcp_tool` |
@@ -1985,6 +1999,7 @@ decision according to my principles").
 | 2026-11-16 | Sol's re-check of the M3 fixes (round 3, the last) found the link checks covered only what sits inside the prior folder: a linked design/prior folder itself was copied by a re-import, and kept by the unchanged check | Delegated | Fix in an M3 fix commit: copying prior work refuses a linked root folder, and the unchanged check treats a linked root as a change, so the import replaces it with a plain folder. Round 3 was the last review round, so tests prove these two fixes |
 | 2026-11-16 | M4.5 run 3, with M4.7 and M4.8: the code ran through its main.py and was accepted at once, but the window again ended its turn with no error as the second job came, right after reading that job's brief, though forge's reply named its next call. In runs 2 and 3 the window stopped just as a new job arrived, and it read every brief and the code's inputs, which a dispatcher never needs | Delegated | Fix card M4.9 before M4.5: each job carries helper_message, the whole message for its fresh helper, naming the brief's path and the job's folder; the skill sends it unchanged, so the window never reads a brief. Run 4 starts with the learner's own words, without the test's extra report steps. If the window still stops, "continue" resumes it, as in run 2, and the result is recorded |
 | 2026-11-16 | M4.5 run 4, opened with the learner's own words, "$forge make package P01": the window went straight to next_job, since the skill never says to start the package the learner names, and passed P01 as next_job's course, whose input had no description; forge answered with a course error and the window stopped as the skill says | Delegated | Fix card M4.10 before M4.5: the skill starts a named package with start_package before the loop, and "continue" goes straight to the loop; every tool's course input says it is the course folder, left out to use the learner's course, and the skill leaves it out |
+| 2026-11-16 | M4.5 runs 5 to 7: run 5 started P01 itself but stopped after two jobs, asking the learner to say continue; with the desk's skill telling the window every job is approved in advance, run 6 stopped after four, and run 7 delivered P01 in one turn. Run 6's pause came from the test: an engine left from run 5 watched a course folder swapped under it. In run 7 a Stop hook running a prototype check fired once and let the window stop after delivery | Delegated | Fix card M4.11 before M4.5: the skill says every job is approved in advance, and forge stop-check, run by the window's Stop hook in Codex and Claude Code, keeps the window going while a started package moves, once per move, so a plan limit still ends the loop. M12.6's README installs and trusts the hook files. Run 8 uses the committed skill and the real stop check on a fresh course, after stopping every engine left from earlier runs |
 
 ## 10. Progress log
 
