@@ -93,6 +93,11 @@ impl Package {
         self.check_versions = Some(versions);
     }
 
+    /// Lets a stored report that names evidence from outside the package count only while that evidence is current.
+    pub fn use_evidence(&mut self, evidence: BTreeMap<String, String>) {
+        self.evidence = Some(evidence);
+    }
+
     /// Everything a change has made stale, by the dependency map and the checks' judged hashes.
     pub fn stale(&self) -> Stale {
         let record = self.made_from();

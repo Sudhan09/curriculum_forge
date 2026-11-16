@@ -349,7 +349,7 @@ impl Package {
         reports
     }
 
-    /// Whether a stored report still counts: the same files, and the check's current code and rule data.
+    /// Whether a stored report still counts: the same files and evidence, and the check's current code, rule data and mode.
     fn counts(&self, name: &str, report: &StoredReport) -> bool {
         let current = self.check_versions.as_ref().is_none_or(|versions| {
             versions.get(name).is_some_and(|v| {
@@ -358,7 +358,18 @@ impl Package {
                     && v.mode == report.mode
             })
         });
-        current && report.judged == judged_files(&self.state.index)
+        let mut expected = judged_files(&self.state.index);
+        let outside: Vec<&String> = report
+            .judged
+            .keys()
+            .filter(|k| !expected.contains_key(*k))
+            .collect();
+        for key in outside {
+            if let Some(hash) = self.evidence.as_ref().and_then(|e| e.get(key)) {
+                expected.insert(key.clone(), hash.clone());
+            }
+        }
+        current && report.judged == expected
     }
 
     /// The checks' current versions: the ones the engine handed in, or else those the stored reports were made with.

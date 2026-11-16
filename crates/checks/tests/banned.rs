@@ -143,3 +143,31 @@ fn tone_words_and_phrases_match_at_their_word_edges() {
         assert_eq!(found(&doc), [], "{text}");
     }
 }
+
+#[test]
+fn an_unclosed_fence_in_a_callout_ends_with_the_callout() {
+    let text = "# Theory\n\n### Concept 1 - Sets\n\n> [!note] A note\n> ```python\n> x = 1\n\n\
+A set \u{2014} plain prose after the callout.\n";
+    let found = findings(&[("theory", text)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].what.contains("line 9"), "{found:?}");
+}
+
+#[test]
+fn the_shipped_tone_words_match_every_form() {
+    let text = "# Theory\n\n### Concept 1 - Sets\n\nIt delves deep.\n\nAn enhancement helps.\n\nIt utilizes sets.\n";
+    let lint = include_str!("../../../tools/forge-tools/data/tone-lint.json");
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    std::fs::write(dir.path().join("design/tone/lint.json"), lint).expect("the shipped lint");
+    let course = Course::open(dir.path()).expect("the course loads");
+    let files = BTreeMap::from([("drafts/theory.md".to_string(), text.as_bytes().to_vec())]);
+    let found = run_all(&CheckInputs::new(&course, files))
+        .into_iter()
+        .find(|r| r.check == "banned")
+        .expect("a report")
+        .findings;
+    let all: String = found.iter().map(|f| f.what.clone()).collect();
+    for word in ["'delves'", "'enhancement'", "'utilizes'"] {
+        assert!(all.to_lowercase().contains(word), "{word}: {all}");
+    }
+}

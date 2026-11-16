@@ -230,7 +230,8 @@ pub(crate) fn callout(doc: &Doc<'_>, line: usize, depth: usize) -> Option<(Strin
         })
 }
 
-/// One fenced block: its first and last line, its info string, the quote depth it sits at, and whether a fence closed it.
+/// One fenced block: its opening line, its closing fence's line (or, left open, the first line past it), its info
+/// string, the quote depth it sits at, and whether a fence closed it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Block<'t> {
     pub start: usize,
@@ -240,6 +241,13 @@ pub(crate) struct Block<'t> {
     pub closed: bool,
     /// The opening fence: three or more backticks or tildes.
     pub fence: &'t str,
+}
+
+impl Block<'_> {
+    /// Whether a line is part of the block, its fences included.
+    pub fn contains(&self, line: usize) -> bool {
+        line >= self.start && (line < self.end || (self.closed && line == self.end))
+    }
 }
 
 /// Whether a line closes a block opened by this fence: the same mark, at least as long, and nothing else.
@@ -264,18 +272,30 @@ impl<'t> Doc<'t> {
         let mut open: Option<(usize, &str, &str, usize)> = None;
         for (n, line) in lines.iter().enumerate() {
             if let Some((start, fence, info, depth)) = open {
-                if closes(unquote(line, depth), fence) {
+                if depth > 0 && quote_depth(line) < depth {
                     blocks.push(Block {
                         start,
                         end: n,
                         info,
                         depth,
-                        closed: true,
+                        closed: false,
                         fence,
                     });
                     open = None;
+                } else {
+                    if closes(unquote(line, depth), fence) {
+                        blocks.push(Block {
+                            start,
+                            end: n,
+                            info,
+                            depth,
+                            closed: true,
+                            fence,
+                        });
+                        open = None;
+                    }
+                    continue;
                 }
-                continue;
             }
             let depth = quote_depth(line);
             let body = unquote(line, depth).trim_start();
@@ -293,7 +313,7 @@ impl<'t> Doc<'t> {
         if let Some((start, fence, info, depth)) = open {
             blocks.push(Block {
                 start,
-                end: lines.len().saturating_sub(1),
+                end: lines.len(),
                 info,
                 depth,
                 closed: false,
@@ -325,9 +345,7 @@ impl<'t> Doc<'t> {
     }
 
     pub fn in_code(&self, line: usize) -> bool {
-        self.blocks
-            .iter()
-            .any(|b| (b.start..=b.end).contains(&line))
+        self.blocks.iter().any(|b| b.contains(line))
     }
 
     /// The title of the nearest heading at level 3 or above at or before a line, as a finding's section.

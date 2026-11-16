@@ -150,6 +150,8 @@ pub struct Package {
     dir: PathBuf,
     state: State,
     check_versions: Option<BTreeMap<String, stale::CheckVersion>>,
+    /// Hashes of what checks read outside the package's files, such as its job manifests, by the name reports use.
+    evidence: Option<BTreeMap<String, String>>,
     previous: Option<String>,
     now_unix: Option<u64>,
     forge_version: Option<String>,
@@ -232,6 +234,7 @@ impl Package {
             dir,
             state,
             check_versions: None,
+            evidence: None,
             previous: Package::previous_delivered(course, id),
             now_unix: None,
             forge_version: None,

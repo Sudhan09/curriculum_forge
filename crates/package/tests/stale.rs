@@ -144,6 +144,33 @@ fn a_report_counts_only_with_the_replay_report_it_judged() {
 }
 
 #[test]
+fn a_report_counts_only_while_the_evidence_it_names_is_current() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    written(&mut package);
+    let mut made: serde_json::Value =
+        serde_json::from_slice(&report(&package, "lines", "judging", &[])).expect("JSON");
+    made["judged"]["sessions/manifests"] = "m1".into();
+    package
+        .apply(StepOutcome::Examined(package::Examination {
+            reports: BTreeMap::from([("lines".to_string(), made.to_string().into_bytes())]),
+            ..Default::default()
+        }))
+        .expect("examine");
+    package.use_check_versions(versions("i"));
+    let evidence =
+        |hash: &str| BTreeMap::from([("sessions/manifests".to_string(), hash.to_string())]);
+    package.use_evidence(evidence("m1"));
+    assert!(package.stale().checks.is_empty());
+    package.use_evidence(evidence("m2"));
+    assert_eq!(
+        package.stale().checks,
+        vec!["lines"],
+        "a job's manifest changed"
+    );
+}
+
+#[test]
 fn a_current_check_with_no_report_must_run() {
     let (_dir, course, id) = open();
     let mut package = Package::open(&course, &id).expect("open");

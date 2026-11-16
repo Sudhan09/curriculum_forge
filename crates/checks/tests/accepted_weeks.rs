@@ -100,6 +100,39 @@ const RULES: &[(&str, &str, Weeks)] = &[
     ("flow", "", Weeks::Only(&APPROVED)),
 ];
 
+/// The drafts a week of this kind must have to count: a capstone week's only draft here is its Answers.
+fn expected(kind: &str) -> &'static [&'static str] {
+    if kind == "capstone" {
+        &["answers"]
+    } else {
+        &["theory", "practical", "answers"]
+    }
+}
+
+/// Whether a week was read whole: every draft its kind has.
+fn complete(kind: &str, files: &BTreeMap<String, Vec<u8>>) -> bool {
+    expected(kind)
+        .iter()
+        .all(|k| files.contains_key(&format!("drafts/{k}.md")))
+}
+
+#[test]
+fn a_week_counts_only_with_every_document_its_kind_has() {
+    let drafts = |kinds: &[&str]| -> BTreeMap<String, Vec<u8>> {
+        kinds
+            .iter()
+            .map(|k| (format!("drafts/{k}.md"), Vec::new()))
+            .collect()
+    };
+    assert!(!complete("normal", &drafts(&["theory", "answers"])));
+    assert!(complete(
+        "normal",
+        &drafts(&["theory", "practical", "answers"])
+    ));
+    assert!(!complete("program", &drafts(&["practical"])));
+    assert!(complete("capstone", &drafts(&["answers"])));
+}
+
 /// A week's link name stem: W05 is week05, PF-1 is pf-1.
 fn stem(id: &str) -> String {
     let id = id.to_lowercase();
@@ -179,7 +212,8 @@ fn every_followed_rule_passes_the_accepted_weeks() {
     let course = Course::open(dir.path()).expect("the accepted weeks' course loads");
     let mut read = 0;
     let mut broken = Vec::new();
-    for (id, _, _) in WEEKS {
+    let required = std::env::var("FORGE_REQUIRE_PRIVATE").as_deref() == Ok("1");
+    for (id, _, kind) in WEEKS {
         let mut files = BTreeMap::new();
         for kind in ["theory", "practical", "answers"] {
             let file = accepted
@@ -189,7 +223,8 @@ fn every_followed_rule_passes_the_accepted_weeks() {
                 files.insert(format!("drafts/{kind}.md"), bytes);
             }
         }
-        if files.is_empty() {
+        if !complete(kind, &files) {
+            assert!(!required, "{id} lacks a document its kind has");
             continue;
         }
         read += 1;
@@ -214,7 +249,7 @@ fn every_followed_rule_passes_the_accepted_weeks() {
             }
         }
     }
-    if std::env::var("FORGE_REQUIRE_PRIVATE").as_deref() == Ok("1") {
+    if required {
         assert_eq!(read, WEEKS.len(), "not every accepted week was read");
     }
     assert!(

@@ -287,14 +287,14 @@ fn document_problems(
     p: &Patterns,
     doc: &Doc<'_>,
     inputs: &CheckInputs,
-    tone: &[(&course::ToneRule, Vec<Regex>)],
+    tone: &[(&course::ToneRule, Vec<ToneRegex>)],
     known: &BTreeSet<String>,
 ) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     let skip = |n: usize| {
         doc.blocks
             .iter()
-            .any(|b| !matches!(b.info, "markdown" | "md") && (b.start..=b.end).contains(&n))
+            .any(|b| !matches!(b.info, "markdown" | "md") && b.contains(n))
     };
     let mock = doc
         .heads
@@ -358,21 +358,13 @@ fn document_problems(
         }
         let text = prose_text(p, line);
         for (rule, regexes) in tone {
-            let whole = rule.kind != "regex";
-            for m in regexes
-                .iter()
-                .flat_map(|r| r.find_iter(&text))
-                .filter(|m| !whole || whole_word(&text, m))
-            {
-                found.push((
-                    n,
-                    format!(
-                        "line {at}: '{}' ({}: {})",
-                        m.as_str(),
-                        rule.id,
-                        rule.message
-                    ),
-                ));
+            for (loose, bounded) in regexes {
+                for word in tone_matches(&text, loose, bounded.as_ref()) {
+                    found.push((
+                        n,
+                        format!("line {at}: '{word}' ({}: {})", rule.id, rule.message),
+                    ));
+                }
             }
         }
     }
@@ -387,32 +379,70 @@ fn document_problems(
     found
 }
 
-/// A tone rule's patterns: words and phrases ignore case, a regex is used as written.
-fn tone_regexes(rule: &course::ToneRule) -> Option<Vec<Regex>> {
+/// One tone pattern: as it matches anywhere, and for words and phrases, anchored with a word boundary after it.
+type ToneRegex = (Regex, Option<Regex>);
+
+/// A tone rule's patterns: words and phrases ignore case and match whole, a regex is used as written.
+fn tone_regexes(rule: &course::ToneRule) -> Option<Vec<ToneRegex>> {
     rule.patterns
         .iter()
         .map(|p| match rule.kind.as_str() {
-            "regex" => Regex::new(p).ok(),
-            _ => Regex::new(&format!("(?i)(?:{p})")).ok(),
+            "regex" => Some((Regex::new(p).ok()?, None)),
+            _ => Some((
+                Regex::new(&format!("(?i)(?:{p})")).ok()?,
+                Some(Regex::new(&format!(r"(?i)^(?:{p})\b")).ok()?),
+            )),
         })
         .collect()
 }
 
-/// Whether a match is a whole word or phrase: no word character glued to an edge that is itself a word character.
-fn whole_word(text: &str, m: &regex::Match<'_>) -> bool {
+/// Whether text[start..end] is a whole word or phrase: no word character glued to an edge that is itself one.
+fn whole_word(text: &str, start: usize, end: usize) -> bool {
     let word = |c: char| c.is_alphanumeric() || c == '_';
-    let glued_before = m.as_str().chars().next().is_some_and(word)
-        && text[..m.start()].chars().next_back().is_some_and(word);
-    let glued_after = m.as_str().chars().next_back().is_some_and(word)
-        && text[m.end()..].chars().next().is_some_and(word);
+    let glued_before = text[start..].chars().next().is_some_and(word)
+        && text[..start].chars().next_back().is_some_and(word);
+    let glued_after = text[..end].chars().next_back().is_some_and(word)
+        && text[end..].chars().next().is_some_and(word);
     !glued_before && !glued_after
+}
+
+/// Every match of a tone pattern in a line; for words and phrases, a match glued to a word is tried again from its
+/// start with a word boundary after it, so a longer form still matches.
+fn tone_matches<'t>(text: &'t str, loose: &Regex, bounded: Option<&Regex>) -> Vec<&'t str> {
+    let Some(bounded) = bounded else {
+        return loose.find_iter(text).map(|m| m.as_str()).collect();
+    };
+    let mut found = Vec::new();
+    let mut pos = 0;
+    while let Some(m) = loose.find_at(text, pos) {
+        let next = m.start() + text[m.start()..].chars().next().map_or(1, char::len_utf8);
+        let end = if whole_word(text, m.start(), m.end()) {
+            Some(m.end())
+        } else {
+            bounded
+                .find(&text[m.start()..])
+                .map(|b| m.start() + b.end())
+                .filter(|end| whole_word(text, m.start(), *end))
+        };
+        match end {
+            Some(end) if end > m.start() => {
+                found.push(&text[m.start()..end]);
+                pos = end;
+            }
+            _ => pos = next,
+        }
+        if pos >= text.len() {
+            break;
+        }
+    }
+    found
 }
 
 fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
     let Some(p) = PATTERNS.as_ref() else {
         return Vec::new();
     };
-    let tone: Vec<(&course::ToneRule, Vec<Regex>)> = inputs
+    let tone: Vec<(&course::ToneRule, Vec<ToneRegex>)> = inputs
         .tone_lint
         .iter()
         .filter(|r| !r.patterns.iter().all(|pat| pat == &EM_DASH.to_string()))

@@ -47,7 +47,7 @@ fn code_lines(doc: &Doc<'_>, start: usize, end: usize, depth: usize) -> Vec<Stri
                 .collect::<Vec<_>>()
                 .join(" ")
         })
-        .filter(|l| !l.is_empty() && !is_signature(l))
+        .filter(|l| !l.is_empty() && (!is_signature(l) || inline_body(l)))
         .collect()
 }
 
@@ -75,10 +75,23 @@ fn after_colon(line: &str, mut depth: i64) -> Option<&str> {
     None
 }
 
-/// Whether the text after a signature's colon is a body: anything but nothing, `...` or `pass`, a comment aside.
+/// Whether the text after a signature's colon is a body: anything but nothing, `...`, `pass` or a docstring, a
+/// comment aside.
 fn is_body(rest: &str) -> bool {
+    let docstring = ['"', '\''].iter().any(|q| {
+        let rest = rest.trim();
+        rest.len() >= 2 && rest.starts_with(*q) && rest.ends_with(*q)
+    });
     let code = rest.split('#').next().unwrap_or_default().trim();
-    !(code.is_empty() || code == "..." || code == "pass")
+    !(docstring || code.is_empty() || code == "..." || code == "pass")
+}
+
+/// Whether a line is a def or class whose body follows its colon on the same line.
+fn inline_body(line: &str) -> bool {
+    ["def ", "async def ", "class "]
+        .iter()
+        .any(|s| line.starts_with(s))
+        && after_colon(line, 0).is_some_and(is_body)
 }
 
 /// The lines of a hint's code that go past signatures, fields, docstrings and `...` bodies.

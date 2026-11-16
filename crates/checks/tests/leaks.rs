@@ -214,3 +214,36 @@ fn a_concept_link_quoted_outside_the_folded_hint_is_a_leak() {
     );
     assert_eq!(findings("leaks", &[("practical", &hinted)]), []);
 }
+
+#[test]
+fn a_hint_whose_body_is_only_a_docstring_is_not_a_leak() {
+    let inline = PRACTICAL.replace(
+        "> def load(path: str) -> list[str]:\n>     \"\"\"Read the lines.\"\"\"\n>     ...\n",
+        "> def load(path: str) -> list[str]: \"\"\"Read the lines.\"\"\"\n",
+    );
+    assert_ne!(inline, PRACTICAL);
+    assert_eq!(findings("leaks", &[("practical", &inline)]), []);
+}
+
+#[test]
+fn a_one_line_answer_shown_whole_is_a_leak() {
+    let solution = "```python\ndef dedupe(rows): return sorted(set(rows))\n```\n";
+    let practical =
+        format!("# Practical\n\n## Round 1 - Build\n\n### Part 1 - Dedupe\n\n{solution}");
+    let answers = format!("# Answers\n\n## Part reference notes\n\n{solution}");
+    let found = findings("leaks", &[("practical", &practical), ("answers", &answers)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+}
+
+#[test]
+fn a_hint_left_open_at_the_end_is_read_to_its_last_line() {
+    let practical = "# Practical\n\n## Round 1 - Build\n\n### Part 1 - Load\n\n\
+> [!tip]- Hint\n> ```python\n> def load(path: str) -> list[str]:\n>     return []";
+    let found = findings("leaks", &[("practical", practical)]);
+    assert!(
+        found.iter().any(|f| f
+            .what
+            .contains("a hint shows code beyond a signature: 'return []'")),
+        "{found:?}"
+    );
+}

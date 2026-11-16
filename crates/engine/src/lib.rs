@@ -285,20 +285,47 @@ fn all_reports(
     report: &[u8],
 ) -> Result<Vec<CheckReport>, EngineError> {
     let runs = committed(package, "runs/");
+    let manifests = agents::session_manifests(course.dir(), package.id().as_str());
+    let evidence = manifests_hash(&manifests);
     let mut inputs = CheckInputs::for_package(course, package.id(), files)
         .with_report(report.to_vec())
-        .with_manifests(agents::session_manifests(
-            course.dir(),
-            package.id().as_str(),
-        ));
+        .with_manifests(manifests);
     if !report.is_empty() {
         let hash = files::FileHash::of(report).to_string();
         inputs.hashes.insert(package::REPORT.to_string(), hash);
     }
     let mut reports = rerun_a_crash_once(|| checks::run_all(&inputs))?;
+    for report in reports.iter_mut().filter(|r| r.check == MANIFEST_READER) {
+        report
+            .judged
+            .insert(MANIFESTS.to_string(), evidence.clone());
+    }
     reports.push(page_report(course, &inputs));
     reports.push(runs_report(&runs, &inputs));
     Ok(reports)
+}
+
+/// The check that reads the package's job manifests, whose report is bound to them.
+const MANIFEST_READER: &str = "accepted";
+/// The name a report's judged files give the job manifests' hash.
+const MANIFESTS: &str = "sessions/manifests";
+
+/// One hash of every job manifest, by job id, so a new, changed or unreadable manifest changes it.
+fn manifests_hash(manifests: &BTreeMap<String, Vec<u8>>) -> String {
+    let mut all = Vec::new();
+    for (job, bytes) in manifests {
+        all.extend_from_slice(job.as_bytes());
+        all.push(b'\n');
+        all.extend_from_slice(files::FileHash::of(bytes).to_string().as_bytes());
+        all.push(b'\n');
+    }
+    files::FileHash::of(&all).to_string()
+}
+
+/// What checks read outside the package's files, as package binds reports to it.
+fn outside_evidence(course: &Course, id: &PackageId) -> BTreeMap<String, String> {
+    let manifests = agents::session_manifests(course.dir(), id.as_str());
+    BTreeMap::from([(MANIFESTS.to_string(), manifests_hash(&manifests))])
 }
 
 /// How many times a writer is resumed with its checks' failures before what still fails waits for Examine.
@@ -588,6 +615,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
     let mut flagged = false;
     loop {
         package.use_time(ctx.clock.now_unix());
+        package.use_evidence(outside_evidence(ctx.course, id));
         record_job_usage(ctx.course, &mut package).map_err(EngineError::Package)?;
         let action = package.next_action();
         let started = Instant::now();
@@ -608,6 +636,7 @@ pub fn run_package<D: JobDesk, L: Lab>(
             package.use_forge_version(FORGE_VERSION);
             package.use_check_versions(versions.clone());
             package.use_time(ctx.clock.now_unix());
+            package.use_evidence(outside_evidence(ctx.course, id));
             settle(&mut package, &action, error)?;
             continue;
         }
