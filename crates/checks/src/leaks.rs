@@ -75,15 +75,68 @@ fn after_colon(line: &str, mut depth: i64) -> Option<&str> {
     None
 }
 
-/// Whether the text after a signature's colon is a body: anything but nothing, `...`, `pass` or a docstring, a
-/// comment aside.
+/// The `;`-separated statements of a one-line body, cut at a comment; strings are kept whole.
+fn statements(rest: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let (mut start, mut quote): (usize, Option<&str>) = (0, None);
+    let mut at = 0;
+    while at < rest.len() {
+        let tail = &rest[at..];
+        if let Some(q) = quote {
+            if let Some(escaped) = tail.strip_prefix('\\') {
+                at += 1 + escaped.chars().next().map_or(0, char::len_utf8);
+                continue;
+            }
+            if tail.starts_with(q) {
+                quote = None;
+                at += q.len();
+                continue;
+            }
+        } else if let Some(q) = ["\"\"\"", "\'\'\'", "\"", "\'"]
+            .into_iter()
+            .find(|q| tail.starts_with(q))
+        {
+            quote = Some(q);
+            at += q.len();
+            continue;
+        } else if tail.starts_with('#') {
+            break;
+        } else if tail.starts_with(';') {
+            found.push(rest[start..at].trim());
+            start = at + 1;
+        }
+        at += tail.chars().next().map_or(1, char::len_utf8);
+    }
+    found.push(rest[start..at.min(rest.len())].trim());
+    found
+}
+
+/// Whether a statement is one string literal, with an optional prefix such as r or b.
+fn string_literal(statement: &str) -> bool {
+    let text = statement.trim_start_matches(|c: char| "rRbBuU".contains(c));
+    let Some(q) = ["\"\"\"", "\'\'\'", "\"", "\'"]
+        .into_iter()
+        .find(|q| text.starts_with(q))
+    else {
+        return false;
+    };
+    let mut at = q.len();
+    while at < text.len() {
+        let tail = &text[at..];
+        if tail.starts_with(q) {
+            return at + q.len() == text.len();
+        }
+        let skip = if tail.starts_with('\\') { 2 } else { 1 };
+        at += tail.chars().take(skip).map(char::len_utf8).sum::<usize>();
+    }
+    false
+}
+
+/// Whether the text after a signature's colon is a body: any statement past nothing, `...`, `pass` or a string.
 fn is_body(rest: &str) -> bool {
-    let docstring = ['"', '\''].iter().any(|q| {
-        let rest = rest.trim();
-        rest.len() >= 2 && rest.starts_with(*q) && rest.ends_with(*q)
-    });
-    let code = rest.split('#').next().unwrap_or_default().trim();
-    !(docstring || code.is_empty() || code == "..." || code == "pass")
+    statements(rest)
+        .into_iter()
+        .any(|s| !(s.is_empty() || s == "..." || s == "pass" || string_literal(s)))
 }
 
 /// Whether a line is a def or class whose body follows its colon on the same line.

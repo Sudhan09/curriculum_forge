@@ -147,6 +147,9 @@ pub struct Certificate {
     pub files: BTreeMap<String, String>,
     pub checks: BTreeMap<String, CheckVersion>,
     pub previous: Option<String>,
+    /// Outside evidence the stored reports were bound to, such as the job manifests.
+    #[serde(default)]
+    pub evidence: BTreeMap<String, String>,
 }
 
 /// admission-refused.json: the stale things the last refusal named, which preparation redoes.
@@ -464,6 +467,7 @@ impl Package {
                     files,
                     checks: self.current_checks(),
                     previous: self.previous.clone(),
+                    evidence: self.evidence.clone().unwrap_or_default(),
                 };
                 writes.insert("certificate.json".to_string(), json(&certificate));
                 next.phase = Phase::Ready;
@@ -702,6 +706,7 @@ impl Package {
                 .collect(),
             checks: self.current_checks(),
             previous: self.previous.clone(),
+            evidence: self.evidence.clone(),
         }
     }
 

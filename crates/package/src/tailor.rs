@@ -205,6 +205,7 @@ impl Package {
             files: judged,
             checks: current,
             previous: self.previous.clone(),
+            evidence: self.evidence.clone().unwrap_or_default(),
         };
         writes.insert(
             format!("{folder}/certificate.json"),

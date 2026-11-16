@@ -247,3 +247,28 @@ fn a_hint_left_open_at_the_end_is_read_to_its_last_line() {
         "{found:?}"
     );
 }
+
+#[test]
+fn a_one_line_body_is_read_statement_by_statement() {
+    for (body, leaks) in [
+        ("\"\"\"Read the lines.\"\"\"  # a skeleton", false),
+        ("\"\"\"Read the lines.\"\"\"; return \"x\"", true),
+        ("\"Read \\\"the\\\" lines.\"", false),
+        ("return \"a # not a comment\"", true),
+        ("...  # fill this in", false),
+    ] {
+        let hint = PRACTICAL.replace(
+            "> def load(path: str) -> list[str]:\n>     \"\"\"Read the lines.\"\"\"\n>     ...\n",
+            &format!("> def load(path: str) -> list[str]: {body}\n"),
+        );
+        assert_ne!(hint, PRACTICAL);
+        let found = findings("leaks", &[("practical", &hint)]);
+        assert_eq!(
+            found
+                .iter()
+                .any(|f| f.what.contains("a hint shows code beyond a signature")),
+            leaks,
+            "{body}: {found:?}"
+        );
+    }
+}

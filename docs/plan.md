@@ -2123,6 +2123,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 00:45 | M7.2 | Done in 1 attempt(s) | commit |
 | 2026-11-17 00:57 | M6 fix | Sol's second review of M6: 7 findings fixed and proved by tests that fail without them, the missed accepted-weeks fix among them. Re-scored on the same texts: banned, leaks and words still beat Sol | commit, push |
 | 2026-11-17 01:03 | M7.3 | Done in 1 attempt(s) | commit |
+| 2026-11-17 01:09 | M6 fix | Sol's third review of M6 handled: a one-line body is read statement by statement, and the certificate binds the outside evidence, so a changed manifest refuses admission; leaks still beats Sol (9 vs 6) on its new code | commit, push |
 
 ## Approval
 

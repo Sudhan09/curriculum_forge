@@ -11,6 +11,8 @@ pub struct Current {
     pub files: BTreeMap<String, String>,
     pub checks: BTreeMap<String, CheckVersion>,
     pub previous: Option<String>,
+    /// The outside evidence handed in now; None when the engine handed none.
+    pub evidence: Option<BTreeMap<String, String>>,
 }
 
 /// Admission's answer: admitted, or refused with every stale thing it names.
@@ -26,6 +28,8 @@ pub const FILE: &str = "file ";
 pub const CHECK: &str = "check ";
 /// The stale name when the previous package's delivered version changed.
 pub const PREVIOUS: &str = "previous package";
+/// A stale name for outside evidence, such as the job manifests, whose hash changed.
+pub const EVIDENCE: &str = "evidence ";
 /// The stale name when a lab image is missing.
 pub const LAB: &str = "lab images";
 /// The stale name when the recorded runs don't replay on this computer.
@@ -48,6 +52,15 @@ pub fn check(certificate: &Certificate, now: &Current, facts: &AdmissionFacts) -
             .filter(|name| certificate.checks.get(*name) != now.checks.get(*name))
             .map(|name| format!("{CHECK}{name}")),
     );
+    if let Some(evidence) = &now.evidence {
+        let names: BTreeSet<&String> = certificate.evidence.keys().chain(evidence.keys()).collect();
+        stale.extend(
+            names
+                .into_iter()
+                .filter(|name| certificate.evidence.get(*name) != evidence.get(*name))
+                .map(|name| format!("{EVIDENCE}{name}")),
+        );
+    }
     if certificate.previous != now.previous {
         stale.push(PREVIOUS.to_string());
     }

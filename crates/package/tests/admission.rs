@@ -130,11 +130,13 @@ fn admission_names_a_changed_file_and_a_changed_previous_package() {
         files: BTreeMap::from([("drafts/theory.md".to_string(), "a".to_string())]),
         checks: BTreeMap::new(),
         previous: Some("v1".to_string()),
+        evidence: BTreeMap::new(),
     };
     let same = Current {
         files: certificate.files.clone(),
         checks: BTreeMap::new(),
         previous: Some("v1".to_string()),
+        evidence: None,
     };
     assert_eq!(
         admission::check(&certificate, &same, &ALL),
@@ -216,4 +218,34 @@ fn a_missing_lab_never_counts_as_a_replay_that_differs() {
     )
     .expect("it parses");
     assert_eq!(refusal.replay_refusals, 0);
+}
+
+fn manifests(hash: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([("sessions/manifests".to_string(), hash.to_string())])
+}
+
+#[test]
+fn a_manifest_changed_after_ready_refuses_admission() {
+    let (dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    package.use_check_versions(versions("i"));
+    package.use_evidence(manifests("m1"));
+    merged(&mut package, &[("lines", "judging", &[])], Vec::new());
+    package.apply(StepOutcome::Accepted).expect("accept");
+    let documents = package::DOCUMENTS
+        .iter()
+        .map(|kind| ((*kind).to_string(), format!("# {kind}\n")))
+        .collect();
+    let page = page::build(&course, &documents).expect("the page verifies");
+    package
+        .apply(StepOutcome::Certified { page })
+        .expect("certify");
+    assert!(package.certificate_holds());
+    package.use_evidence(manifests("m2"));
+    assert!(!package.certificate_holds(), "a job's manifest changed");
+    assert_eq!(
+        package.admission(&ALL),
+        Admission::Refused(vec!["evidence sessions/manifests".to_string()])
+    );
+    drop(dir);
 }
