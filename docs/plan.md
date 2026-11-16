@@ -524,7 +524,7 @@ Status: Now
 | Check | `./check.sh rust` passes |
 | Bar comes from | Low-level design 10, the jobs table |
 | Depends on | M1.14 |
-| Status | Now |
+| Status | Done |
 
 #### M1.18. Serve start, status and the job tools over MCP and deliver end to end
 
@@ -538,7 +538,7 @@ Status: Now
 | Check | `./check.sh all` passes, with the end-to-end test unmarked |
 | Bar comes from | Low-level design 9, mcp_stdio rows; planning skill, step 2 |
 | Depends on | M1.16, M1.17 |
-| Status | Waiting |
+| Status | Now |
 
 ### M2. Package lifecycle
 
@@ -1917,6 +1917,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:20 | M1.14 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:21 | M1.15 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:24 | M1.16 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:26 | M1.17 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

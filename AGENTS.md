@@ -105,3 +105,4 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.15: testkit::FakeClock moves time forward on sleep, so waits in the loop cost no real time.
 - M1.16: The toml crate pulls two winnow versions, which cargo-deny refuses; forge reads its flat settings.toml with a small reader instead.
 - M1.16: start-package checks the course lock, spawns forge job detached, and returns; the job's stderr goes to packages/ID/job.stderr.log.
+- M1.17: CI installs cargo-deny with taiki-e/install-action and gitleaks from its release, checked against the published SHA-256; every action is pinned by a full commit hash, which a repository rule checks.

@@ -659,3 +659,56 @@ fn generated_schemas_are_current() {
         );
     }
 }
+
+/// The check.sh groups a person can run, read from its case line; all is not a CI job of its own.
+fn check_groups() -> Vec<String> {
+    let script = std::fs::read_to_string(repo_root().join("check.sh")).expect("check.sh");
+    let line = script
+        .lines()
+        .find(|l| l.trim_start().starts_with("rust |") && l.trim_end().ends_with(')'))
+        .expect("check.sh's case line lists its groups");
+    line.trim()
+        .trim_end_matches(')')
+        .split('|')
+        .map(|g| g.trim().to_string())
+        .filter(|g| g != "all")
+        .collect()
+}
+
+#[test]
+fn ci_runs_every_check_group() {
+    let workflow = std::fs::read_to_string(repo_root().join(".github/workflows/checks.yml"))
+        .expect("the CI workflow");
+    let missing: Vec<String> = check_groups()
+        .into_iter()
+        .filter(|g| !workflow.contains(&format!("./check.sh {g}")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "check.sh groups with no CI job: {missing:?}"
+    );
+}
+
+#[test]
+fn every_action_is_pinned_by_its_full_commit_hash() {
+    let workflow = std::fs::read_to_string(repo_root().join(".github/workflows/checks.yml"))
+        .expect("the CI workflow");
+    for line in workflow
+        .lines()
+        .filter(|l| l.trim_start().trim_start_matches("- ").starts_with("uses:"))
+    {
+        let target = line
+            .split("uses:")
+            .nth(1)
+            .unwrap_or_default()
+            .split('#')
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let pin = target.rsplit_once('@').map(|(_, p)| p).unwrap_or_default();
+        assert!(
+            pin.len() == 40 && pin.chars().all(|c| c.is_ascii_hexdigit()),
+            "{target} is not pinned by a full commit hash"
+        );
+    }
+}

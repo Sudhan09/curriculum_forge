@@ -14,6 +14,11 @@ fn code() -> BTreeMap<String, Vec<u8>> {
     )])
 }
 
+/// The container tool CI asks for, or auto when none is named.
+fn tool() -> String {
+    std::env::var("FORGE_CONTAINER_TOOL").unwrap_or_else(|_| "auto".to_string())
+}
+
 fn course() -> (testkit::TempDir, Course) {
     let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
     let course = Course::open(dir.path()).expect("the fixture course loads");
@@ -30,7 +35,7 @@ fn only_run(recordings: &package::Recordings) -> RecordedRun {
 #[ignore = "container test: runs in check.sh's containers group"]
 fn a_python_script_is_recorded_in_the_lab() {
     let (_dir, course) = course();
-    let lab = ContainerLab::detect("auto").expect("Podman or Docker answers");
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
     let recordings = Runs::new(lab)
         .record_package(&course, &code())
         .expect("the script is recorded");
@@ -54,7 +59,7 @@ fn a_python_script_is_recorded_in_the_lab() {
 #[ignore = "container test: runs in check.sh's containers group"]
 fn a_lesson_run_cannot_reach_the_internet() {
     let (_dir, course) = course();
-    let lab = ContainerLab::detect("auto").expect("Podman or Docker answers");
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
     let probe = "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 53), timeout=3)\n    print('online')\nexcept OSError:\n    print('offline')\n";
     let code = BTreeMap::from([("code/probe.py".to_string(), probe.as_bytes().to_vec())]);
     let run = only_run(
