@@ -1,9 +1,10 @@
 //! The course's lab image: its pinned Python image with pytest and the tools of every week so far, built once by hand.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use course::{Course, PackageId};
 use serde_json::Value;
@@ -23,27 +24,55 @@ impl fmt::Display for LabError {
 
 impl std::error::Error for LabError {}
 
-/// A pinned requirement's library name, as pip compares names.
-fn library(pin: &str) -> String {
-    pin.split("==")
-        .next()
-        .unwrap_or_default()
-        .trim()
-        .to_lowercase()
-        .replace('_', "-")
+/// One requirement pinned to one version, such as `httpx[http2]==0.28.1`.
+struct Pin {
+    name: String,
+    extras: BTreeSet<String>,
+    version: String,
 }
 
-/// Whether a tool is one library pinned to one version, in characters a shell and pip read as one plain word.
-fn pinned(pin: &str) -> bool {
-    pin.split_once("==").is_some_and(|(name, version)| {
+impl Pin {
+    /// Reads a pin whose name, extras and version are each plain words, or None.
+    fn parse(text: &str) -> Option<Pin> {
+        let (head, version) = text.split_once("==")?;
+        let (name, extras) = match head.split_once('[') {
+            Some((name, rest)) => (
+                name,
+                rest.strip_suffix(']')?
+                    .split(',')
+                    .map(|extra| extra.trim().to_lowercase())
+                    .collect(),
+            ),
+            None => (head, BTreeSet::new()),
+        };
         let word = |text: &str| {
-            !text.is_empty()
+            text.starts_with(|c: char| c.is_ascii_alphanumeric())
                 && text
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || ".+_-".contains(c))
+                    .all(|c| c.is_ascii_alphanumeric() || ".+_-!".contains(c))
         };
-        name.starts_with(|c: char| c.is_ascii_alphanumeric()) && word(name) && word(version)
-    })
+        (word(name) && word(version) && extras.iter().all(|extra: &String| word(extra))).then(
+            || Pin {
+                name: name.to_string(),
+                extras,
+                version: version.to_string(),
+            },
+        )
+    }
+
+    /// The library's name as pip compares names.
+    fn library(&self) -> String {
+        self.name.to_lowercase().replace(['_', '.'], "-")
+    }
+
+    /// The requirement as pip reads it.
+    fn requirement(&self) -> String {
+        if self.extras.is_empty() {
+            return format!("{}=={}", self.name, self.version);
+        }
+        let extras: Vec<&str> = self.extras.iter().map(String::as_str).collect();
+        format!("{}[{}]=={}", self.name, extras.join(","), self.version)
+    }
 }
 
 /// The Containerfile: the course's Python image with the test tools and the tools of each week up to `through`.
@@ -53,9 +82,10 @@ pub fn recipe(course: &Course, through: &PackageId) -> Result<String, LabError> 
         .images
         .get("python")
         .ok_or_else(|| LabError("the course's lab names no python image".to_string()))?;
-    let mut pins: BTreeMap<String, (String, String)> = TEST_TOOLS
+    let mut pins: BTreeMap<String, (Pin, String)> = TEST_TOOLS
         .iter()
-        .map(|pin| (library(pin), ((*pin).to_string(), "the lab".to_string())))
+        .filter_map(|text| Pin::parse(text))
+        .map(|pin| (pin.library(), (pin, "the lab".to_string())))
         .collect();
     for entry in course.curriculum() {
         let week = PackageId::parse(course, &entry.id).map_err(|e| LabError(e.to_string()))?;
@@ -64,21 +94,22 @@ pub fn recipe(course: &Course, through: &PackageId) -> Result<String, LabError> 
             .and_then(|plan| plan.tools.clone())
             .unwrap_or_default();
         for tool in tools {
-            let pin = tool.replace(' ', "");
-            if !pinned(&pin) {
+            let Some(pin) = Pin::parse(&tool.replace(' ', "")) else {
                 return Err(LabError(format!(
-                    "{week}'s tool {tool} isn't pinned to one version, such as {tool}==1.0"
+                    "{week}'s tool {tool} isn't pinned to one version, such as numpy==2.5.3"
                 )));
-            }
-            match pins.get(&library(&pin)) {
-                Some((held, by)) if *held != pin => {
+            };
+            match pins.get_mut(&pin.library()) {
+                Some((held, by)) if held.version != pin.version => {
                     return Err(LabError(format!(
-                        "{by} pins {held} and {week} pins {pin}; one lab can't hold both"
+                        "{by} pins {} and {week} pins {}; one lab can't hold both",
+                        held.requirement(),
+                        pin.requirement()
                     )));
                 }
-                Some(_) => {}
+                Some((held, _)) => held.extras.extend(pin.extras),
                 None => {
-                    pins.insert(library(&pin), (pin, week.to_string()));
+                    pins.insert(pin.library(), (pin, week.to_string()));
                 }
             }
         }
@@ -86,10 +117,14 @@ pub fn recipe(course: &Course, through: &PackageId) -> Result<String, LabError> 
             break;
         }
     }
-    let listed: Vec<&str> = pins.values().map(|(pin, _)| pin.as_str()).collect();
+    let mut command: Vec<String> = ["pip", "install", "--no-cache-dir", "--only-binary=:all:"]
+        .iter()
+        .map(|word| (*word).to_string())
+        .collect();
+    command.extend(pins.values().map(|(pin, _)| pin.requirement()));
+    let run = serde_json::to_string(&command).unwrap_or_default();
     Ok(format!(
-        "FROM {base}\nENV PIP_DISABLE_PIP_VERSION_CHECK=1\nRUN pip install --no-cache-dir --only-binary=:all: {}\n",
-        listed.join(" ")
+        "FROM {base}\nENV PIP_DISABLE_PIP_VERSION_CHECK=1\nRUN {run}\n"
     ))
 }
 
@@ -107,6 +142,9 @@ pub fn pin(course_dir: &Path, image: &str) -> Result<(), LabError> {
         .map_err(|e| LabError(format!("{}: {e}", file.display())))
 }
 
+/// Builds started in this process, so each writes its image id to its own file.
+static BUILDS: AtomicU64 = AtomicU64::new(0);
+
 /// Builds the lab image with the container tool, which fetches the tools only while building, and pins it by digest.
 pub fn build(course: &Course, through: &PackageId, tool: &str) -> Result<String, LabError> {
     let recipe = recipe(course, through)?;
@@ -114,7 +152,7 @@ pub fn build(course: &Course, through: &PackageId, tool: &str) -> Result<String,
     let iid = std::env::temp_dir().join(format!(
         "forge-lab-{}-{}.iid",
         std::process::id(),
-        through.as_str().to_lowercase()
+        BUILDS.fetch_add(1, Ordering::Relaxed)
     ));
     let iid_arg = iid.to_string_lossy().to_string();
     let mut child = Command::new(tool)

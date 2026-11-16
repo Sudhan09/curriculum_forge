@@ -2195,6 +2195,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 03:14 | M8 fix | Fixed Sol third and last review of M8 with tests: a fold tag inside other markup stays text, whole numbers past 2^53 - 1 kept as text and refused raw, an awaited StopAsyncIteration kept, same-line lambdas named apart; check.sh all passed | commit, push |
 | 2026-11-17 03:28 | M9.4 | Done in 1 attempt(s) | commit |
 | 2026-11-17 03:44 | M9 fix | Fixed Sol first review of M9: strict tool pins, the build pins its own image, damaged records and missing job manifests fail the proof report, escaped apostrophes count as prose; check.sh all passed | commit, push |
+| 2026-11-17 03:57 | M9 fix | Fixed Sol second review of M9: each build has its own image-id file, pins may carry extras, and the image installs without a shell; check.sh all passed | commit, push |
 
 ## Approval
 
