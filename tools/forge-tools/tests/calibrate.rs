@@ -51,8 +51,12 @@ fn banned_record(private: &Path) -> (CheckRecord, Vec<CheckRecord>) {
     let modes = private.join("modes.json");
     fs::write(&modes, include_str!("../../../crates/checks/modes.json")).expect("modes");
     let records = score(private, &course, &modes, "2026-11-16").expect("scored");
-    let written: serde_json::Value =
-        serde_json::from_slice(&fs::read(&modes).expect("read modes")).expect("JSON");
+    let text = fs::read_to_string(&modes).expect("read modes");
+    assert!(
+        text.starts_with("{\n  \"schema\": 1,\n  \"records\": [\n    {\n      \"check\": \"accepted\",\n      \"mode\""),
+        "modes.json keeps the record's field order: {text}"
+    );
+    let written: serde_json::Value = serde_json::from_str(&text).expect("JSON");
     assert_eq!(
         written["records"].as_array().map(Vec::len),
         Some(records.len())

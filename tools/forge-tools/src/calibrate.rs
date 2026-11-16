@@ -199,7 +199,7 @@ pub fn prepare(private: &Path, course: &Course) -> Result<usize, CalibrateError>
     Ok(texts.len())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ModesFile {
     schema: u32,
@@ -318,10 +318,12 @@ pub fn score(
         }
         records.insert(check, record);
     }
-    let records: Vec<CheckRecord> = records.into_values().collect();
-    let file = json!({"schema": 1, "records": records});
+    let file = ModesFile {
+        schema: 1,
+        records: records.into_values().collect(),
+    };
     let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
     bytes.push(b'\n');
     fs::write(modes, bytes).map_err(|e| fail(modes, e))?;
-    Ok(records)
+    Ok(file.records)
 }
