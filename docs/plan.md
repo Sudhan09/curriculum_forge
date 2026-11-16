@@ -1247,7 +1247,7 @@ Status: Now
 | Slice | S5 |
 | Builds | The delegate writes at least 10 hand-marked real texts per check into the private folder (sections from the accepted weeks and study_master's old weeks, each marked by reading, never by the check), runs calibrate prepare, has Sol (gpt-6.1-sol at xhigh) answer every judge job in a visible window that saves each reply with its times, runs calibrate score, and commits modes.json |
 | Design links | Goal 32; low-level design 10 |
-| Touches | crates/checks/modes.json, crates/checks/tests/modes.rs, docs/plan.md |
+| Touches | crates/checks/modes.json, crates/checks/tests/modes.rs, crates/testkit, docs/plan.md |
 | Test first | None: a hand-run calibration |
 | Check | `cargo test -p checks -p repo-tests --locked` passes with the new records |
 | Bar comes from | Goal 32 |
@@ -2022,6 +2022,7 @@ decision according to my principles").
 | 2026-11-16 | M6.11: the card doesn't say how a hand-marked text, a job or a saved reply looks, how a check's run is timed, or how Sol's time compares when one job judges every rule at once | Delegated | A hand-marked text is calibration/texts/<id>.json: its source, its documents, an optional package and replay report, and a true or false mark per check (true when the text breaks the rule). prepare writes calibration/jobs/<id>.json with one brief holding every rule, the context the checks read and the documents, and a reply schema of one verdict per rule. The delegate saves calibration/replies/<id>.json with the model, effort, start and end times in milliseconds and the reply. score needs a reply for every text, all from one model and effort; it times only each marked check's judgement, counts Sol's whole job time for every rule it judged, takes the date as --date, keeps other checks' records, and writes modes.json sorted by check, judging only when the record beats Sol |
 | 2026-11-16 | M6.12: three checks can't be calibrated on hand-marked texts at a fair cost: No accepted text reads job manifests, which a marked text doesn't carry, and Lines and Plan coverage judge whole documents of 2,000 to 3,000 lines against a week plan, so each job would hold a whole week; the checks' author would mark texts by the checks' own reading; and study_master's old weeks aren't kept as documents | Delegated | Calibrate the other nine checks on the real AI Engineering course, imported with its prior work into the private folder. Fresh Claude helpers in this session mark the texts by reading only, never seeing the checks' code: real sections of the accepted weeks, at least 10 per check, with both marks. Sol answers each job in a visible Codex thread at xhigh that saves each reply with its start and end times. No accepted text, Lines and Plan coverage stay shadow, so the Reviewer judges them |
 | 2026-11-17 | M6.12: the modes test held every check to shadow, which was true only before calibration | Delegated | M6.12 also touches crates/checks/tests/modes.rs: an uncalibrated check stays shadow, and every check's report carries its record's mode |
+| 2026-11-17 | M6.12: once Words judges, the fixture Practical the engine tests deliver, 30 filler lines in one 390-word paragraph, blocks delivery | Delegated | M6.12 also touches crates/testkit: the fixture Practical's filler lines become list items, the same 30 lines |
 
 ## 10. Progress log
 
