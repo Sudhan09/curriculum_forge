@@ -4,6 +4,7 @@ mod accepted;
 mod answers;
 mod banned;
 mod coverage;
+mod flow;
 mod leaks;
 mod lines;
 mod links;
@@ -208,6 +209,7 @@ const CHECKS: &[Check] = &[
     answers::CHECK,
     banned::CHECK,
     coverage::CHECK,
+    flow::CHECK,
     leaks::CHECK,
     links::CHECK,
     lines::CHECK,
