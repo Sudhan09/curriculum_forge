@@ -546,7 +546,7 @@ Goal in the owner's words: "A package is never delivered with an open finding, e
 What exists at the end: conditions, closure, orders, the dependency map, the certificate, admission, commit, delivery, tailoring rules, pauses, the usage ledger, the model check, the engine's repair loop, admission facts, error handling, and the step log.
 How the owner tries it: run cargo test -p package -p engine and read the model check's output.
 Main check: `cargo test -p package -p engine -p forge --locked`, passes when every lifecycle test, the model check and the log test pass. Bar from low-level design 9, the Phase rows.
-Status: Now
+Status: Pushed
 
 #### M2.1. Track conditions on their chart
 
@@ -778,7 +778,7 @@ Goal in the owner's words: "The AI Engineering course loads from the repo engine
 What exists at the end: every course file parsed and checked, prior work, and the import tool.
 How the owner tries it: import the repo's data into a temporary folder and load it.
 Main check: `cargo test -p course -p forge-tools --locked`, passes when every course and import test passes. Bar from low-level design 9, the course row.
-Status: Waiting
+Status: Now
 
 #### M3.1. Load compiled week plans
 
@@ -1947,6 +1947,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:38 | M2.14 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:43 | M2.15 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:47 | M2.16 | Done in 1 attempt(s) | commit |
+| 2026-11-16 18:47 | M2 | Main check passed | push |
 
 ## Approval
 
