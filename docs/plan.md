@@ -1010,7 +1010,7 @@ Status: Now
 | Check | `forge package-status P01` on the test course shows delivered, and the progress log holds the five results, with the outside write failed |
 | Bar comes from | Brief N15; design, decision note on helpers |
 | Depends on | M4.11 |
-| Status | Owner |
+| Status | Done |
 
 ### M5. Lab runs
 
@@ -2065,6 +2065,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 20:47 | M4.9 | Done in 1 attempt(s) | commit |
 | 2026-11-16 20:49 | M4.10 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:08 | M4.11 | Done in 1 attempt(s) | commit |
+| 2026-11-16 21:17 | M4.5 | Run 8, a visible Codex window on gpt-6-luna opened with "$forge make package P01" on a fresh course, delivered P01 in one turn with no help. The five results: (1) P01 delivered, version 1; (2) every helper named only paths in the desk, and each staging folder was gone after its step committed; (3) a fresh helper's write to the course's state.json failed with "Read-only file system"; (4) no ticket carried continue_helper, since the engine fills it from M7.1 and M7.3, and run 1's refused reply was continued with followup_task; (5) Codex's logs gave known usage for all eight helpers and for the window's turns of each job. The window tried to stop once, after four jobs, and forge stop-check kept it going; it stopped after delivery with the check's leave | commit |
 
 ## Approval
 
