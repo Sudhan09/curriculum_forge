@@ -284,7 +284,7 @@ Goal in the owner's words: "One tiny package goes from start to a delivered page
 What exists at the end: the workspace, check.sh, CI and the thin path from MCP to a delivered page.
 How the owner tries it: run ./check.sh all, then open the fixture's delivered page.
 Main check: `./check.sh all`, passes when every group passes, including the end-to-end test. Bar from the planning skill, step 2.
-Status: Now
+Status: Pushed
 
 #### M1.1. Start the Rust workspace and the check script
 
@@ -546,7 +546,7 @@ Goal in the owner's words: "A package is never delivered with an open finding, e
 What exists at the end: conditions, closure, orders, the dependency map, the certificate, admission, commit, delivery, tailoring rules, pauses, the usage ledger, the model check, the engine's repair loop, admission facts, error handling, and the step log.
 How the owner tries it: run cargo test -p package -p engine and read the model check's output.
 Main check: `cargo test -p package -p engine -p forge --locked`, passes when every lifecycle test, the model check and the log test pass. Bar from low-level design 9, the Phase rows.
-Status: Waiting
+Status: Now
 
 #### M2.1. Track conditions on their chart
 
@@ -1919,6 +1919,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:24 | M1.16 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:26 | M1.17 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:29 | M1.18 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:29 | M1 | Main check passed | push |
 
 ## Approval
 
