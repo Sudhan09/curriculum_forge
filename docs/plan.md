@@ -369,7 +369,7 @@ Status: Now
 | Check | `cargo test -p files --locked` passes |
 | Bar comes from | Low-level design 9, the files row |
 | Depends on | M1.1 |
-| Status | Now |
+| Status | Done |
 
 #### M1.7. Load a minimal course and the fixture course
 
@@ -383,7 +383,7 @@ Status: Now
 | Check | `cargo test -p course --locked` passes |
 | Bar comes from | Low-level design 9, the course row |
 | Depends on | M1.6 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.8. Define the recorded run and its schema
 
@@ -1905,6 +1905,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:02 | M1.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:02 | M1.4 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:03 | M1.5 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:05 | M1.6 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
