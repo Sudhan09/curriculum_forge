@@ -81,6 +81,15 @@ pub(crate) fn brief(request: &AgentRequest, job_id: &str) -> Result<String, Agen
     for path in request.inputs.keys() {
         text.push_str(&format!("- inputs/{path}\n"));
     }
+    if !request.rules.is_empty() {
+        text.push_str(
+            "\n## Rules the checks don't judge yet\n\nJudge each of these too. A break is a finding whose `rule` is the \
+rule's name.\n\n",
+        );
+        for (name, rule) in &request.rules {
+            text.push_str(&format!("- {name}: {rule}\n"));
+        }
+    }
     if request.inputs.contains_key(FAILURES) {
         text.push_str(&format!(
             "\n## Fix your earlier hand-in\n\nYour earlier work came back. It is in inputs/ at its package paths, and \

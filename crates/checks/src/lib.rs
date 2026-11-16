@@ -166,6 +166,20 @@ pub fn rules() -> Vec<(&'static str, &'static str)> {
     CHECKS.iter().map(|c| (c.name, c.rule)).collect()
 }
 
+/// What the checks read for a package besides its files, for a judge that judges their rules: line targets, week
+/// plan, terms later weeks teach, tone lint, calendars and earlier documents' headings.
+pub fn context(inputs: &CheckInputs) -> serde_json::Value {
+    serde_json::json!({
+        "line_targets": inputs.line_targets,
+        "week_plan": inputs.plan,
+        "proof_course": inputs.proof,
+        "terms_later_weeks_teach": inputs.later_terms,
+        "tone_lint": inputs.tone_lint,
+        "calendars": inputs.calendars,
+        "earlier_documents_headings": inputs.earlier,
+    })
+}
+
 /// Runs every check over the package's files and returns one report per check.
 pub fn run_all(inputs: &CheckInputs) -> Vec<CheckReport> {
     CHECKS.iter().map(|check| run_one(check, inputs)).collect()

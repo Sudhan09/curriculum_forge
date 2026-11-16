@@ -33,6 +33,7 @@ fn request(inputs: &[(&str, &str)]) -> AgentRequest {
         deadline_unix: None,
         continue_helper: None,
         resume: 0,
+        rules: Vec::new(),
     }
 }
 

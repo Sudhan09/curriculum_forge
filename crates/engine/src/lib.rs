@@ -511,7 +511,47 @@ fn job_request<D: JobDesk, L: Lab>(
         deadline_unix: None,
         continue_helper: None,
         resume: 0,
+        rules: Vec::new(),
     }
+}
+
+/// The Reviewer's job: the code, drafts and replay report, the week's brief, the tone, what the checks read, last
+/// week's documents, and every rule no check judges yet.
+fn review_request<D: JobDesk, L: Lab>(
+    ctx: &Context<'_, D, L>,
+    package: &Package,
+    report: &[u8],
+) -> AgentRequest {
+    let mut files = judged(package);
+    files.insert(package::REPORT.to_string(), report.to_vec());
+    files.extend(committed(package, "brief.json"));
+    files.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
+    let read = CheckInputs::for_package(ctx.course, package.id(), BTreeMap::new());
+    files.insert(
+        "check-context.json".to_string(),
+        serde_json::to_vec_pretty(&checks::context(&read)).unwrap_or_default(),
+    );
+    let curriculum = ctx.course.curriculum();
+    let previous = curriculum
+        .iter()
+        .position(|e| e.id == package.id().as_str())
+        .and_then(|at| curriculum.get(at.checked_sub(1)?));
+    let prior = ctx.course.prior_for(package.id()).unwrap_or_default();
+    if let Some(week) = prior
+        .weeks
+        .iter()
+        .find(|w| previous.is_some_and(|p| p.id == w.id))
+    {
+        for (kind, text) in &week.documents {
+            files.insert(format!("previous/{kind}.md"), text.as_bytes().to_vec());
+        }
+    }
+    let mut request = job_request(ctx, package, AgentJob::Review, files);
+    request.rules = checks::shadow_rules()
+        .into_iter()
+        .map(|r| (r.check.to_string(), r.rule.to_string()))
+        .collect();
+    request
 }
 
 /// Posts one agent job and waits for its reply.
@@ -874,10 +914,8 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Examine => {
             let report = replay_report(ctx, package, judged(package))?;
-            let mut files = judged(package);
-            let reports = check_reports(ctx.course, package, files.clone(), &report)?;
-            files.insert(package::REPORT.to_string(), report.clone());
-            let review = agent_job(ctx, package, AgentJob::Review, files)?;
+            let reports = check_reports(ctx.course, package, judged(package), &report)?;
+            let review = run_job(ctx, &review_request(ctx, package, &report))?;
             let findings = texts(&review.reply, "findings");
             finished.push(review);
             StepOutcome::Examined(Examination {

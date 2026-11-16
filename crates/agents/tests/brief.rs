@@ -30,7 +30,15 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
             "runs/a1.json",
         ],
         AgentJob::Coach => vec!["drafts/theory.md", "profile.json"],
-        AgentJob::Review => vec!["drafts/theory.md", "code/tool.py"],
+        AgentJob::Review => vec![
+            "drafts/theory.md",
+            "code/tool.py",
+            "brief.json",
+            "tone.md",
+            "check-context.json",
+            "replay/report.json",
+            "previous/theory.md",
+        ],
         AgentJob::Close => vec![
             "conditions.json",
             "diff/before/drafts/theory.md",
@@ -58,6 +66,7 @@ fn request(job: AgentJob, line_targets: &[(&str, u32)]) -> AgentRequest {
         deadline_unix: None,
         continue_helper: None,
         resume: 0,
+        rules: Vec::new(),
     }
 }
 

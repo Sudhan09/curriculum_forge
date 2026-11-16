@@ -104,6 +104,8 @@ pub struct AgentRequest {
     pub continue_helper: Option<String>,
     /// Which resume of a writer's session this job is, with its checks' failures; 0 for a fresh job.
     pub resume: u32,
+    /// Rules the job judges besides its brief, by name: for the Reviewer, every rule no check judges yet.
+    pub rules: Vec<(String, String)>,
 }
 
 /// The ticket a window takes: the job's id, role, staging folder, brief and reply schema.

@@ -34,6 +34,7 @@ fn request(job: AgentJob) -> AgentRequest {
         deadline_unix: None,
         continue_helper: None,
         resume: 0,
+        rules: Vec::new(),
     }
 }
 

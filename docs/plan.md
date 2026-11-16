@@ -1288,7 +1288,7 @@ Status: Now
 | Check | `cargo test -p agents -p engine --locked` passes |
 | Bar comes from | Brief N16; the repo's rubric |
 | Depends on | M7.1 |
-| Status | Now |
+| Status | Done |
 
 #### M7.3. Repair, close and review a withdrawal
 
@@ -1302,7 +1302,7 @@ Status: Now
 | Check | `cargo test -p agents -p engine --locked` passes |
 | Bar comes from | Low-level design 9, Closure rules row |
 | Depends on | M7.2 |
-| Status | Waiting |
+| Status | Now |
 
 #### M7.4. Rewrite a stuck part in a new order
 
@@ -2117,6 +2117,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 00:10 | M6 | Main check passed | push |
 | 2026-11-17 00:23 | M7.1 | Done in 1 attempt(s) | commit |
 | 2026-11-17 00:40 | M6 fix | Sol's first review of M6: 18 findings fixed and proved by tests that fail without them; Markdown file links declined (the calibrated rule names wiki links). Re-scored on the same 52 texts with every reply bound to its job: banned, leaks and words still beat Sol | commit, push |
+| 2026-11-17 00:45 | M7.2 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

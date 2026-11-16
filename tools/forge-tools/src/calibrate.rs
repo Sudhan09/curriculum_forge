@@ -134,16 +134,8 @@ fn brief(inputs: &CheckInputs) -> String {
         .iter()
         .map(|(name, rule)| format!("- {name}: {rule}\n"))
         .collect();
-    let context = json!({
-        "line_targets": inputs.line_targets,
-        "week_plan": inputs.plan,
-        "proof_course": inputs.proof,
-        "terms_later_weeks_teach": inputs.later_terms,
-        "tone_lint": inputs.tone_lint,
-        "calendars": inputs.calendars,
-        "earlier_documents_headings": inputs.earlier,
-        "replay_report": serde_json::from_slice::<Value>(&inputs.report).ok(),
-    });
+    let mut context = checks::context(inputs);
+    context["replay_report"] = json!(serde_json::from_slice::<Value>(&inputs.report).ok());
     let documents: String = inputs
         .files
         .iter()
