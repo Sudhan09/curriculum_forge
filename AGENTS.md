@@ -92,3 +92,4 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.7: The fixture lab pins python:3.14-slim by its multi-arch digest sha256:ac25e5af..., pulled and checked with Podman on 2026-11-16.
 - M1.8: Generated schemas are refreshed with FORGE_WRITE_SCHEMAS=1 cargo test -p repo-tests generated_schemas_are_current; the rule fails while one is stale.
 - M1.8: The recorder writes steps as JSON lines (Step::parse_lines); runs wraps them into a RecordedRun with the id, image digest, output and exit code.
+- M1.9: Package::commit_until stops the commit protocol at a stage, so tests stand in for a crash without killing a process.

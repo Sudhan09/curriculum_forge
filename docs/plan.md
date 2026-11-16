@@ -411,7 +411,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, commit protocol rows |
 | Depends on | M1.7 |
-| Status | Now |
+| Status | Done |
 
 #### M1.10. Take a package down the clean path
 
@@ -425,7 +425,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 5, the phase chart |
 | Depends on | M1.9 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.11. Run the checks with the Lines check
 
@@ -1908,6 +1908,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 17:05 | M1.6 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:07 | M1.7 | Done in 1 attempt(s) | commit |
 | 2026-11-16 17:09 | M1.8 | Done in 1 attempt(s) | commit |
+| 2026-11-16 17:11 | M1.9 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

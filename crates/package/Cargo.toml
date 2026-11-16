@@ -5,5 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[dependencies]
+course = { path = "../course" }
+files = { path = "../files" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+testkit = { path = "../testkit" }
+
 [lints]
 workspace = true
