@@ -9,6 +9,8 @@ publish.workspace = true
 course = { path = "../course" }
 package = { path = "../package" }
 pulldown-cmark.workspace = true
+recording = { path = "../recording" }
+serde_json.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]

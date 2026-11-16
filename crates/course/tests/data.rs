@@ -123,10 +123,16 @@ fn the_tone_lint_loads_and_a_bad_rule_is_refused() {
     );
 }
 
+/// A map with one topic for P01, its Theory's main type first and one helper.
+fn one_topic(m: &mut Value) {
+    m["topics"] = serde_json::json!([{
+        "package": "P01", "topic": "P01.1 Doubling a number", "theory": ["P01", "P03"], "practical": ["P01"]
+    }]);
+}
+
 #[test]
 fn the_picture_map_loads_with_its_main_and_helper_types() {
-    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
-    let course = Course::open(dir.path()).expect("the course loads");
+    let course = load_with("design/visualizations/map.json", one_topic).expect("the course loads");
     let id = PackageId::parse(&course, "P01").expect("P01 exists");
     let topics = course.pictures(&id);
     assert_eq!(topics.len(), 1);
@@ -138,27 +144,33 @@ fn a_bad_picture_map_is_refused() {
     let map = "design/visualizations/map.json";
     refused(
         load_with(map, |m| {
-            m["topics"][0]["theory"] = serde_json::json!(["P01", "P03", "P05"])
+            one_topic(m);
+            m["topics"][0]["theory"] = serde_json::json!(["P01", "P03", "P05"]);
         }),
         "map.json",
         "at most one helper",
     );
     refused(
         load_with(map, |m| {
-            m["topics"][0]["practical"] = serde_json::json!(["P27"])
+            one_topic(m);
+            m["topics"][0]["practical"] = serde_json::json!(["P27"]);
         }),
         "map.json",
         "P27",
     );
     refused(
         load_with(map, |m| {
-            m["topics"][0]["practical"] = serde_json::json!(["P26"])
+            one_topic(m);
+            m["topics"][0]["practical"] = serde_json::json!(["P26"]);
         }),
         "map.json",
         "never listed",
     );
     refused(
-        load_with(map, |m| m["topics"][0]["package"] = "W99".into()),
+        load_with(map, |m| {
+            one_topic(m);
+            m["topics"][0]["package"] = "W99".into();
+        }),
         "map.json",
         "not in the curriculum",
     );

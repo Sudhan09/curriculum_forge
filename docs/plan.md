@@ -1436,7 +1436,7 @@ Status: Now
 | Check | `cargo test -p page -p engine --locked` passes |
 | Bar comes from | Low-level design 9, Page before delivery row |
 | Depends on | M8.6 |
-| Status | Now |
+| Status | Done |
 
 #### M8.8. Test the page in a browser
 
@@ -1450,7 +1450,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | Design, Security (the reading page's policy) |
 | Depends on | M8.7 |
-| Status | Waiting |
+| Status | Now |
 
 ### M9. W03 on Luna
 
@@ -2148,6 +2148,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:52 | M8.5 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:56 | M7 fix | Sol's third review of M7 approved it; its one LOW is handled: the closure test proves the replay report is the fresh one | commit, push |
 | 2026-11-17 01:59 | M8.6 | Done in 1 attempt(s) | commit |
+| 2026-11-17 02:05 | M8.7 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

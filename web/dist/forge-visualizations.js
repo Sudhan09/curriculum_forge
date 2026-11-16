@@ -22,6 +22,7 @@ var forgeVisualizations = (() => {
   var index_exports = {};
   __export(index_exports, {
     Stepper: () => Stepper,
+    boot: () => boot,
     day: () => day,
     draw: () => draw,
     fonts: () => fonts,
@@ -708,7 +709,7 @@ var forgeVisualizations = (() => {
     show();
   };
 
-  // src/index.ts
+  // src/dispatch.ts
   var types = /* @__PURE__ */ new Map([
     ["P26", flowMap],
     ["P03", timeLanesType],
@@ -728,6 +729,85 @@ var forgeVisualizations = (() => {
     const stepper = new Stepper(run);
     drawType(container, run, stepper, entry);
     return stepper;
+  }
+
+  // src/page.ts
+  function button(doc, label3) {
+    const made = doc.createElement("button");
+    made.type = "button";
+    made.textContent = label3;
+    return made;
+  }
+  function controls(doc, figure, stepper) {
+    const bar = doc.createElement("div");
+    bar.className = "controls";
+    const back = button(doc, "\u25C0 Back");
+    const play = button(doc, "Play");
+    const next = button(doc, "Next \u25B6");
+    const slider = doc.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = String(Math.max(0, stepper.steps.length - 1));
+    slider.setAttribute("aria-label", "Step");
+    const where = doc.createElement("span");
+    const update = () => {
+      slider.value = String(stepper.at);
+      where.textContent = `step ${stepper.at + 1} of ${Math.max(1, stepper.steps.length)}`;
+      play.textContent = stepper.playing ? "Pause" : "Play";
+    };
+    back.addEventListener("click", () => {
+      stepper.pause();
+      stepper.back();
+      update();
+    });
+    next.addEventListener("click", () => {
+      stepper.pause();
+      stepper.next();
+      update();
+    });
+    play.addEventListener("click", () => {
+      if (stepper.playing) {
+        stepper.pause();
+      } else {
+        stepper.play();
+      }
+      update();
+    });
+    slider.addEventListener("input", () => {
+      stepper.pause();
+      stepper.seek(Number(slider.value));
+      update();
+    });
+    stepper.onChange(update);
+    update();
+    bar.append(back, play, next, slider, where);
+    figure.append(bar);
+  }
+  function boot(doc) {
+    const text2 = doc.getElementById("forge-data")?.textContent;
+    if (text2 === void 0 || text2 === null) {
+      return;
+    }
+    const data = JSON.parse(text2);
+    const runs = new Map(Object.entries(data.runs));
+    for (const figure of doc.querySelectorAll("figure.visualization")) {
+      const entry = data.entries[Number(figure.dataset.entry)];
+      const canvas = doc.createElement("div");
+      figure.append(canvas);
+      try {
+        if (entry === void 0 || entry === null) {
+          throw new Error("the page holds no entry for it");
+        }
+        controls(doc, figure, draw(entry, canvas, runs));
+      } catch (error) {
+        canvas.textContent = `This picture could not be drawn: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    }
+  }
+
+  // src/index.ts
+  if (typeof document !== "undefined") {
+    boot(document);
   }
   return __toCommonJS(index_exports);
 })();

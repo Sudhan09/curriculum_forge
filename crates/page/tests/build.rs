@@ -45,8 +45,18 @@ fn build_escapes_raw_html_and_sets_the_policy() {
     assert!(page::policy().starts_with("default-src 'none'; script-src 'sha256-"));
     assert_eq!(
         html.matches("<script").count(),
+        2,
+        "the shipped script and its data"
+    );
+    assert_eq!(
+        html.matches("<script>").count(),
         1,
-        "only the shipped script"
+        "only the shipped script runs"
+    );
+    assert_eq!(
+        html.matches("<script type=\"application/json\" id=\"forge-data\">")
+            .count(),
+        1
     );
 }
 

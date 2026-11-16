@@ -147,12 +147,18 @@ fn judged(package: &Package) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// The assembled page judged as one more check, so a page finding is frozen and fixed like any failed check.
-fn page_report(course: &Course, inputs: &CheckInputs) -> CheckReport {
+fn page_report(
+    course: &Course,
+    id: &PackageId,
+    inputs: &CheckInputs,
+    runs: &BTreeMap<String, Vec<u8>>,
+) -> CheckReport {
     let documents = course::DOCUMENT_KINDS
         .iter()
         .filter_map(|kind| Some(((*kind).to_string(), inputs.document(kind)?)))
         .collect();
-    let findings: Vec<CheckFinding> = match page::build(course, &documents) {
+    let findings: Vec<CheckFinding> = match page::build_package(course, Some(id), &documents, runs)
+    {
         Ok(_) => Vec::new(),
         Err(found) => found
             .into_iter()
@@ -300,7 +306,7 @@ fn all_reports(
             .judged
             .insert(MANIFESTS.to_string(), evidence.clone());
     }
-    reports.push(page_report(course, &inputs));
+    reports.push(page_report(course, package.id(), &inputs, &runs));
     reports.push(runs_report(&runs, &inputs));
     Ok(reports)
 }
@@ -1166,7 +1172,8 @@ fn step<D: JobDesk, L: Lab>(
                     })
                 })
                 .collect();
-            match page::build(ctx.course, &documents) {
+            let runs = committed(package, "runs/");
+            match page::build_package(ctx.course, Some(package.id()), &documents, &runs) {
                 Ok(verified) => StepOutcome::Certified { page: verified },
                 Err(findings) => {
                     return Err(EngineError::Page(

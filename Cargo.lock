@@ -215,6 +215,8 @@ dependencies = [
  "course",
  "package",
  "pulldown-cmark",
+ "recording",
+ "serde_json",
  "sha2",
  "testkit",
 ]
