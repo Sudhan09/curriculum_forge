@@ -15,7 +15,7 @@ use crate::tailor::{self, Attempt, MAX_TAILORING, Tailoring};
 use crate::{Package, PackageError, Phase, SCHEMA, VerifiedPage};
 
 /// Spare space pre-written at commit and released only after delivery's state is durable.
-pub const RESERVE_BYTES: u64 = 1024 * 1024;
+pub const RESERVE_BYTES: u64 = 64 * 1024;
 
 /// The three documents of a package, written in this order.
 pub const DOCUMENTS: [&str; 3] = ["theory", "practical", "answers"];
@@ -225,6 +225,15 @@ impl Package {
 
     /// Commits a step's outcome; an outcome that doesn't fit the next action is refused.
     pub fn apply(&mut self, outcome: StepOutcome) -> Result<(), PackageError> {
+        self.apply_until(outcome, CommitStage::Done)
+    }
+
+    /// Applies an outcome but stops its commit at a stage; tests use it to stand in for a crash mid-step.
+    pub fn apply_until(
+        &mut self,
+        outcome: StepOutcome,
+        stop_after: CommitStage,
+    ) -> Result<(), PackageError> {
         let action = self.next_action();
         let mut next = self.state.clone();
         let mut writes: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -469,11 +478,11 @@ impl Package {
                         ));
                     }
                 }
-                return self.publish_until(CommitStage::Done);
+                return self.publish_until(stop_after);
             }
             (_, outcome) => return Err(rejected(&action, &format!("{outcome:?}"))),
         }
-        self.commit(&writes, next)
+        self.commit_until(&writes, next, stop_after)
     }
 
     /// The certified version as delivered/vN.pending, its current mark and the reserve, all pre-written at commit.
