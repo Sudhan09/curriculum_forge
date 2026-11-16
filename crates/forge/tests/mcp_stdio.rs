@@ -183,3 +183,19 @@ fn a_job_carries_the_helpers_whole_message() {
         assert!(message.contains(&part), "{part} is missing from: {message}");
     }
 }
+
+#[test]
+fn every_tools_course_input_says_what_it_is() {
+    let mut server = Server::start();
+    let tools = server.request("tools/list", json!({}))["result"]["tools"].clone();
+    for tool in tools.as_array().expect("tools") {
+        let course = tool["inputSchema"]["properties"]["course"]["description"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            course.contains("course folder") && course.contains("Leave it out"),
+            "{}: {course}",
+            tool["name"]
+        );
+    }
+}

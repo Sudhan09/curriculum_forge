@@ -982,7 +982,7 @@ Status: Now
 | Check | `cargo test -p forge --locked` and `cargo test -p repo-tests --locked` pass |
 | Bar comes from | M4.5's first result: P01 delivered with no help from the delegate |
 | Depends on | M4.9 |
-| Status | Waiting |
+| Status | Done |
 
 #### M4.5. Run a real Codex window on the fixture's jobs
 
@@ -2048,6 +2048,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 20:30 | M4.7 | Done in 1 attempt(s) | commit |
 | 2026-11-16 20:31 | M4.8 | Done in 1 attempt(s) | commit |
 | 2026-11-16 20:47 | M4.9 | Done in 1 attempt(s) | commit |
+| 2026-11-16 20:49 | M4.10 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

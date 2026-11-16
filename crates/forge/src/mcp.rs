@@ -18,11 +18,16 @@ struct Tool {
     read_only: bool,
 }
 
+/// The optional course input every tool shares; windows leave it out.
+fn course_input() -> Value {
+    json!({"type": "string", "description": "The course folder's path. Leave it out to use the learner's course (FORGE_COURSE_DIR); it is never a package id"})
+}
+
 fn package_input() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "course": {"type": "string", "description": "The course folder; FORGE_COURSE_DIR when absent"},
+            "course": course_input(),
             "package": {"type": "string", "description": "The package id, such as W03"},
             "remake": {"type": "boolean", "description": "Make a new version of a delivered package"}
         },
@@ -35,8 +40,8 @@ fn status_input() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "course": {"type": "string"},
-            "package": {"type": "string"}
+            "course": course_input(),
+            "package": {"type": "string", "description": "The package id, such as W03"}
         },
         "required": ["package"],
         "additionalProperties": false
@@ -47,7 +52,7 @@ fn next_job_input() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "course": {"type": "string"},
+            "course": course_input(),
             "tool": {"type": "string", "enum": ["claude-code", "codex"], "description": "This window's AI tool"}
         },
         "required": ["tool"],
@@ -59,7 +64,7 @@ fn submit_input() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "course": {"type": "string"},
+            "course": course_input(),
             "job_id": {"type": "string"},
             "reply": {"type": "object", "description": "The helper's reply: a files list plus its role's fields"}
         },
@@ -83,7 +88,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "next_job",
-        description: "Take the next agent job for this window; run it in a fresh helper in its staging folder.",
+        description: "Take the next agent job for this window; give its helper_message to a fresh helper.",
         input: next_job_input,
         read_only: false,
     },

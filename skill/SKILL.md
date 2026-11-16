@@ -12,6 +12,12 @@ staging folder sits inside it.
 The window is a dispatcher. It moves briefs and replies between forge and its helpers, and the helpers do the
 work. Package files belong to forge alone: the window changes them only through forge's tools.
 
+## Start what the learner asks for
+
+When the learner names a package, call start_package with its id, and set `remake` only when they ask for a new
+version of a delivered one. Then go straight into the job loop, in this same turn. When they say "continue", start
+the job loop at once. Leave out every tool's `course` input: forge already knows the learner's course.
+
 ## The job loop
 
 Run these steps in order, one job at a time, and go back to step 1 after each job, all in one turn. Every forge
