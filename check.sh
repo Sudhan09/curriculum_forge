@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one list of checks, in groups. Usage: ./check.sh GROUP... where GROUP is rust, secrets, web or all.
+# The one list of checks, in groups. Usage: ./check.sh GROUP... where GROUP is rust, secrets, web, python or all.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -51,24 +51,35 @@ web() {
     fi
 }
 
+# The Python recorder: lint, format and tests, with its tools locked by uv and its caches kept in .cache.
+python() {
+    cd "$ROOT/runners/python"
+    export UV_PROJECT_ENVIRONMENT="$ROOT/.cache/venv-recorder" RUFF_CACHE_DIR="$ROOT/.cache/ruff"
+    uv sync --locked
+    uv run --locked ruff check .
+    uv run --locked ruff format --check .
+    uv run --locked pytest -q
+}
+
 all() {
     rust
     secrets
     web
+    python
 }
 
 if [[ $# -eq 0 ]]; then
-    echo "usage: ./check.sh GROUP...  (groups: rust, secrets, web, all)" >&2
+    echo "usage: ./check.sh GROUP...  (groups: rust, secrets, web, python, all)" >&2
     exit 2
 fi
 for group in "$@"; do
     case "$group" in
-        rust | secrets | web | all)
+        rust | secrets | web | python | all)
             echo "== check.sh $group"
             "$group"
             ;;
         *)
-            echo "check.sh: unknown group '$group' (groups: rust, secrets, web, all)" >&2
+            echo "check.sh: unknown group '$group' (groups: rust, secrets, web, python, all)" >&2
             exit 2
             ;;
     esac

@@ -83,3 +83,4 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.2: M1.2: Claude Code won't let a builder session write .pre-commit-config.yaml in don't-ask mode, even when the card allows the path. A card that needs this file has to be done outside the builder session.
 - M1.3: dependency-cruiser can't read TypeScript 7 yet, so web/ stays on TypeScript 6 until it can.
 - M1.3: web/dist is checked against the index, not HEAD, so a staged fresh build passes and a stale one fails.
+- M1.4: The recorder's virtual environment and Ruff cache live in .cache, so runners/python stays clean.
