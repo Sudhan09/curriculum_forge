@@ -1084,7 +1084,7 @@ Goal in the owner's words: "Every exact check runs, and judges only after beatin
 What exists at the end: the check framework with modes, 13 of the 14 code checks (the capstone check comes in M10), the accepted-weeks test, the calibration tool and calibrated records.
 How the owner tries it: run the checks tests with the private folder, then read crates/checks/modes.json.
 Main check: `cargo test -p checks -p forge-tools -p repo-tests --locked`, passes when every check test, the accepted-weeks test and the record rule pass. Bar from goals 31 and 32 and the pitch's accepted-weeks rule.
-Status: Now
+Status: Pushed
 
 #### M6.1. Give checks their modes and records
 
@@ -1260,7 +1260,7 @@ Goal in the owner's words: "A planted problem is caught, fixed and closed, and n
 What exists at the end: the Package Maker's write step, the Reviewer's full review, repair, closure, second review, rewrite orders and the Coach, on real briefs.
 How the owner tries it: run cargo test -p agents -p engine.
 Main check: `cargo test -p agents -p engine --locked`, passes when the loop with scripted sessions delivers only after every condition closes. Bar from brief N4 and N5.
-Status: Waiting
+Status: Now
 
 #### M7.1. Write the code first, then each document
 
@@ -2111,6 +2111,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 23:28 | M6.11 | Done in 1 attempt(s) | commit |
 | 2026-11-17 00:07 | M6.12 | Calibrated against gpt-6.1-sol at xhigh on 52 hand-marked texts. Judging: banned (33 of 33 right, Sol 25), leaks (9 of 12, Sol 6) and words (30 of 31, Sol 29), each in milliseconds against Sol's minutes. Shadow: answers (33 of 34, Sol 34), links (27 of 28, Sol 28) and replay (16 of 18, Sol 17) lose; flow, shape and taught tie at 10 to 13 texts; accepted, coverage and lines have no texts | calibrate |
 | 2026-11-17 00:09 | M6.12 | Done in 1 attempt(s) | commit |
+| 2026-11-17 00:10 | M6 | Main check passed | push |
 
 ## Approval
 
