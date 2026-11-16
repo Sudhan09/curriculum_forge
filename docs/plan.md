@@ -1330,7 +1330,7 @@ Status: Now
 | Check | `cargo test -p agents -p engine -p package --locked` passes |
 | Bar comes from | Pitch, Must-haves (Coach) |
 | Depends on | M7.4 |
-| Status | Now |
+| Status | Done |
 
 ### M8. W03's pictures and the reading page
 
@@ -1352,7 +1352,7 @@ Status: Waiting
 | Check | `./check.sh web` passes |
 | Bar comes from | Brief N12 |
 | Depends on | M7.5 |
-| Status | Waiting |
+| Status | Now |
 
 #### M8.2. Draw P26, the flow map
 
@@ -2127,6 +2127,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:03 | M7.3 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:09 | M6 fix | Sol's third review of M6 handled: a one-line body is read statement by statement, and the certificate binds the outside evidence, so a changed manifest refuses admission; leaks still beats Sol (9 vs 6) on its new code | commit, push |
 | 2026-11-17 01:14 | M7.4 | Done in 1 attempt(s) | commit |
+| 2026-11-17 01:21 | M7.5 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

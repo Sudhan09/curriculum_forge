@@ -44,6 +44,7 @@ pub fn written(package: &mut Package) {
                 &format!("drafts/{kind}.md"),
                 &format!("# {kind}\n"),
             )])),
+            Action::Coach => StepOutcome::Session(session(&[])),
             other => panic!("{other:?} before Examine"),
         };
         package.apply(outcome).expect("a writing step applies");

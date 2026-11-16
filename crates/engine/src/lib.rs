@@ -980,6 +980,21 @@ fn step<D: JobDesk, L: Lab>(
                     .unwrap_or_default(),
             })
         }
+        Action::Coach => {
+            let mut inputs = committed(package, "drafts/");
+            inputs.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
+            let settings = ctx.course.settings();
+            let mut profile = json!(settings.profile);
+            profile["study_days"] = json!(settings.study_days);
+            inputs.insert(
+                "profile.json".to_string(),
+                serde_json::to_vec_pretty(&profile).unwrap_or_default(),
+            );
+            let done = agent_job(ctx, package, AgentJob::Coach, inputs)?;
+            let files = done.files.clone();
+            finished.push(done);
+            StepOutcome::Session(SessionOutcome { files })
+        }
         Action::Examine => {
             let report = replay_report(ctx, package, judged(package))?;
             let reports = check_reports(ctx.course, package, judged(package), &report)?;

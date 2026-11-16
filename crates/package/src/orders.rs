@@ -54,7 +54,13 @@ fn part_of(document: &str) -> Option<String> {
 
 /// Whether a committed file goes when the next order rewrites these parts.
 pub(crate) fn dropped(path: &str, parts: &BTreeSet<String>) -> bool {
-    let judged = ["examination.json", "conditions.json", "acceptance.json"].contains(&path)
+    let judged = [
+        "examination.json",
+        "conditions.json",
+        "acceptance.json",
+        crate::flow::COACHED,
+    ]
+    .contains(&path)
         || ["checks/", "review/", "closure/"]
             .iter()
             .any(|prefix| path.starts_with(prefix));

@@ -263,6 +263,13 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
             }
             write
         }
+        Action::Coach => vec![
+            apply("coach", StepOutcome::Session(files(&[]))),
+            apply(
+                "coach:theory",
+                StepOutcome::Session(files(&[("drafts/theory.md", "# theory\ncoached\n")])),
+            ),
+        ],
         Action::Examine => vec![
             apply(
                 "examine:clean",

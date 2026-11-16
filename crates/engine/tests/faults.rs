@@ -104,6 +104,7 @@ fn committed(f: &Fixture) {
                 runs: BTreeMap::from([("a".repeat(64), br#"{"exit_code": 0}"#.to_vec())]),
             }),
             Action::WriteDocument(kind) => session(&format!("drafts/{kind}.md"), "# Text\n"),
+            Action::Coach => session("drafts/theory.md", "# Text\n"),
             Action::Examine => StepOutcome::Examined(Examination::default()),
             Action::Merge => StepOutcome::Merged,
             Action::Accept => StepOutcome::Accepted,

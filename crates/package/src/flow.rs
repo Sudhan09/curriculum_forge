@@ -30,6 +30,7 @@ pub enum Action {
     WriteCode,
     Record,
     WriteDocument(&'static str),
+    Coach,
     Examine,
     Merge,
     Repair,
@@ -152,6 +153,17 @@ pub struct Certificate {
     pub evidence: BTreeMap<String, String>,
 }
 
+/// coach.json: the version whose drafts the Coach tailored, so it runs once per version.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Coaching {
+    pub schema: u32,
+    pub version: u32,
+}
+
+/// Where package keeps the Coach's record.
+pub const COACHED: &str = "coach.json";
+
 /// admission-refused.json: the stale things the last refusal named, which preparation redoes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -251,6 +263,9 @@ impl Package {
         if let Some(kind) = DOCUMENTS.into_iter().find(|kind| !has(&draft(kind))) {
             return Action::WriteDocument(kind);
         }
+        if self.coached() != Some(state.version + 1) {
+            return Action::Coach;
+        }
         if !has("examination.json") {
             return Action::Examine;
         }
@@ -275,6 +290,13 @@ impl Package {
             return Action::Accept;
         }
         Action::Certify
+    }
+
+    /// The version the Coach last tailored, if any.
+    fn coached(&self) -> Option<u32> {
+        self.read(COACHED)
+            .and_then(|b| serde_json::from_slice::<Coaching>(&b).ok())
+            .map(|c| c.version)
     }
 
     /// How many admissions in a row found the recorded runs don't replay.
@@ -357,6 +379,34 @@ impl Package {
                     writes.insert("made.json".to_string(), json(&self.made_now(&made)));
                     writes.insert(path, text);
                 }
+            }
+            (Action::Coach, StepOutcome::Session(mut session)) => {
+                let mut after = self.state.index.clone();
+                for path in DOCUMENTS.map(draft) {
+                    if let Some(text) = session
+                        .files
+                        .remove(&path)
+                        .filter(|_| after.contains_key(&path))
+                    {
+                        after.insert(path.clone(), files::FileHash::of(&text).to_string());
+                        writes.insert(path, text);
+                    }
+                }
+                let made: Vec<_> = DOCUMENTS
+                    .map(draft)
+                    .into_iter()
+                    .filter(|path| after.contains_key(path))
+                    .map(|path| {
+                        let inputs = crate::stale::inputs_in(&after, &path);
+                        (path, inputs)
+                    })
+                    .collect();
+                writes.insert("made.json".to_string(), json(&self.made_now(&made)));
+                let coached = Coaching {
+                    schema: SCHEMA,
+                    version: self.state.version + 1,
+                };
+                writes.insert(COACHED.to_string(), json(&coached));
             }
             (Action::Examine, StepOutcome::Examined(examination)) => {
                 let judged = self.state.index.clone();

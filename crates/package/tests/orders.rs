@@ -214,3 +214,23 @@ fn the_stuck_parts_carry_the_conditions_that_ended_the_order() {
     assert_eq!(theory[0].status, ConditionStatus::Rewrite);
     assert_eq!(theory[0].tries, 3);
 }
+
+#[test]
+fn a_new_order_coaches_its_rewritten_drafts_again() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    end_an_order(&mut package);
+    assert!(
+        package.read("coach.json").is_some(),
+        "the first order was coached"
+    );
+    plan(&mut package);
+    assert!(package.read("coach.json").is_none());
+    package
+        .apply(StepOutcome::Session(session(&[(
+            "drafts/theory.md",
+            "# theory\nnew\n",
+        )])))
+        .expect("the rewritten theory");
+    assert_eq!(package.next_action(), Action::Coach);
+}
