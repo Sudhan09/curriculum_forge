@@ -569,7 +569,7 @@ Status: Now
 | Slice | S1 |
 | Builds | next_action rows 6 to 11 with conditions: Examine (every check and one Reviewer session), Merge (findings and failed checks frozen as numbered conditions), Repair, Close and Second review; Accept only when every condition is closed or withdrawn and every check passed on this exact version |
 | Design links | Low-level design 5, Preparation and The next action |
-| Touches | crates/package, Cargo.toml, Cargo.lock |
+| Touches | crates/package, crates/engine/src, Cargo.toml, Cargo.lock |
 | Test first | `next_action_row_8` |
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, next_action rows |
@@ -1892,6 +1892,7 @@ decision according to my principles").
 | 2026-11-16 | Sol's review of the change found 16 problems: calibration still started Sol sessions; job ids could clash across weeks; refusal retries, the gap between jobs, submit and expiry races, accepted output, usage of dropped attempts and the ending property were loose; helpers could write the course; stale test names and counts | Delegated | All 16 fixed in design-3, low-level-design-2 and this plan: calibration scores Sol's saved replies from a visible window; job ids name the package and version; the desk folder keeps helpers out of the course, and both window tests must see an outside write fail; the proof report fails on unknown usage |
 | 2026-11-16 | Sol's re-check found 5 gaps: the parent window's own tokens went uncounted; a stale helper could spend after its usage was read; the skill had no branch for a stale reply; the door checked reply shapes before refusals were counted; preparation's ending promise ignored untaken jobs | Delegated | All 5 fixed: usage counts the parent window's turns apart from the helpers and stays pending until a helper ends, and the proof report fails on pending usage; the skill drops a stale reply and asks for the next job; reply shapes are checked inside submit_job; preparation ends as long as windows take and answer its jobs |
 | 2026-11-16 | M1.17: the runs container tests always asked for auto, which finds Podman first, so the docker CI job would never run Docker | Delegated | M1.17 also touches crates/runs/tests, whose container tests now read FORGE_CONTAINER_TOOL |
+| 2026-11-16 | M2.2: a new action breaks the engine's exhaustive step match, but the package cards don't touch the engine | Delegated | A package card that adds an action may touch crates/engine/src for that action's arm only; the arm stops with an error until the engine card that runs it (M2.12 for Repair, Close and Second review). The table at the end of the next action has no row for no blocking condition with a check not passed on this version; it gets Close, which reruns every check and freezes a failure as a new condition |
 
 ## 10. Progress log
 
