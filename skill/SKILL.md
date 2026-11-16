@@ -14,7 +14,8 @@ work. Package files belong to forge alone: the window changes them only through 
 
 ## The job loop
 
-Run these steps in order, and go back to step 1 after each job, until step 1 returns `done`.
+Run these steps in order, one job at a time, and go back to step 1 after each job. The loop is one long turn: it
+ends only when step 1 returns `done` or a tool stops working, so keep working while helpers run.
 
 ### 1. Ask for a job
 
@@ -44,10 +45,11 @@ helper instead. Keep a note of which helper ran which `job_id`, so a later ticke
 
 | Tool | Start a fresh helper | Continue a helper |
 | --- | --- | --- |
-| Codex | spawn_agent, then wait for it | send_input to the named agent, then wait |
+| Codex | spawn_agent with `fork_turns` set to `none`, then wait_agent | followup_task to the named agent, then wait_agent |
 | Claude Code | the Agent tool with a general-purpose agent, in the foreground | SendMessage to the named agent |
 
-This step is done when the helper has answered with its reply.
+Wait for the helper's answer before anything else: when a wait times out, wait again. This step is done when the
+helper has answered with its reply.
 
 ### 3. Hand in the reply
 
@@ -56,7 +58,7 @@ Call submit_job with the ticket's `job_id` and the helper's JSON object as `repl
 | `result` | What to do |
 | --- | --- |
 | `accepted` | Forge kept the reply. Go to step 1. |
-| `refused` | Send the result's `error` to the same helper, ask it to fix its files and reply once, and hand the new reply in. On a second `refused`, drop the reply and go to step 1. |
+| `refused` | Give the result's `error` to the same helper the way you continue one, ask it to fix its files and reply once, and hand the new reply in. On a second `refused`, drop the reply and go to step 1. |
 | `stale` | Forge closed the job. Drop the reply and go to step 1. |
 
 When the helper's answer holds no JSON object, treat it as a first `refused`: ask the same helper once for the

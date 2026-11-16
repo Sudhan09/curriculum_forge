@@ -171,6 +171,27 @@ fn a_reply_of_the_wrong_shape_is_refused_with_its_error() {
 }
 
 #[test]
+fn a_reply_listing_out_paths_is_told_the_package_path() {
+    let s = setup();
+    let desk = FileDesk::new(s.course.path());
+    let job_id = prepare_and_post(&s);
+    let ticket = posted_ticket(&s, &job_id);
+    desk.take("w", "codex", 1_000).expect("take");
+    let out = ticket.staging_folder.join("out/drafts");
+    fs::create_dir_all(&out).expect("out/drafts");
+    fs::write(out.join("theory.md"), "# Theory\n").expect("write");
+    match desk
+        .submit(&job_id, &json!({"files": ["out/drafts/theory.md"]}))
+        .expect("submit")
+    {
+        Submitted::Refused(error) => {
+            assert!(error.contains("list it as drafts/theory.md"), "{error}")
+        }
+        other => panic!("an out/ path was {other:?}"),
+    }
+}
+
+#[test]
 fn a_closed_job_refuses_a_late_reply_and_an_unknown_job_is_named() {
     let s = setup();
     let desk = FileDesk::new(s.course.path());

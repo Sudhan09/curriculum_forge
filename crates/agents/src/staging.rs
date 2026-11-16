@@ -44,8 +44,9 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), AgentError> {
 const HAND_IN: &str = "## How to hand in
 
 Write your files under out/, at their package paths (for example out/drafts/theory.md), and write nothing \
-anywhere else. Then reply with one JSON object that fits reply.schema.json in this folder. A reply that doesn't fit \
-is refused once with the reason; fix it and hand it in again.
+anywhere else. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
+paths, without out/: out/drafts/theory.md is listed as drafts/theory.md. A reply that doesn't fit is refused once \
+with the reason; fix it and hand it in again.
 ";
 
 /// The whole brief: the job's id and role, its instructions, its own inputs, its limits and how to hand in.

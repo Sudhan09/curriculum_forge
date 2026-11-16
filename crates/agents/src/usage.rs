@@ -52,6 +52,23 @@ fn names(text: &str, job_id: &str) -> bool {
     })
 }
 
+/// Whether text names another job of the same package: its "PACKAGE-v" prefix outside this job's id.
+fn names_another_job(text: &str, job_id: &str) -> bool {
+    let Some((package, _)) = job_id.split_once("-v") else {
+        return false;
+    };
+    let prefix = format!("{package}-v");
+    text.match_indices(&prefix).any(|(at, _)| {
+        let this = text[at..].strip_prefix(job_id).is_some_and(|after| {
+            after
+                .chars()
+                .next()
+                .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '-'))
+        });
+        !this
+    })
+}
+
 /// Whether a user message opens the job's brief: a line that is "Job ID".
 fn opens_brief(text: &str, job_id: &str) -> bool {
     text.lines()
@@ -121,44 +138,78 @@ fn read_session(text: &str, job_id: &str) -> Found {
         .lines()
         .filter_map(|l| serde_json::from_str(l).ok())
         .collect();
-    let copied_before = lines
-        .iter()
-        .find(|l| l["type"] == "session_meta")
+    let meta = lines.iter().find(|l| l["type"] == "session_meta");
+    let copied_before = meta
         .and_then(|l| l["payload"]["subagent_history_start_ordinal"].as_u64())
         .unwrap_or(0);
-    let own = lines
+    let is_helper = meta.is_some_and(|l| l["payload"]["source"]["subagent"].is_object());
+    let own: Vec<&Value> = lines
         .iter()
-        .filter(|l| l["ordinal"].as_u64().is_none_or(|o| o >= copied_before));
+        .filter(|l| l["ordinal"].as_u64().is_none_or(|o| o >= copied_before))
+        .collect();
+    let turn_of = |line: &Value| {
+        line["payload"]["turn_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
     let mut found = Found::default();
     let mut models: BTreeMap<String, String> = BTreeMap::new();
-    let mut since_last_response = false;
-    for line in own {
-        let payload = &line["payload"];
-        let turn = payload["turn_id"].as_str().unwrap_or_default().to_string();
-        if line["type"] == "turn_context" {
-            models.insert(
-                turn.clone(),
-                payload["model"].as_str().unwrap_or_default().to_string(),
-            );
+    let mut turns: Vec<(String, Option<bool>)> = Vec::new();
+    let mut turn = String::new();
+    for line in &own {
+        let named = turn_of(line);
+        if !named.is_empty() {
+            turn = named;
         }
-        if user_text(line).is_some_and(|t| opens_brief(&t, job_id)) && !turn.is_empty() {
+        if turn.is_empty() {
+            continue;
+        }
+        if turns.last().is_none_or(|(t, _)| *t != turn) {
+            turns.push((turn.clone(), None));
+        }
+        if line["type"] == "turn_context" {
+            let model = line["payload"]["model"].as_str().unwrap_or_default();
+            models.insert(turn.clone(), model.to_string());
+        }
+        if user_text(line).is_some_and(|t| opens_brief(&t, job_id)) {
             found.helper_turns.insert(turn.clone());
         }
+        if is_helper && tool_line(line) {
+            let text = line.to_string();
+            let mine = names(&text, job_id);
+            if let Some((_, works_on)) = turns.last_mut()
+                && (mine || names_another_job(&text, job_id))
+            {
+                *works_on = Some(works_on.unwrap_or(false) || mine);
+            }
+        }
         if matches!(
-            payload["type"].as_str(),
+            line["payload"]["type"].as_str(),
             Some("task_complete" | "turn_aborted")
         ) {
             found.ended_turns.insert(turn.clone());
         }
+    }
+    let mut current = false;
+    for (turn, works_on) in turns {
+        current = works_on.unwrap_or(current);
+        if current {
+            found.helper_turns.insert(turn);
+        }
+    }
+    let mut since_last_response = false;
+    for line in &own {
         if tool_line(line) && names(&line.to_string(), job_id) {
             since_last_response = true;
         }
         if line["type"] == "token_usage_record" {
+            let turn = turn_of(line);
             let model = models.get(&turn).cloned().unwrap_or_default();
             if found.helper_turns.contains(&turn) {
-                add(&mut found.helper, &model, &payload["usage"]);
+                add(&mut found.helper, &model, &line["payload"]["usage"]);
             } else if since_last_response {
-                add(&mut found.window, &model, &payload["usage"]);
+                add(&mut found.window, &model, &line["payload"]["usage"]);
             }
             since_last_response = false;
         }

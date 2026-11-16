@@ -169,6 +169,11 @@ fn each_brief_names_every_field_of_its_reply_and_carries_its_schema() {
             &mut names,
         );
         assert!(names.contains("files"));
+        assert!(
+            brief.contains("is listed as drafts/theory.md"),
+            "{} never shows a package path",
+            job.role()
+        );
         for name in names {
             assert!(
                 brief.contains(&format!("`{name}`")),

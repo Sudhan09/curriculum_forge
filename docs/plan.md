@@ -926,7 +926,7 @@ Status: Now
 | Check | `cargo test -p agents --locked` and `cargo test -p repo-tests --locked` pass |
 | Bar comes from | M4.5's five results; design, decision note on helpers |
 | Depends on | M4.4 |
-| Status | Now |
+| Status | Done |
 
 #### M4.5. Run a real Codex window on the fixture's jobs
 
@@ -1980,6 +1980,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 19:22 | M4.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:46 | M4.3 | Done in 1 attempt(s) | commit |
 | 2026-11-16 19:49 | M4.4 | Done in 1 attempt(s) | commit |
+| 2026-11-16 20:11 | M4.6 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

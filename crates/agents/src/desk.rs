@@ -295,6 +295,11 @@ fn collect_output(ticket: &JobTicket, reply: &Value) -> Result<BTreeMap<String, 
         if !safe_relative(path) {
             return Err(format!("{path} is not a plain package path"));
         }
+        if let Some(package_path) = path.strip_prefix("out/") {
+            return Err(format!(
+                "{path} names its out/ folder; list it as {package_path}, its package path"
+            ));
+        }
         let source = ticket.staging_folder.join("out").join(path);
         let bytes = fs::read(&source)
             .map_err(|_| format!("{path} is listed but not written under out/"))?;

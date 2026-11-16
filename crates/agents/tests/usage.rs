@@ -60,3 +60,17 @@ fn usage_is_unknown_when_no_log_matches() {
         "logs older than the job are never read"
     );
 }
+
+#[test]
+fn a_codex_helper_whose_task_is_sealed_is_found_by_its_job_folder() {
+    assert_eq!(
+        read_codex(&logs(), "P01-v1-0007-write-answers-a1", 0).helper,
+        tokens("gpt-6-luna", 1_600, 1_900, 370),
+        "its fix turn, which runs no tool, counts too"
+    );
+    assert_eq!(
+        read_codex(&logs(), "P01-v1-0009-close-a1", 0).helper,
+        tokens("gpt-6-luna", 600, 100, 40),
+        "a continued helper's turn counts for the job it works on"
+    );
+}

@@ -784,6 +784,8 @@ fn the_skill_names_both_job_tools() {
         "`refused`",
         "`stale`",
         "continue_helper",
+        "followup_task",
+        "wait_agent",
     ] {
         assert!(skill.contains(word), "skill/SKILL.md never names {word}");
     }
