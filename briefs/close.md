@@ -10,6 +10,7 @@ finding in `inputs/conditions.json` says what was wrong, where, and the fix aske
 - A regression or an unrelated change inside the diff is a new finding. Its evidence quotes the changed line it
   is about, as the diff shows it. Judge it by the week's plan in `inputs/brief.json`, the tone in `inputs/tone.md`,
   what the checks read in `inputs/check-context.json`, the templates in `inputs/templates/` and the rules below.
+  `inputs/replay/report.json` holds what the code and samples print after the repair.
 - Never judge anything outside the diff, and never recheck a closed condition.
 
 ## Your reply

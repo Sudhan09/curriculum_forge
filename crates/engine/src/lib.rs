@@ -1091,6 +1091,7 @@ fn step<D: JobDesk, L: Lab>(
                     }
                 }
                 inputs.extend(judging_rules(ctx, package));
+                inputs.insert(package::REPORT.to_string(), report.clone());
                 let mut request = job_request(ctx, package, AgentJob::Close, inputs);
                 request.rules = unjudged_rules();
                 request.continue_helper = package.reviewer_session();

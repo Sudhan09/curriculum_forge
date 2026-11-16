@@ -2140,6 +2140,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:39 | M7 fix | Sol's first review of M7 handled: edited conditions verify on evidence and end at round 12, a bad recording sends the code back, the Coach refreshes only what it hands in, a writer's draft survives a lab error, and closures and the Reviewer get the rules they judge by | commit, push |
 | 2026-11-17 01:42 | M8.3 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:45 | M8.4 | Done in 1 attempt(s) | commit |
+| 2026-11-17 01:49 | M7 fix | Sol's second review of M7 handled: every closure gets the replay report its own Close step made | commit, push |
 
 ## Approval
 

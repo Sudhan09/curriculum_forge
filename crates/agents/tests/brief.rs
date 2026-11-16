@@ -49,6 +49,7 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
             "tone.md",
             "check-context.json",
             "templates/theory.md",
+            "replay/report.json",
         ],
         AgentJob::SecondReview => vec!["conditions.json", "drafts/theory.md", "code/tool.py"],
         AgentJob::Tailor => vec!["drafts/theory.md", "results/run.json"],

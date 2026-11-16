@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use engine::Outcome;
+use package::Package;
 use serde_json::{Value, json};
 use testkit::FakeLab;
 
@@ -95,6 +96,13 @@ fn closure_continues_the_same_reviewer_helper_or_gives_a_fresh_one_the_frozen_fi
             );
         }
     }
+    let package = Package::open(&f.course, &f.id).expect("open P01");
+    let last = closes.last().expect("a closure");
+    assert_eq!(
+        last.inputs.get(package::REPORT).map(String::as_bytes),
+        package.read(package::REPORT).as_deref(),
+        "the closure judged against the replay its own Close step made"
+    );
     for repair in jobs(&f, "repair") {
         for input in [
             "replay/report.json",
