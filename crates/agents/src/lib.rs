@@ -1,1 +1,246 @@
-//! Runs one agent session: staging, brief, manifest, leak scan, the AI tool, reply shape and usage.
+//! Runs one agent job: staging, brief, manifest, the job desk hand-off to the learner's window, reply shape and usage.
+//! The engine never starts an AI session; a fresh helper in the learner's open window answers each job.
+
+mod desk;
+mod staging;
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub use desk::{FileDesk, Submitted, Taken};
+pub use staging::InputManifest;
+
+/// One kind of agent job, which names the helper's role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentJob {
+    WriteCode,
+    WriteDocument(&'static str),
+    Review,
+}
+
+impl AgentJob {
+    /// The role name a ticket carries, such as write-theory or review.
+    pub fn role(&self) -> String {
+        match self {
+            AgentJob::WriteCode => "write-code".to_string(),
+            AgentJob::WriteDocument(kind) => format!("write-{kind}"),
+            AgentJob::Review => "review".to_string(),
+        }
+    }
+}
+
+/// What the engine hands to one agent job: who it is for, and the package files the helper may read.
+#[derive(Clone, Debug)]
+pub struct AgentRequest {
+    pub package: String,
+    pub version: u32,
+    pub step: u64,
+    pub job: AgentJob,
+    pub inputs: BTreeMap<String, Vec<u8>>,
+    pub instructions: String,
+    pub deadline_unix: Option<u64>,
+}
+
+/// The ticket a window takes: the job's id, role, staging folder, brief and reply schema.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobTicket {
+    pub job_id: String,
+    pub package: String,
+    pub role: String,
+    pub staging_folder: PathBuf,
+    pub brief_path: PathBuf,
+    pub reply_schema_path: Option<PathBuf>,
+    pub continue_helper: Option<String>,
+    pub posted_unix: u64,
+}
+
+/// A job as the engine sees it while it waits.
+#[derive(Clone, Debug, PartialEq)]
+pub enum JobState {
+    Waiting,
+    Taken {
+        since_unix: u64,
+    },
+    Replied {
+        reply: Value,
+        files: BTreeMap<String, Vec<u8>>,
+    },
+    RefusedTwice,
+    Closed,
+}
+
+/// The engine's side of the job hand-off; FileDesk and testkit's FakeDesk fill it.
+pub trait JobDesk {
+    /// Posts a job for a window to take.
+    fn post(&self, ticket: &JobTicket) -> Result<(), AgentError>;
+    /// Reads a job's state.
+    fn poll(&self, ticket: &JobTicket) -> Result<JobState, AgentError>;
+    /// Closes a job as stale, unless a reply was accepted first, which then wins.
+    fn close(&self, ticket: &JobTicket, why: &str) -> Result<JobState, AgentError>;
+}
+
+/// Time for agents, filled by the engine's clock: agents defines no clock of its own.
+pub struct Timing<'a> {
+    pub now_unix: &'a dyn Fn() -> u64,
+    pub sleep: &'a dyn Fn(Duration),
+}
+
+/// How the job desk waits and where staging folders live.
+#[derive(Clone, Debug)]
+pub struct AgentSettings {
+    pub desk_dir: PathBuf,
+    pub job_minutes: u64,
+    pub poll_every: Duration,
+}
+
+/// The files and reply an agent job handed in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SessionOutcome {
+    pub job_id: String,
+    pub reply: Value,
+    pub files: BTreeMap<String, Vec<u8>>,
+}
+
+/// Why an agent job gave no usable reply.
+#[derive(Debug)]
+pub enum AgentError {
+    /// Replies were refused twice, then twice again on the fresh job.
+    WrongShape { job_id: String },
+    /// Tailoring's deadline arrived with the job open.
+    DeadlinePassed { job_id: String },
+    /// A job file or staging folder could not be read or written.
+    Io { path: PathBuf, reason: String },
+}
+
+impl fmt::Display for AgentError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AgentError::WrongShape { job_id } => {
+                write!(f, "job {job_id}: replies kept the wrong shape")
+            }
+            AgentError::DeadlinePassed { job_id } => write!(f, "job {job_id}: the deadline passed"),
+            AgentError::Io { path, reason } => write!(f, "can't use {}: {reason}", path.display()),
+        }
+    }
+}
+
+impl std::error::Error for AgentError {}
+
+pub(crate) fn io_error(path: &std::path::Path, e: impl fmt::Display) -> AgentError {
+    AgentError::Io {
+        path: path.to_path_buf(),
+        reason: e.to_string(),
+    }
+}
+
+/// Posts agent jobs to a job desk and waits for their replies.
+pub struct Agents<D: JobDesk> {
+    desk: D,
+    settings: AgentSettings,
+}
+
+/// A job id that names the package, version, step, role and attempt, unique in the course.
+pub fn job_id(request: &AgentRequest, attempt: u32) -> String {
+    format!(
+        "{}-v{}-{:04}-{}-a{attempt}",
+        request.package,
+        request.version,
+        request.step,
+        request.job.role()
+    )
+}
+
+impl<D: JobDesk> Agents<D> {
+    /// Makes the agents part over one job desk.
+    pub fn new(desk: D, settings: AgentSettings) -> Agents<D> {
+        Agents { desk, settings }
+    }
+
+    /// Posts the job and waits for its reply, however long no window takes it.
+    pub fn run(
+        &self,
+        request: &AgentRequest,
+        timing: &Timing<'_>,
+    ) -> Result<SessionOutcome, AgentError> {
+        let mut attempt = 1;
+        let mut fresh_after_refusals = false;
+        loop {
+            let ticket = staging::prepare(
+                &self.settings.desk_dir,
+                request,
+                &job_id(request, attempt),
+                (timing.now_unix)(),
+            )?;
+            self.desk.post(&ticket)?;
+            loop {
+                if request
+                    .deadline_unix
+                    .is_some_and(|deadline| (timing.now_unix)() >= deadline)
+                {
+                    if let JobState::Replied { reply, files } =
+                        self.desk.close(&ticket, "deadline")?
+                    {
+                        return Ok(SessionOutcome {
+                            job_id: ticket.job_id,
+                            reply,
+                            files,
+                        });
+                    }
+                    return Err(AgentError::DeadlinePassed {
+                        job_id: ticket.job_id,
+                    });
+                }
+                match self.desk.poll(&ticket)? {
+                    JobState::Replied { reply, files } => {
+                        return Ok(SessionOutcome {
+                            job_id: ticket.job_id,
+                            reply,
+                            files,
+                        });
+                    }
+                    JobState::Closed => break,
+                    JobState::RefusedTwice => {
+                        self.desk.close(&ticket, "refused twice")?;
+                        if fresh_after_refusals {
+                            return Err(AgentError::WrongShape {
+                                job_id: ticket.job_id,
+                            });
+                        }
+                        fresh_after_refusals = true;
+                        break;
+                    }
+                    JobState::Taken { since_unix }
+                        if (timing.now_unix)().saturating_sub(since_unix)
+                            >= self.settings.job_minutes * 60 =>
+                    {
+                        if let JobState::Replied { reply, files } =
+                            self.desk.close(&ticket, "no reply in time")?
+                        {
+                            return Ok(SessionOutcome {
+                                job_id: ticket.job_id,
+                                reply,
+                                files,
+                            });
+                        }
+                        break;
+                    }
+                    JobState::Waiting | JobState::Taken { .. } => {
+                        (timing.sleep)(self.settings.poll_every)
+                    }
+                }
+            }
+            attempt += 1;
+        }
+    }
+
+    /// Deletes a finished job's staging folder; the engine calls it once the step that used it is committed.
+    pub fn finish(&self, outcome: &SessionOutcome) {
+        staging::remove(&self.settings.desk_dir.join(&outcome.job_id));
+    }
+}

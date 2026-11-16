@@ -1,5 +1,9 @@
 //! Fakes and fixture courses, used only by tests.
 
+mod desk;
+
+pub use desk::{FakeDesk, canned};
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

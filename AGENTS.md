@@ -97,3 +97,5 @@ exists. Capabilities, history and run logs stay out of comments.
 - M1.11: A check's implementation hash is the SHA-256 of its own source file (include_str!), so editing a check makes its old reports stale.
 - M1.11: Every check is shadow until M6.1 gives checks their modes from modes.json.
 - M1.12: page::verify scans real tags only: document text is escaped, so a < in text never starts a tag, and the shipped script is left out of the scan.
+- M1.13: Job desk tests play the learner's window inside the Timing sleep callback: take, write under out/, submit; no threads needed.
+- M1.13: A helper writes its files under the staging folder's out/ at their package paths, and the reply lists those paths in files.
