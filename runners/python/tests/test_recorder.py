@@ -6,11 +6,15 @@ from pathlib import Path
 RECORDER = Path(__file__).resolve().parent.parent / "recorder.py"
 
 
-def record(tmp_path: Path, source: str) -> tuple[int, list[dict]]:
+def record(tmp_path: Path, source: str, *extra: str, files: dict[str, str] | None = None) -> tuple[int, list[dict]]:
     script = tmp_path / "lesson.py"
     script.write_text(source)
+    for name, text in (files or {}).items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
     out = tmp_path / "run.jsonl"
-    done = subprocess.run([sys.executable, str(RECORDER), "--out", str(out), str(script)], check=False)
+    command = [sys.executable, str(RECORDER), "--out", str(out), *extra, str(script)]
+    done = subprocess.run(command, check=False, capture_output=True, cwd=tmp_path)
     return done.returncode, [json.loads(line) for line in out.read_text().splitlines()]
 
 
@@ -26,4 +30,79 @@ def test_records_call_line_and_return(tmp_path: Path) -> None:
 def test_records_an_exception_and_a_failing_exit(tmp_path: Path) -> None:
     code, events = record(tmp_path, "def boom():\n    raise ValueError('no')\n\nboom()\n")
     assert code == 1
-    assert {"event": "exception", "line": 2, "function": "boom", "exception": "ValueError"} in events
+    raised = [e for e in events if e["event"] == "exception" and e["function"] == "boom"]
+    assert raised[0]["line"] == 2
+    assert raised[0]["exception"] == "ValueError"
+
+
+def test_records_async_task_waits_and_resumes(tmp_path: Path) -> None:
+    source = (
+        "import asyncio\n\n"
+        "async def worker(n):\n"
+        "    await asyncio.sleep(0.01 * n)\n"
+        "    return n\n\n"
+        "async def main():\n"
+        "    a = asyncio.create_task(worker(1), name='a')\n"
+        "    b = asyncio.create_task(worker(2), name='b')\n"
+        "    print(await a + await b)\n\n"
+        "asyncio.run(main())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    lane = [e for e in events if e["event"].startswith("task_") and e.get("task") == "a"]
+    assert [e["event"] for e in lane] == ["task_start", "task_wait", "task_resume", "task_end"]
+    assert all(e["function"] == "worker" for e in lane)
+    times = [e["time"] for e in lane]
+    assert times == sorted(times)
+    assert times[2] - times[1] >= 0.005, "the resume comes after the sleep"
+
+
+def test_records_local_values_as_json_safe_data(tmp_path: Path) -> None:
+    source = (
+        "import math\n\n"
+        "class Box:\n"
+        "    pass\n\n"
+        "class Grid:\n"
+        "    def tolist(self):\n"
+        "        return [[1, 2], [3, 4]]\n\n"
+        "def look():\n"
+        "    items = (1, 2)\n"
+        "    seen = {3, 1, 2}\n"
+        "    table = {1: 'one'}\n"
+        "    odd = float('nan')\n"
+        "    box = Box()\n"
+        "    grid = Grid()\n"
+        "    return items\n\n"
+        "size = 3\n"
+        "look()\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    last = [e for e in events if e["event"] == "return" and e["function"] == "look"][-1]["values"]
+    assert last["items"] == [1, 2]
+    assert last["seen"] == [1, 2, 3]
+    assert last["table"] == {"1": "one"}
+    assert last["odd"] == "nan"
+    assert "0x" not in last["box"] and "Box" in last["box"]
+    assert last["grid"] == [[1, 2], [3, 4]]
+    module = [e for e in events if e["function"] == "<module>" and e.get("values")][-1]["values"]
+    assert module["size"] == 3
+    assert "math" not in module and "look" not in module and "Box" not in module
+
+
+def test_records_the_code_folders_own_modules_with_their_file(tmp_path: Path) -> None:
+    files = {"src/tools/maths.py": "def triple(x):\n    return x * 3\n", "src/tools/__init__.py": ""}
+    code, events = record(tmp_path, "from tools.maths import triple\n\nprint(triple(2))\n", files=files)
+    assert code == 0
+    assert any(e["file"] == "src/tools/maths.py" and e["function"] == "triple" for e in events)
+    assert all(e["file"].endswith(".py") and not e["file"].startswith("..") for e in events)
+
+
+def test_stops_writing_at_its_size_limit(tmp_path: Path) -> None:
+    code, events = record(
+        tmp_path, "total = 0\nfor i in range(10000):\n    total += i\nprint(total)\n", "--limit-bytes", "4000"
+    )
+    assert code == 0, "the script still runs to its end"
+    assert (tmp_path / "run.jsonl").stat().st_size <= 4000
+    assert (tmp_path / "run.jsonl.truncated").exists()
+    assert events, "it kept what fit"

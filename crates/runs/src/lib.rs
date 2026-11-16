@@ -81,6 +81,9 @@ pub const RUN_FOLDER_BYTES: u64 = 256 * 1024 * 1024;
 /// The most of each printed stream the lab keeps.
 pub const OUTPUT_BYTES: usize = 1024 * 1024;
 
+/// The most step bytes the recorder writes; past it, the run is marked truncated.
+pub const RECORDING_BYTES: u64 = 4 * 1024 * 1024;
+
 /// The port that ContainerLab and testkit's FakeLab fill: run one command in a lab container.
 pub trait Lab {
     /// Runs the spec and waits for it, within its time limit.
@@ -345,13 +348,12 @@ impl<L: Lab> Runs<L> {
         code: &BTreeMap<String, Vec<u8>>,
         recorded: &BTreeMap<String, Vec<u8>>,
     ) -> Result<bool, RunError> {
-        let parse = |bytes: &Vec<u8>| serde_json::from_slice::<serde_json::Value>(bytes).ok();
         let fresh = self.record_package(course, code)?;
         Ok(fresh.runs.len() == recorded.len()
             && fresh.runs.iter().all(|(id, bytes)| {
-                recorded
-                    .get(id)
-                    .is_some_and(|old| parse(old).is_some() && parse(old) == parse(bytes))
+                let old = recorded.get(id).and_then(|b| RecordedRun::parse(b).ok());
+                let new = RecordedRun::parse(bytes).ok();
+                old.zip(new).is_some_and(|(old, new)| old.replays_as(&new))
             }))
     }
 
@@ -446,6 +448,8 @@ impl<L: Lab> Runs<L> {
                 "/forge/recorder.py",
                 "--out",
                 "/out/steps.jsonl",
+                "--limit-bytes",
+                &RECORDING_BYTES.to_string(),
                 &format!("/code/{script}"),
             ]
             .iter()
@@ -493,7 +497,7 @@ impl<L: Lab> Runs<L> {
             } else {
                 result.exit_code
             },
-            truncated: result.cut,
+            truncated: result.cut || scratch.0.join("out/steps.jsonl.truncated").exists(),
         }))
     }
 }

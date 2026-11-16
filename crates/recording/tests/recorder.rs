@@ -4,11 +4,15 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use recording::{Event, RecordedRun, Step};
 
+static CALLS: AtomicU32 = AtomicU32::new(0);
+
 fn record(script: &str) -> Vec<Step> {
-    let folder = std::env::temp_dir().join(format!("recording-{}", std::process::id()));
+    let call = CALLS.fetch_add(1, Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("recording-{}-{call}", std::process::id()));
     fs::create_dir_all(&folder).expect("make a scratch folder");
     let code = folder.join("lesson.py");
     fs::write(&code, script).expect("write the lesson");
@@ -86,4 +90,48 @@ fn a_value_absent_at_a_step_is_none() {
     assert_eq!(run.value_at(0, "x"), Some(&serde_json::json!(3)));
     assert_eq!(run.value_at(0, "y"), None);
     assert_eq!(run.value_at(5, "x"), None);
+}
+
+#[test]
+fn an_async_recording_reads_back_with_its_task_steps() {
+    let steps = record(concat!(
+        "import asyncio\n\n",
+        "async def nap():\n",
+        "    await asyncio.sleep(0.01)\n\n",
+        "async def main():\n",
+        "    await asyncio.create_task(nap(), name=\"a\")\n\n",
+        "asyncio.run(main())\n",
+    ));
+    let waits: Vec<&Step> = steps
+        .iter()
+        .filter(|s| s.event == Event::TaskWait && s.task.as_deref() == Some("a"))
+        .collect();
+    assert!(!waits.is_empty(), "task a waits on its sleep");
+    assert!(waits.iter().all(|s| s.time.is_some()));
+    assert!(steps.iter().all(|s| s.file.as_deref() == Some("lesson.py")));
+}
+
+/// A one-step run whose task step has the given time and value.
+fn timed_run(time: f64, value: i64) -> RecordedRun {
+    let line = format!(
+        "{{\"event\": \"task_resume\", \"line\": 4, \"function\": \"nap\", \"task\": \"a\", \"time\": {time}, \"values\": {{\"n\": {value}}}}}\n"
+    );
+    RecordedRun {
+        schema: recording::SCHEMA,
+        recording_id: "a".repeat(64),
+        code_file: String::new(),
+        code_hash: "b".repeat(64),
+        entry: String::new(),
+        image_digest: String::new(),
+        steps: Step::parse_lines(line.as_bytes()).expect("the task step parses"),
+        output: String::new(),
+        exit_code: 0,
+        truncated: false,
+    }
+}
+
+#[test]
+fn runs_that_differ_only_in_step_times_replay_as_each_other() {
+    assert!(timed_run(0.5, 1).replays_as(&timed_run(0.9, 1)));
+    assert!(!timed_run(0.5, 1).replays_as(&timed_run(0.5, 2)));
 }

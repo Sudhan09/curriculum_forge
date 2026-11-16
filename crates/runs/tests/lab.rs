@@ -367,3 +367,21 @@ fn a_main_py_imports_its_package_from_src() {
     );
     assert_eq!((run.exit_code, run.output.as_str()), (0, "6\n"));
 }
+
+#[test]
+#[ignore = "container test: runs in check.sh's containers group"]
+fn a_recording_past_its_size_limit_is_marked_truncated() {
+    let (_dir, course) = course();
+    let lab = ContainerLab::detect(&tool()).expect("Podman or Docker answers");
+    let long = BTreeMap::from([(
+        "code/main.py".to_string(),
+        b"total = 0\nfor i in range(200000):\n    total += i\nprint(total)\n".to_vec(),
+    )]);
+    let run = only_run(
+        &Runs::new(lab)
+            .record_package(&course, &long)
+            .expect("the script is recorded"),
+    );
+    assert_eq!(run.exit_code, 0);
+    assert!(run.truncated, "the steps stopped at the recording limit");
+}

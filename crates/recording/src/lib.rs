@@ -25,12 +25,16 @@ impl std::error::Error for BadRecording {}
 
 /// What happened at one step of a run, as the recorder saw it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum Event {
     Call,
     Line,
     Return,
     Exception,
+    TaskStart,
+    TaskWait,
+    TaskResume,
+    TaskEnd,
 }
 
 /// One step of a run: the event, where it happened, and the values seen there.
@@ -38,8 +42,17 @@ pub enum Event {
 #[serde(deny_unknown_fields)]
 pub struct Step {
     pub event: Event,
+    /// The step's file, relative to the entry script's folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     pub line: u32,
     pub function: String,
+    /// The async task's name, on task steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    /// Seconds since the run started, on task steps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exception: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -137,6 +150,16 @@ impl RecordedRun {
     /// The value a name held at one step; None when that step didn't see it.
     pub fn value_at(&self, step: usize, name: &str) -> Option<&Value> {
         self.steps.get(step)?.values.get(name)
+    }
+
+    /// Whether two runs match in everything but their task step times, which vary between computers.
+    pub fn replays_as(&self, other: &RecordedRun) -> bool {
+        let timeless = |run: &RecordedRun| {
+            let mut run = run.clone();
+            run.steps.iter_mut().for_each(|step| step.time = None);
+            run
+        };
+        timeless(self) == timeless(other)
     }
 
     /// The run as pretty JSON, the form stored in a package's runs folder.

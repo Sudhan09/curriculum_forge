@@ -62,7 +62,11 @@
         "call",
         "line",
         "return",
-        "exception"
+        "exception",
+        "task_start",
+        "task_wait",
+        "task_resume",
+        "task_end"
       ]
     },
     "Step": {
@@ -78,6 +82,13 @@
             "null"
           ]
         },
+        "file": {
+          "description": "The step's file, relative to the entry script's folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "function": {
           "type": "string"
         },
@@ -85,6 +96,21 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "task": {
+          "description": "The async task's name, on task steps.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "time": {
+          "description": "Seconds since the run started, on task steps.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         },
         "values": {
           "type": "object",

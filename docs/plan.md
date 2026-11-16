@@ -1061,7 +1061,7 @@ Status: Now
 | Check | `./check.sh python` passes |
 | Bar comes from | Brief N12 |
 | Depends on | M5.2 |
-| Status | Now |
+| Status | Done |
 
 #### M5.4. Record a whole package
 
@@ -1076,7 +1076,7 @@ Status: Now
 | Guard exception | skip-mark, because container tests carry #[ignore] |
 | Bar comes from | Brief N13; the repo's G5 rules |
 | Depends on | M5.3 |
-| Status | Waiting |
+| Status | Now |
 
 ### M6. Checks
 
@@ -2072,6 +2072,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 21:16 | M4 | Main check passed | push |
 | 2026-11-16 21:23 | M5.1 | Done in 1 attempt(s) | commit |
 | 2026-11-16 21:27 | M5.2 | Done in 1 attempt(s) | commit |
+| 2026-11-16 21:36 | M5.3 | Done in 1 attempt(s) | commit |
 
 ## Approval
 
