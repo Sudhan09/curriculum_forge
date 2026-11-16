@@ -6,6 +6,7 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::Digest;
 
 /// The schema number of a recorded run in round 1.
 pub const SCHEMA: u32 = 1;
@@ -55,6 +56,38 @@ impl Step {
             .map(|(n, line)| {
                 serde_json::from_str(line).map_err(|e| BadRecording(format!("line {}: {e}", n + 1)))
             })
+            .collect()
+    }
+}
+
+/// One lab service a run starts: its image and the hash of the seed data it starts from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ServiceInput {
+    pub image: String,
+    pub seed: String,
+}
+
+/// Every declared input of one run; the same inputs always give the same RecordingId.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct RecordingInputs {
+    /// Each file of the code folder by its path, with its content hash.
+    pub code: BTreeMap<String, String>,
+    pub entry: String,
+    pub arguments: Vec<String>,
+    pub environment: BTreeMap<String, String>,
+    pub image: String,
+    pub services: BTreeMap<String, ServiceInput>,
+    /// The recorder's content hash.
+    pub recorder: String,
+}
+
+impl RecordingInputs {
+    /// The RecordingId: SHA-256 hex over the inputs' JSON, whose maps are sorted.
+    pub fn id(&self) -> String {
+        let bytes = serde_json::to_vec(self).unwrap_or_default();
+        sha2::Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
             .collect()
     }
 }

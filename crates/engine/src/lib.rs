@@ -662,8 +662,10 @@ fn step<D: JobDesk, L: Lab>(
         }
         Action::Record => {
             let runs = ctx.runs.get()?;
+            let mut snapshot = committed(package, "code/");
+            snapshot.extend(committed(package, "runs/"));
             StepOutcome::Recorded(
-                runs.record_package(ctx.course, &committed(package, "code/"))
+                runs.record_package(ctx.course, &snapshot)
                     .map_err(EngineError::Run)?,
             )
         }

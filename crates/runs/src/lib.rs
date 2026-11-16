@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use course::Course;
 use package::Recordings;
-use recording::{RecordedRun, Step};
+use recording::{RecordedRun, RecordingInputs, ServiceInput, Step};
 use sha2::{Digest, Sha256};
 
 /// The Python recorder, embedded so every run uses the exact version this forge was built with.
@@ -25,6 +25,8 @@ pub enum RunError {
     ContainerToolMissing,
     /// The lab could not start or its files could not be used.
     LabUnavailable(String),
+    /// The recorder's output came back unreadable twice in a row.
+    BadRecording(String),
 }
 
 impl fmt::Display for RunError {
@@ -32,6 +34,7 @@ impl fmt::Display for RunError {
         match self {
             RunError::ContainerToolMissing => write!(f, "Please install or start Docker or Podman"),
             RunError::LabUnavailable(why) => write!(f, "the lab is unavailable: {why}"),
+            RunError::BadRecording(why) => write!(f, "the recording came back bad twice: {why}"),
         }
     }
 }
@@ -69,6 +72,9 @@ pub struct RunResult {
     /// The run passed its run folder's size or printed past its output limit, so it was stopped or its output cut.
     pub cut: bool,
 }
+
+/// The environment every lab run gets, and so part of every RecordingId.
+const ENVIRONMENT: [(&str, &str); 1] = [("PYTHONDONTWRITEBYTECODE", "1")];
 
 /// The most a lesson run may write to its run folder before the lab stops it.
 pub const RUN_FOLDER_BYTES: u64 = 256 * 1024 * 1024;
@@ -152,12 +158,14 @@ impl ContainerLab {
             "no-new-privileges",
             "--pids-limit",
             "256",
-            "-e",
-            "PYTHONDONTWRITEBYTECODE=1",
         ]
         .iter()
         .map(|s| (*s).to_string())
         .collect();
+        for (name, value) in ENVIRONMENT {
+            args.push("-e".to_string());
+            args.push(format!("{name}={value}"));
+        }
         args.push("--memory".to_string());
         args.push(format!("{}m", spec.memory_mb));
         if let Some(user) = self.host_user(spec) {
@@ -347,29 +355,84 @@ impl<L: Lab> Runs<L> {
             }))
     }
 
-    /// Records the package's entry script in the course's pinned image and returns its recorded run.
+    /// Records the snapshot's entry script, reusing the snapshot's runs/ recording when its inputs are unchanged.
     pub fn record_package(
         &self,
         course: &Course,
-        code: &BTreeMap<String, Vec<u8>>,
+        snapshot: &BTreeMap<String, Vec<u8>>,
     ) -> Result<Recordings, RunError> {
         let image = course.lab().images.get("python").ok_or_else(|| {
             RunError::LabUnavailable("the course's lab names no python image".to_string())
         })?;
-        let entry = entry_script(code).ok_or_else(|| {
+        let code: BTreeMap<String, Vec<u8>> = snapshot
+            .iter()
+            .filter(|(path, _)| path.starts_with("code/"))
+            .map(|(path, bytes)| (path.clone(), bytes.clone()))
+            .collect();
+        let entry = entry_script(&code).ok_or_else(|| {
             RunError::LabUnavailable("the package has no Python script".to_string())
         })?;
+        let inputs = RecordingInputs {
+            code: code.iter().map(|(p, b)| (p.clone(), hash(b))).collect(),
+            entry: entry.clone(),
+            arguments: Vec::new(),
+            environment: ENVIRONMENT
+                .iter()
+                .map(|(n, v)| ((*n).to_string(), (*v).to_string()))
+                .collect(),
+            image: digest(image),
+            services: course
+                .lab()
+                .services
+                .iter()
+                .map(|(name, service)| {
+                    let input = ServiceInput {
+                        image: digest(&service.image),
+                        seed: String::new(),
+                    };
+                    (name.clone(), input)
+                })
+                .collect(),
+            recorder: hash(RECORDER.as_bytes()),
+        };
+        let id = inputs.id();
+        if let Some(kept) = snapshot
+            .get(&format!("runs/{id}.json"))
+            .filter(|b| RecordedRun::parse(b).is_ok_and(|run| run.recording_id == id))
+        {
+            return Ok(Recordings {
+                runs: BTreeMap::from([(id, kept.clone())]),
+            });
+        }
+        let first = self.record_once(course, image, &code, entry, &id)?;
+        let run = match first {
+            Ok(run) => run,
+            Err(_) => self
+                .record_once(course, image, &code, entry, &id)?
+                .map_err(|bad| RunError::BadRecording(bad.0))?,
+        };
+        Ok(Recordings {
+            runs: BTreeMap::from([(id, run.to_json().into_bytes())]),
+        })
+    }
+
+    /// One lab run of the entry script under the recorder; the inner error says its steps came back unreadable.
+    fn record_once(
+        &self,
+        course: &Course,
+        image: &str,
+        code: &BTreeMap<String, Vec<u8>>,
+        entry: &str,
+        id: &str,
+    ) -> Result<Result<RecordedRun, recording::BadRecording>, RunError> {
         let scratch = Scratch(std::env::temp_dir().join(format!(
             "forge-record-{}-{}",
             std::process::id(),
             RUN_COUNTER.fetch_add(1, Ordering::Relaxed)
         )));
-        let mut tree = Sha256::new();
         for (path, bytes) in code {
             if let Some(relative) = path.strip_prefix("code/") {
                 write(&scratch.0.join("code").join(relative), bytes)?;
-                tree.update(path.as_bytes());
-                tree.update(hash(bytes).as_bytes());
             }
         }
         write(&scratch.0.join("forge/recorder.py"), RECORDER.as_bytes())?;
@@ -377,7 +440,7 @@ impl<L: Lab> Runs<L> {
             .map_err(|e| RunError::LabUnavailable(e.to_string()))?;
         let script = entry.trim_start_matches("code/");
         let spec = RunSpec {
-            image: image.clone(),
+            image: image.to_string(),
             command: [
                 "python",
                 "/forge/recorder.py",
@@ -412,26 +475,17 @@ impl<L: Lab> Runs<L> {
         };
         let result = self.lab.run(&spec)?;
         let steps_bytes = fs::read(scratch.0.join("out/steps.jsonl")).unwrap_or_default();
-        let steps =
-            Step::parse_lines(&steps_bytes).map_err(|e| RunError::LabUnavailable(e.to_string()))?;
-        let tree_hash: String = tree.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        let recording_id = hash(
-            format!(
-                "{tree_hash}\n{entry}\n{image}\n{}",
-                hash(RECORDER.as_bytes())
-            )
-            .as_bytes(),
-        );
-        let run = RecordedRun {
+        let steps = match Step::parse_lines(&steps_bytes) {
+            Ok(steps) => steps,
+            Err(bad) => return Ok(Err(bad)),
+        };
+        Ok(Ok(RecordedRun {
             schema: recording::SCHEMA,
-            recording_id: recording_id.clone(),
-            code_file: entry.clone(),
+            recording_id: id.to_string(),
+            code_file: entry.to_string(),
             code_hash: hash(code.get(entry).map(Vec::as_slice).unwrap_or_default()),
-            entry: entry.clone(),
-            image_digest: image
-                .split_once('@')
-                .map(|(_, d)| d.to_string())
-                .unwrap_or_default(),
+            entry: entry.to_string(),
+            image_digest: digest(image),
             steps,
             output: result.stdout,
             exit_code: if result.timed_out {
@@ -440,11 +494,15 @@ impl<L: Lab> Runs<L> {
                 result.exit_code
             },
             truncated: result.cut,
-        };
-        Ok(Recordings {
-            runs: BTreeMap::from([(recording_id, run.to_json().into_bytes())]),
-        })
+        }))
     }
+}
+
+/// An image's digest, or the whole reference when it isn't pinned by one.
+fn digest(image: &str) -> String {
+    image
+        .split_once('@')
+        .map_or_else(|| image.to_string(), |(_, d)| d.to_string())
 }
 
 /// The script a package runs: code/main.py, else the first source file that is neither an __init__.py nor a test.
