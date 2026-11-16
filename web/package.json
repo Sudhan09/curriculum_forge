@@ -7,7 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --format=iife --global-name=forgeVisualizations --target=es2022 --legal-comments=none --outfile=dist/forge-visualizations.js"
+    "build": "esbuild src/index.ts --bundle --format=iife --global-name=forgeVisualizations --target=es2022 --legal-comments=none --outfile=dist/forge-visualizations.js",
+    "types": "node scripts/write-types.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",

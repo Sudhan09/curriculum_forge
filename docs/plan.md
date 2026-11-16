@@ -1352,7 +1352,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | Brief N12 |
 | Depends on | M7.5 |
-| Status | Now |
+| Status | Done |
 
 #### M8.2. Draw P26, the flow map
 
@@ -1366,7 +1366,7 @@ Status: Now
 | Check | `./check.sh web` passes |
 | Bar comes from | pictures.md, P26 row |
 | Depends on | M8.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M8.3. Draw P03, time lanes
 
@@ -2130,6 +2130,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 01:14 | M7.4 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:21 | M7.5 | Done in 1 attempt(s) | commit |
 | 2026-11-17 01:21 | M7 | Main check passed | push |
+| 2026-11-17 01:28 | M8.1 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

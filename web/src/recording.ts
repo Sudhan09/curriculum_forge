@@ -1,0 +1,33 @@
+// Generated from schemas/recording.schema.json by npm run types; do not edit.
+
+/** One recorded run of lesson code, with every input that made it. */
+export interface RecordedRun {
+  code_file: string;
+  code_hash: string;
+  entry: string;
+  exit_code: number;
+  image_digest: string;
+  output: string;
+  recording_id: string;
+  schema: number;
+  steps: Step[];
+  truncated: boolean;
+}
+
+/** What happened at one step of a run, as the recorder saw it. */
+export type Event = "call" | "line" | "return" | "exception" | "task_start" | "task_wait" | "task_resume" | "task_end";
+
+/** One step of a run: the event, where it happened, and the values seen there. */
+export interface Step {
+  event: Event;
+  exception?: string | null;
+  /** The step's file, relative to the entry script's folder. */
+  file?: string | null;
+  function: string;
+  line: number;
+  /** The async task's name, on task steps. */
+  task?: string | null;
+  /** Seconds since the run started, on task steps. */
+  time?: number | null;
+  values?: Record<string, unknown>;
+}
