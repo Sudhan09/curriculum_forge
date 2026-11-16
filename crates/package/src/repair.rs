@@ -38,12 +38,24 @@ pub struct ReviewVerdict {
     pub evidence: String,
 }
 
-/// What one closure handed in: every check's fresh report and the Reviewer's verdicts.
+/// What one closure handed in: every check's fresh report, the Reviewer's verdicts and any regression it found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Closure {
     pub reports: BTreeMap<String, Vec<u8>>,
     pub verdicts: Vec<ReviewVerdict>,
+    pub findings: Vec<String>,
 }
+
+/// One code or draft file the repairs changed since the last closure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub path: String,
+    pub before: Option<Vec<u8>>,
+    pub after: Option<Vec<u8>>,
+}
+
+/// Where the closure base keeps a copy of every judged file, as it stood at the last merge or closure.
+const BASE: &str = "closure/base/";
 
 /// A second fresh Reviewer's answer to one proposed withdrawal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,8 +153,18 @@ fn reviewer_finding(text: &str, judged: &BTreeMap<String, String>) -> Finding {
         &what,
         field("fix"),
     );
+    finding.evidence = field("evidence").to_string();
     finding.judged = judged.clone();
     finding
+}
+
+/// The draft or code file a finding's document names.
+fn document_file(document: &str) -> String {
+    if document.contains('/') {
+        document.to_string()
+    } else {
+        format!("drafts/{document}.md")
+    }
 }
 
 /// Adds a finding as the next numbered condition unless a blocking condition already holds its id.
@@ -167,6 +189,35 @@ impl Package {
             .and_then(|b| serde_json::from_slice::<ConditionsFile>(&b).ok())
             .map(|f| f.conditions)
             .unwrap_or_default()
+    }
+
+    /// A copy of every judged file under the closure base, so the next closure judges only what changes after now.
+    pub(crate) fn base_writes(&self) -> BTreeMap<String, Vec<u8>> {
+        judged_files(&self.state.index)
+            .keys()
+            .filter_map(|path| Some((format!("{BASE}{path}"), self.read(path)?)))
+            .collect()
+    }
+
+    /// The code and drafts changed since the last merge or closure: the only text a closure may judge.
+    pub fn closure_diff(&self) -> Vec<Change> {
+        let now = judged_files(&self.state.index);
+        let base: BTreeMap<String, String> = self
+            .state
+            .index
+            .iter()
+            .filter_map(|(p, h)| Some((p.strip_prefix(BASE)?.to_string(), h.clone())))
+            .collect();
+        let paths: std::collections::BTreeSet<&String> = now.keys().chain(base.keys()).collect();
+        paths
+            .into_iter()
+            .filter(|path| now.get(*path) != base.get(*path))
+            .map(|path| Change {
+                path: path.clone(),
+                before: self.read(&format!("{BASE}{path}")),
+                after: self.read(path),
+            })
+            .collect()
     }
 
     /// Every stored check report by check name, with the given fresh reports in place of the stored ones.
@@ -334,6 +385,15 @@ impl Package {
                 for finding in report.findings_of(name) {
                     freeze(&mut conditions, finding);
                 }
+            }
+        }
+        let changed: Vec<String> = self.closure_diff().into_iter().map(|c| c.path).collect();
+        let judged = judged_files(&self.state.index);
+        for text in &closure.findings {
+            let finding = reviewer_finding(text, &judged);
+            let inside = changed.contains(&document_file(&finding.document));
+            if inside && !finding.rule.trim().is_empty() && !finding.evidence.trim().is_empty() {
+                freeze(&mut conditions, finding);
             }
         }
         ConditionsFile {

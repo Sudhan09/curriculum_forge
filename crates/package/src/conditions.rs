@@ -46,6 +46,8 @@ pub struct Finding {
     pub rule: String,
     pub what: String,
     pub fix: String,
+    #[serde(default)]
+    pub evidence: String,
     pub judged: BTreeMap<String, String>,
 }
 
@@ -67,6 +69,7 @@ impl Finding {
             rule: rule.to_string(),
             what: what.to_string(),
             fix: fix.to_string(),
+            evidence: String::new(),
             judged: BTreeMap::new(),
         }
     }

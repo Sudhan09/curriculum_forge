@@ -1,0 +1,183 @@
+//! Closure judges only self-verified conditions against the newest repair's diff.
+#![allow(clippy::expect_used, reason = "tests may unwrap")]
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use common::{merged, open, repair_all, reviewer_finding, status, verdict};
+use package::{
+    Closure, ConditionStatus, Package, Repair, RepairMark, ReviewVerdict, StepOutcome, Verdict,
+};
+use serde_json::json;
+
+fn paths(package: &Package) -> Vec<String> {
+    package.closure_diff().into_iter().map(|c| c.path).collect()
+}
+
+fn regression(document: &str, rule: &str, evidence: &str) -> String {
+    json!({
+        "document": document,
+        "section": "Concept 3",
+        "rule": rule,
+        "what": "the repair broke the example",
+        "fix": "restore the example",
+        "evidence": evidence
+    })
+    .to_string()
+}
+
+fn close(package: &mut Package, verdicts: Vec<ReviewVerdict>, findings: Vec<String>) {
+    package
+        .apply(StepOutcome::Closed(Closure {
+            reports: BTreeMap::new(),
+            verdicts,
+            findings,
+        }))
+        .expect("close");
+}
+
+fn repair(package: &mut Package, path: &str, text: &str, numbers: &[u32]) {
+    package
+        .apply(StepOutcome::Repaired(Repair {
+            files: BTreeMap::from([(path.to_string(), text.as_bytes().to_vec())]),
+            marks: numbers
+                .iter()
+                .map(|n| RepairMark {
+                    number: *n,
+                    evidence: "fixed".to_string(),
+                })
+                .collect(),
+        }))
+        .expect("repair");
+}
+
+#[test]
+fn closure_judges_only_self_verified_conditions_and_the_diff() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    assert!(package.closure_diff().is_empty(), "merge sets the base");
+    repair_all(&mut package, "# theory\nfixed\n");
+    let diff = package.closure_diff();
+    assert_eq!(paths(&package), vec!["drafts/theory.md"]);
+    assert_eq!(diff[0].before.as_deref(), Some(&b"# theory\n"[..]));
+    assert_eq!(diff[0].after.as_deref(), Some(&b"# theory\nfixed\n"[..]));
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::Fixed), verdict(9, Verdict::StillOpen)],
+        Vec::new(),
+    );
+    assert_eq!(status(&package, 1), ConditionStatus::Closed);
+    assert_eq!(package.conditions().len(), 1);
+    assert!(package.closure_diff().is_empty(), "closure moves the base");
+}
+
+#[test]
+fn a_closed_condition_is_never_rechecked() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(
+        &mut package,
+        &[],
+        vec![reviewer_finding("Concept 1"), reviewer_finding("Concept 2")],
+    );
+    repair_all(&mut package, "# theory\nround 1\n");
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::Fixed), verdict(2, Verdict::StillOpen)],
+        Vec::new(),
+    );
+    let closed_log = package.conditions()[0].log.clone();
+    repair(
+        &mut package,
+        "drafts/theory.md",
+        "# theory\nround 2\n",
+        &[2],
+    );
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::StillOpen), verdict(2, Verdict::Fixed)],
+        Vec::new(),
+    );
+    let c1 = &package.conditions()[0];
+    assert_eq!(c1.status, ConditionStatus::Closed);
+    assert_eq!(c1.log, closed_log, "a closed condition's log never changes");
+    assert_eq!(status(&package, 2), ConditionStatus::Closed);
+}
+
+#[test]
+fn a_regression_inside_the_diff_becomes_a_new_condition() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    repair_all(&mut package, "# theory\nfixed\n");
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::Fixed)],
+        vec![
+            regression("theory", "correctness", "line 2 now prints 7"),
+            regression("theory", "", "no rule named"),
+            regression("theory", "correctness", ""),
+        ],
+    );
+    let conditions = package.conditions();
+    assert_eq!(
+        conditions.len(),
+        2,
+        "only a regression with its rule and evidence counts"
+    );
+    assert_eq!(conditions[1].label(), "C2");
+    assert_eq!(conditions[1].status, ConditionStatus::Open);
+    assert_eq!(conditions[1].finding.evidence, "line 2 now prints 7");
+}
+
+#[test]
+fn nothing_outside_the_diff_is_raised() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    repair_all(&mut package, "# theory\nfixed\n");
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::Fixed)],
+        vec![
+            regression("practical", "correctness", "step 2 is unclear"),
+            regression("code/double.py", "correctness", "line 1 prints 6"),
+        ],
+    );
+    assert_eq!(package.conditions().len(), 1);
+}
+
+#[test]
+fn each_closure_starts_from_the_last_repair() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(
+        &mut package,
+        &[],
+        vec![reviewer_finding("Concept 1"), reviewer_finding("Concept 2")],
+    );
+    repair(
+        &mut package,
+        "drafts/theory.md",
+        "# theory\nround 1\n",
+        &[1, 2],
+    );
+    close(
+        &mut package,
+        vec![verdict(1, Verdict::Fixed), verdict(2, Verdict::StillOpen)],
+        Vec::new(),
+    );
+    repair(
+        &mut package,
+        "drafts/practical.md",
+        "# practical\nround 2\n",
+        &[2],
+    );
+    assert_eq!(
+        paths(&package),
+        vec!["drafts/practical.md"],
+        "the theory change was judged by the first closure"
+    );
+}

@@ -1,144 +1,16 @@
 //! next_action rows 6 to 11, and how Merge, Repair, Close and Second review move conditions.
 #![allow(clippy::expect_used, reason = "tests may unwrap")]
 
+mod common;
+
 use std::collections::BTreeMap;
 
-use course::{Course, PackageId};
+use common::{merged, open, repair_all, report, reviewer_finding, status, verdict, written};
 use package::{
-    Action, Closure, ConditionStatus, Examination, Package, Recordings, Repair, RepairMark,
-    ReviewVerdict, SecondOpinion, SessionOutcome, StepOutcome, Verdict,
+    Action, Closure, ConditionStatus, Examination, Package, Repair, RepairMark, SecondOpinion,
+    StepOutcome, Verdict,
 };
 use serde_json::json;
-
-fn session(pairs: &[(&str, &str)]) -> SessionOutcome {
-    SessionOutcome {
-        files: pairs
-            .iter()
-            .map(|(p, t)| ((*p).to_string(), t.as_bytes().to_vec()))
-            .collect(),
-    }
-}
-
-fn open() -> (testkit::TempDir, Course, PackageId) {
-    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
-    let course = Course::open(dir.path()).expect("the fixture course loads");
-    let id = PackageId::parse(&course, "P01").expect("P01 exists");
-    (dir, course, id)
-}
-
-/// Applies clean outcomes until the package's next action is Examine.
-fn written(package: &mut Package) {
-    while package.next_action() != Action::Examine {
-        let outcome = match package.next_action() {
-            Action::Plan => StepOutcome::Planned {
-                brief: b"{}".to_vec(),
-            },
-            Action::WriteCode => {
-                StepOutcome::Session(session(&[("code/double.py", "print(2 * 3)\n")]))
-            }
-            Action::Record => StepOutcome::Recorded(Recordings {
-                runs: BTreeMap::from([("a".repeat(64), b"{}".to_vec())]),
-            }),
-            Action::WriteDocument(kind) => StepOutcome::Session(session(&[(
-                &format!("drafts/{kind}.md"),
-                &format!("# {kind}\n"),
-            )])),
-            other => panic!("{other:?} before Examine"),
-        };
-        package.apply(outcome).expect("a writing step applies");
-    }
-}
-
-/// The code and drafts committed now, as a check report's judged hashes.
-fn judged(package: &Package) -> serde_json::Value {
-    package
-        .state()
-        .index
-        .iter()
-        .filter(|(p, _)| p.starts_with("code/") || p.starts_with("drafts/"))
-        .map(|(p, h)| (p.clone(), json!(h)))
-        .collect::<serde_json::Map<_, _>>()
-        .into()
-}
-
-/// A check report on the files committed now; each finding names its document.
-fn report(package: &Package, check: &str, mode: &str, documents: &[&str]) -> Vec<u8> {
-    let findings: Vec<_> = documents
-        .iter()
-        .map(|d| json!({"document": d, "what": format!("{d} is too short"), "fix": "add lines"}))
-        .collect();
-    json!({
-        "schema": 1,
-        "check": check,
-        "implementation_hash": "i",
-        "rule_data_hash": "r",
-        "mode": mode,
-        "judged": judged(package),
-        "passed": findings.is_empty(),
-        "findings": findings,
-    })
-    .to_string()
-    .into_bytes()
-}
-
-fn reviewer_finding(section: &str) -> String {
-    json!({
-        "document": "theory",
-        "section": section,
-        "rule": "correctness",
-        "what": "the sum is wrong",
-        "fix": "fix the sum"
-    })
-    .to_string()
-}
-
-/// A package examined with the given reports and Reviewer findings, then merged.
-fn merged(package: &mut Package, reports: &[(&str, &str, &[&str])], findings: Vec<String>) {
-    written(package);
-    let reports = reports
-        .iter()
-        .map(|(check, mode, docs)| ((*check).to_string(), report(package, check, mode, docs)))
-        .collect();
-    package
-        .apply(StepOutcome::Examined(Examination { reports, findings }))
-        .expect("examine");
-    package.apply(StepOutcome::Merged).expect("merge");
-}
-
-fn repair_all(package: &mut Package, text: &str) {
-    let marks = package
-        .conditions()
-        .iter()
-        .filter(|c| c.status == ConditionStatus::Open)
-        .map(|c| RepairMark {
-            number: c.number,
-            evidence: "fixed".to_string(),
-        })
-        .collect();
-    package
-        .apply(StepOutcome::Repaired(Repair {
-            files: BTreeMap::from([("drafts/theory.md".to_string(), text.as_bytes().to_vec())]),
-            marks,
-        }))
-        .expect("repair");
-}
-
-fn status(package: &Package, number: u32) -> ConditionStatus {
-    package
-        .conditions()
-        .iter()
-        .find(|c| c.number == number)
-        .map(|c| c.status)
-        .expect("the condition exists")
-}
-
-fn verdict(number: u32, verdict: Verdict) -> ReviewVerdict {
-    ReviewVerdict {
-        number,
-        verdict,
-        evidence: "line 3".to_string(),
-    }
-}
 
 #[test]
 fn next_action_row_6() {
@@ -222,6 +94,7 @@ fn next_action_row_10() {
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::new(),
             verdicts: vec![verdict(1, Verdict::Fixed), verdict(2, Verdict::Withdraw)],
+            ..Closure::default()
         }))
         .expect("close");
     assert_eq!(status(&package, 1), ConditionStatus::Closed);
@@ -239,6 +112,7 @@ fn next_action_row_11() {
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::new(),
             verdicts: vec![verdict(1, Verdict::Fixed)],
+            ..Closure::default()
         }))
         .expect("close");
     assert_eq!(status(&package, 1), ConditionStatus::Closed);
@@ -278,6 +152,7 @@ fn a_check_condition_closes_only_when_its_check_passes() {
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::from([("lines".to_string(), failing)]),
             verdicts: vec![verdict(1, Verdict::Fixed)],
+            ..Closure::default()
         }))
         .expect("close");
     let c1 = &package.conditions()[0];
@@ -292,7 +167,7 @@ fn a_check_condition_closes_only_when_its_check_passes() {
     package
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::from([("lines".to_string(), passing)]),
-            verdicts: Vec::new(),
+            ..Closure::default()
         }))
         .expect("close");
     assert_eq!(status(&package, 1), ConditionStatus::Closed);
@@ -313,6 +188,7 @@ fn still_open_or_no_verdict_sends_a_condition_back_with_a_try() {
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::new(),
             verdicts: vec![verdict(1, Verdict::StillOpen)],
+            ..Closure::default()
         }))
         .expect("close");
     for c in package.conditions() {
@@ -336,6 +212,7 @@ fn a_withdrawal_needs_the_second_reviewer_to_agree() {
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::new(),
             verdicts: vec![verdict(1, Verdict::Withdraw), verdict(2, Verdict::Withdraw)],
+            ..Closure::default()
         }))
         .expect("close");
     package
@@ -368,6 +245,7 @@ fn a_new_check_failure_at_closure_becomes_a_new_condition() {
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::from([("lines".to_string(), failing)]),
             verdicts: vec![verdict(1, Verdict::Fixed)],
+            ..Closure::default()
         }))
         .expect("close");
     let conditions = package.conditions();
@@ -395,6 +273,7 @@ fn a_check_not_passed_on_this_exact_version_is_rerun_before_accept() {
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::from([("lines".to_string(), stale)]),
             verdicts: vec![verdict(1, Verdict::Fixed)],
+            ..Closure::default()
         }))
         .expect("close");
     assert!(!package.checks_pass_now());
@@ -403,7 +282,7 @@ fn a_check_not_passed_on_this_exact_version_is_rerun_before_accept() {
     package
         .apply(StepOutcome::Closed(Closure {
             reports: BTreeMap::from([("lines".to_string(), fresh)]),
-            verdicts: Vec::new(),
+            ..Closure::default()
         }))
         .expect("close");
     assert_eq!(package.next_action(), Action::Accept);

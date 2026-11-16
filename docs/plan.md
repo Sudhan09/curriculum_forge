@@ -588,7 +588,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Closure rules row |
 | Depends on | M2.2 |
-| Status | Now |
+| Status | Done |
 
 #### M2.4. Cap orders, rounds, tries and sessions
 
@@ -602,7 +602,7 @@ Status: Now
 | Check | `cargo test -p package --locked` passes |
 | Bar comes from | Low-level design 9, Phase: orders row |
 | Depends on | M2.3 |
-| Status | Waiting |
+| Status | Now |
 
 #### M2.5. Make stale judgements again
 
@@ -1926,6 +1926,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 18:10 | M1 fix | CI's Docker job failed: Docker's root has no capabilities, so it couldn't write the run's out folder. Docker now runs as the folder's owner; Podman is unchanged | commit, push |
 | 2026-11-16 17:41 | M2.2 | Done in 1 attempt(s) | commit |
 | 2026-11-16 18:40 | M1 fix | Sol's M1 review: 9 findings fixed. A start during a running job leaves a request the job takes, never opening the package; only page::build makes a VerifiedPage, which package now requires; stored JSON records carry their schema; the crash tests now crash mid-write and mid-renames; unknown visualization names like toString are refused; teaching text about CSS no longer blocks a page; course and package reach files only in their storage files; the MCP server decision is recorded (design-4) | commit, push |
+| 2026-11-16 17:51 | M2.3 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

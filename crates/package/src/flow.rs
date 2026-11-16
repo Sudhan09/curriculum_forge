@@ -235,6 +235,7 @@ impl Package {
             }
             (Action::Merge, StepOutcome::Merged) => {
                 writes.insert("conditions.json".to_string(), json(&self.merged()));
+                writes.extend(self.base_writes());
             }
             (Action::Repair, StepOutcome::Repaired(repair)) => {
                 let (changed, conditions) = self.repaired(repair);
@@ -247,6 +248,7 @@ impl Package {
                     writes.insert(format!("checks/{name}.json"), report);
                 }
                 writes.insert("conditions.json".to_string(), json(&conditions));
+                writes.extend(self.base_writes());
             }
             (Action::SecondReview, StepOutcome::SecondReviewed(opinions)) => {
                 writes.insert(

@@ -21,7 +21,7 @@ pub use flow::{
     Recordings, ReviewFindings, SessionOutcome, StepOutcome,
 };
 pub use repair::{
-    Closure, ConditionsFile, Repair, RepairMark, ReviewVerdict, SecondOpinion, Verdict,
+    Change, Closure, ConditionsFile, Repair, RepairMark, ReviewVerdict, SecondOpinion, Verdict,
 };
 pub use store::CommitStage;
 

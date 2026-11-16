@@ -1,0 +1,142 @@
+//! Helpers the package's step tests share: a fixture package, check reports, Reviewer findings and repairs.
+#![allow(dead_code, reason = "each test file uses only some helpers")]
+#![allow(clippy::expect_used, reason = "tests may unwrap")]
+
+use std::collections::BTreeMap;
+
+use course::{Course, PackageId};
+use package::{
+    Action, ConditionStatus, Examination, Package, Recordings, Repair, RepairMark, ReviewVerdict,
+    SessionOutcome, StepOutcome, Verdict,
+};
+use serde_json::json;
+
+pub fn session(pairs: &[(&str, &str)]) -> SessionOutcome {
+    SessionOutcome {
+        files: pairs
+            .iter()
+            .map(|(p, t)| ((*p).to_string(), t.as_bytes().to_vec()))
+            .collect(),
+    }
+}
+
+pub fn open() -> (testkit::TempDir, Course, PackageId) {
+    let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
+    let course = Course::open(dir.path()).expect("the fixture course loads");
+    let id = PackageId::parse(&course, "P01").expect("P01 exists");
+    (dir, course, id)
+}
+
+/// Applies clean outcomes until the package's next action is Examine.
+pub fn written(package: &mut Package) {
+    while package.next_action() != Action::Examine {
+        let outcome = match package.next_action() {
+            Action::Plan => StepOutcome::Planned {
+                brief: b"{}".to_vec(),
+            },
+            Action::WriteCode => {
+                StepOutcome::Session(session(&[("code/double.py", "print(2 * 3)\n")]))
+            }
+            Action::Record => StepOutcome::Recorded(Recordings {
+                runs: BTreeMap::from([("a".repeat(64), b"{}".to_vec())]),
+            }),
+            Action::WriteDocument(kind) => StepOutcome::Session(session(&[(
+                &format!("drafts/{kind}.md"),
+                &format!("# {kind}\n"),
+            )])),
+            other => panic!("{other:?} before Examine"),
+        };
+        package.apply(outcome).expect("a writing step applies");
+    }
+}
+
+/// The code and drafts committed now, as a check report's judged hashes.
+pub fn judged(package: &Package) -> serde_json::Value {
+    package
+        .state()
+        .index
+        .iter()
+        .filter(|(p, _)| p.starts_with("code/") || p.starts_with("drafts/"))
+        .map(|(p, h)| (p.clone(), json!(h)))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
+/// A check report on the files committed now; each finding names its document.
+pub fn report(package: &Package, check: &str, mode: &str, documents: &[&str]) -> Vec<u8> {
+    let findings: Vec<_> = documents
+        .iter()
+        .map(|d| json!({"document": d, "what": format!("{d} is too short"), "fix": "add lines"}))
+        .collect();
+    json!({
+        "schema": 1,
+        "check": check,
+        "implementation_hash": "i",
+        "rule_data_hash": "r",
+        "mode": mode,
+        "judged": judged(package),
+        "passed": findings.is_empty(),
+        "findings": findings,
+    })
+    .to_string()
+    .into_bytes()
+}
+
+pub fn reviewer_finding(section: &str) -> String {
+    json!({
+        "document": "theory",
+        "section": section,
+        "rule": "correctness",
+        "what": "the sum is wrong",
+        "fix": "fix the sum"
+    })
+    .to_string()
+}
+
+/// A package examined with the given reports and Reviewer findings, then merged.
+pub fn merged(package: &mut Package, reports: &[(&str, &str, &[&str])], findings: Vec<String>) {
+    written(package);
+    let reports = reports
+        .iter()
+        .map(|(check, mode, docs)| ((*check).to_string(), report(package, check, mode, docs)))
+        .collect();
+    package
+        .apply(StepOutcome::Examined(Examination { reports, findings }))
+        .expect("examine");
+    package.apply(StepOutcome::Merged).expect("merge");
+}
+
+pub fn repair_all(package: &mut Package, text: &str) {
+    let marks = package
+        .conditions()
+        .iter()
+        .filter(|c| c.status == ConditionStatus::Open)
+        .map(|c| RepairMark {
+            number: c.number,
+            evidence: "fixed".to_string(),
+        })
+        .collect();
+    package
+        .apply(StepOutcome::Repaired(Repair {
+            files: BTreeMap::from([("drafts/theory.md".to_string(), text.as_bytes().to_vec())]),
+            marks,
+        }))
+        .expect("repair");
+}
+
+pub fn status(package: &Package, number: u32) -> ConditionStatus {
+    package
+        .conditions()
+        .iter()
+        .find(|c| c.number == number)
+        .map(|c| c.status)
+        .expect("the condition exists")
+}
+
+pub fn verdict(number: u32, verdict: Verdict) -> ReviewVerdict {
+    ReviewVerdict {
+        number,
+        verdict,
+        evidence: "line 3".to_string(),
+    }
+}
