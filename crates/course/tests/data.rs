@@ -114,6 +114,13 @@ fn the_tone_lint_loads_and_a_bad_rule_is_refused() {
         "lint.json",
         "listed twice",
     );
+    refused(
+        load_with("design/tone/lint.json", |t| {
+            t["rules"][1]["patterns"][0] = "delv(e".into();
+        }),
+        "lint.json",
+        "rule ai_vocabulary has a pattern that doesn't compile: delv(e",
+    );
 }
 
 #[test]

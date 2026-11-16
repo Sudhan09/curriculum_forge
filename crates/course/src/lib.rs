@@ -105,6 +105,23 @@ pub struct ToneRule {
     pub message: String,
 }
 
+impl ToneRule {
+    /// The rule's patterns as compiled: words and phrases match whole words in any case, a regex as written.
+    pub fn regexes(&self) -> Result<Vec<regex::Regex>, String> {
+        self.patterns
+            .iter()
+            .map(|p| {
+                let text = if self.kind == "regex" {
+                    p.clone()
+                } else {
+                    format!(r"(?i)\b(?:{p})\b")
+                };
+                regex::Regex::new(&text).map_err(|_| p.clone())
+            })
+            .collect()
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ToneLint {
@@ -494,6 +511,12 @@ fn tone_problem(rules: &[ToneRule]) -> Option<String> {
         }
         if rule.message.trim().is_empty() {
             return Some(format!("rule {} has no message", rule.id));
+        }
+        if let Err(pattern) = rule.regexes() {
+            return Some(format!(
+                "rule {} has a pattern that doesn't compile: {pattern}",
+                rule.id
+            ));
         }
     }
     None

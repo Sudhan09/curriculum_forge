@@ -1196,7 +1196,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | The repo's G3 and G4; brief N9 |
 | Depends on | M6.7 |
-| Status | Now |
+| Status | Done |
 
 #### M6.9. Check the build flow
 
@@ -1210,7 +1210,7 @@ Status: Now
 | Check | `cargo test -p checks --locked` passes |
 | Bar comes from | The repo's G11 |
 | Depends on | M6.8 |
-| Status | Waiting |
+| Status | Now |
 
 #### M6.10. Pass the 30 accepted weeks
 
@@ -2099,6 +2099,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-16 22:47 | M6.5 | Done in 1 attempt(s) | commit |
 | 2026-11-16 22:51 | M6.6 | Done in 1 attempt(s) | commit |
 | 2026-11-16 22:58 | M6.7 | Done in 1 attempt(s) | commit |
+| 2026-11-16 23:13 | M6.8 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

@@ -15,7 +15,7 @@
       "patterns": [
         " – ",
         " -- ",
-        "(?<=[a-z,]) - (?=[a-z])"
+        "[a-z,] - [a-z]"
       ],
       "message": "No en dashes or spaced hyphens in place of an em dash. End the sentence, or use a comma."
     },

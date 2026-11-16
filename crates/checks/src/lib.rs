@@ -2,9 +2,11 @@
 
 mod accepted;
 mod answers;
+mod banned;
 mod coverage;
 mod leaks;
 mod lines;
+mod links;
 mod prose;
 mod replay;
 mod shape;
@@ -16,10 +18,10 @@ pub const STUDY_LINES: u32 = 500;
 /// See STUDY_LINES.
 pub const WEEKEND_LINES: u32 = 350;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{self, AssertUnwindSafe};
 
-use course::{Course, PackageId, TaughtTerm, WeekPlan};
+use course::{Course, PackageId, TaughtTerm, ToneRule, WeekPlan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -71,6 +73,12 @@ pub struct CheckInputs {
     pub later_terms: Vec<TaughtTerm>,
     /// Each of the package's jobs' manifest.json, by job id; never judged files.
     pub manifests: BTreeMap<String, Vec<u8>>,
+    /// The course's tone lint, which Banned content applies.
+    pub tone_lint: Vec<ToneRule>,
+    /// Each package's calendar week, by id, which sets the codes a learner may see.
+    pub calendars: BTreeMap<String, u32>,
+    /// What links may name in each earlier week's documents, by the document's link name.
+    pub earlier: BTreeMap<String, BTreeSet<String>>,
     pub files: BTreeMap<String, Vec<u8>>,
     pub hashes: BTreeMap<String, String>,
 }
@@ -88,6 +96,12 @@ impl CheckInputs {
             .iter()
             .map(|(path, bytes)| (path.clone(), hash(bytes)))
             .collect();
+        let calendars = course
+            .curriculum()
+            .iter()
+            .filter_map(|entry| PackageId::parse(course, &entry.id).ok())
+            .filter_map(|id| course.week_plan(&id).map(|p| (p.id.clone(), p.calendar)))
+            .collect();
         CheckInputs {
             line_targets,
             plan: None,
@@ -95,12 +109,15 @@ impl CheckInputs {
             proof: course.settings().proof,
             later_terms: Vec::new(),
             manifests: BTreeMap::new(),
+            tone_lint: course.tone_lint().to_vec(),
+            calendars,
+            earlier: BTreeMap::new(),
             files,
             hashes,
         }
     }
 
-    /// One package's inputs: its files, its week plan and the terms later weeks teach.
+    /// One package's inputs: its files, its week plan, the terms later weeks teach and earlier weeks' link targets.
     pub fn for_package(
         course: &Course,
         id: &PackageId,
@@ -108,6 +125,16 @@ impl CheckInputs {
     ) -> CheckInputs {
         let mut inputs = CheckInputs::new(course, files).with_plan(course.week_plan(id));
         inputs.later_terms = course.terms_after(id).unwrap_or_default();
+        let prior = course.prior_for(id).unwrap_or_default();
+        inputs.earlier = prior
+            .weeks
+            .iter()
+            .flat_map(|week| {
+                week.documents
+                    .iter()
+                    .map(|(kind, text)| (links::link_name(&week.id, kind), links::anchors(text)))
+            })
+            .collect();
         inputs
     }
 
@@ -179,8 +206,10 @@ pub(crate) struct Check {
 const CHECKS: &[Check] = &[
     accepted::CHECK,
     answers::CHECK,
+    banned::CHECK,
     coverage::CHECK,
     leaks::CHECK,
+    links::CHECK,
     lines::CHECK,
     replay::CHECK,
     shape::CHECK,
