@@ -1,5 +1,6 @@
 //! Runs every exact check as a pure function, each with its mode (judging or shadow).
 
+mod coverage;
 mod lines;
 mod prose;
 mod shape;
@@ -133,7 +134,7 @@ pub(crate) struct Check {
     pub run: fn(&CheckInputs) -> Vec<CheckFinding>,
 }
 
-const CHECKS: &[Check] = &[lines::CHECK, shape::CHECK, words::CHECK];
+const CHECKS: &[Check] = &[coverage::CHECK, lines::CHECK, shape::CHECK, words::CHECK];
 
 fn report(check: &Check, inputs: &CheckInputs, findings: Vec<CheckFinding>) -> CheckReport {
     CheckReport {

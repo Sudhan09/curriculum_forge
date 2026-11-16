@@ -187,3 +187,66 @@ pub(crate) fn paragraphs(document: &str) -> Vec<Paragraph> {
     end(&mut current, &mut found);
     found
 }
+
+/// A document's lines, with its headings and fenced blocks found outside code.
+pub(crate) struct Doc<'t> {
+    pub lines: Vec<&'t str>,
+    /// Line, level and title of each heading.
+    pub heads: Vec<(usize, usize, &'t str)>,
+    /// First line, last line and info string of each fenced block.
+    pub blocks: Vec<(usize, usize, &'t str)>,
+}
+
+impl<'t> Doc<'t> {
+    pub fn read(text: &'t str) -> Doc<'t> {
+        let lines: Vec<&str> = text.lines().collect();
+        let (mut heads, mut blocks) = (Vec::new(), Vec::new());
+        let mut open: Option<(usize, &str, &str)> = None;
+        for (n, line) in lines.iter().enumerate() {
+            let trimmed = line.trim_start();
+            let fence = ["```", "~~~"].into_iter().find(|f| trimmed.starts_with(f));
+            match (open, fence) {
+                (Some((start, mark, info)), Some(f)) if f == mark => {
+                    blocks.push((start, n, info));
+                    open = None;
+                }
+                (Some(_), _) => {}
+                (None, Some(f)) => open = Some((n, f, trimmed[f.len()..].trim())),
+                (None, None) => {
+                    let level = line.chars().take_while(|c| *c == '#').count();
+                    if (1..=6).contains(&level) && line[level..].starts_with(' ') {
+                        heads.push((n, level, line[level..].trim()));
+                    }
+                }
+            }
+        }
+        Doc {
+            lines,
+            heads,
+            blocks,
+        }
+    }
+
+    /// Each heading of `level` or above, with its first line and the line where the next such heading starts.
+    pub fn sections(&self, level: usize) -> Vec<(&'t str, usize, usize)> {
+        let heads: Vec<&(usize, usize, &str)> = self
+            .heads
+            .iter()
+            .filter(|(_, lv, _)| *lv <= level)
+            .collect();
+        heads
+            .iter()
+            .enumerate()
+            .map(|(k, (at, _, title))| {
+                let end = heads.get(k + 1).map_or(self.lines.len(), |h| h.0);
+                (*title, *at, end)
+            })
+            .collect()
+    }
+
+    pub fn in_code(&self, line: usize) -> bool {
+        self.blocks
+            .iter()
+            .any(|(start, end, _)| (*start..=*end).contains(&line))
+    }
+}
