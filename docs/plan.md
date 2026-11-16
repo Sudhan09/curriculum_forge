@@ -989,7 +989,7 @@ Status: Now
 | Field | Value |
 | --- | --- |
 | Slice | S3 |
-| Builds | The skill tells the window that the learner approved every job of the package in advance, so it starts each one without asking. `forge stop-check`, run by the window's Stop hook, tells the window to keep going while a package the learner started is still being made, neither paused nor delivered, and has moved since the check last pushed; it lets the window stop when no started package is being made, when nothing moved since its last push, and on any error of its own. skill/hooks holds the Stop hook files for Codex and Claude Code; M12.6's README installs them in the desk |
+| Builds | The skill tells the window that the learner approved every job of the package in advance, so it starts each one without asking. `forge stop-check`, run by the window's Stop hook, tells the window to keep going while a package the learner started is still being made, neither paused nor delivered, and has moved since the check last pushed; it lets the window stop when no started package is being made, when nothing moved since its last push, and on any error of its own. skill/hooks.json holds the Stop hook, the same for Codex (the desk's .codex/hooks.json) and Claude Code (its .claude/settings.json); M12.6's README installs it in the desk |
 | Design links | Low-level design 6 (the forge skill); section 9, M4.5 runs 5 to 7 row |
 | Touches | crates/forge, skill, tests |
 | Test first | `the_stop_check_keeps_a_window_going_only_while_its_package_moves` |
@@ -1813,7 +1813,7 @@ Status: Waiting
 | Field | Value |
 | --- | --- |
 | Slice | S11 |
-| Builds | skill/SKILL.md for Claude Code and Codex: when to call each of the nine tools, beside M4.4's job loop, how to follow a package with package_status, and how to open the page; README's setup steps for both tools, including the desk's Stop hook files from skill/hooks and trusting them in Codex; a repository rule that the skill names every MCP tool |
+| Builds | skill/SKILL.md for Claude Code and Codex: when to call each of the nine tools, beside M4.4's job loop, how to follow a package with package_status, and how to open the page; README's setup steps for both tools, including the desk's Stop hook from skill/hooks.json and trusting it in Codex; a repository rule that the skill names every MCP tool |
 | Design links | Design, Chosen structure (the forge skill) |
 | Touches | skill, README.md, tests |
 | Test first | `the_skill_names_every_mcp_tool` |
