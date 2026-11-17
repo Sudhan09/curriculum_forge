@@ -1670,6 +1670,20 @@ Status: Now
 | Depends on | M9.15 |
 | Status | Done |
 
+#### M9.17. Writers check their draft against the rules before handing in
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | Each writing brief ends its rules with a check before hand-in: the Theory goes through its template's rules concept by concept and checks each answer answers its question; the Practical goes through every rule of both templates, part by part and round by round; the Answers check every debrief's seven beats with its fix as code; the code checks that calls overlapping on a shared class keep their own counts, limits and state, and that each drill shows its bug's symptom |
+| Design links | The owner's templates; section 9, the Sol verdict row of 2026-11-17 on the eighth run |
+| Touches | briefs, crates/agents |
+| Test first | `each_writer_checks_its_draft_against_the_rules_before_handing_in` |
+| Check | `cargo test -p agents --locked` passes |
+| Bar comes from | Goal 1; fewer judge conditions cost fewer repair rounds |
+| Depends on | M9.16 |
+| Status | Waiting |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1681,7 +1695,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.16 |
+| Depends on | M9.17 |
 | Status | Owner |
 
 ### M10. The rest of the engine
