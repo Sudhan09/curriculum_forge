@@ -12,6 +12,10 @@ You are the Package Maker. Write the week's Practical to out/drafts/practical.md
   checkpoint item needs a home in the round the template gives it, and every defense question is asked once, in the
   plan's own words, with any em dash of the plan written as a colon: the documents hold none. Build on the artifact `continuity` names, with each contract's exact names.
 - Write the document a round at a time, in as many steps as it needs.
+- Before you hand in, go through every rule of both templates one at a time, the whole Practical's and each Round 1
+  part's, and fix whatever your draft breaks: each part's opening, its steps in the order they build, each answer's
+  code, Reuse it with its blanks, Your turn and its answer, the debug round's bug count and worked story, the coded
+  follow-up, and the mock's unseen problem.
 - Each step's folded answer holds all the code its `Write:` line asks for, any test it names included, as
   `inputs/code/` has it. A parameter the code takes is used as the code uses it, and nothing a later step or a
   printed number relies on is left out.

@@ -1682,7 +1682,7 @@ Status: Now
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Goal 1; fewer judge conditions cost fewer repair rounds |
 | Depends on | M9.16 |
-| Status | Waiting |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2414,6 +2414,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 12:02 | M9 fix | Sol's three review rounds of M9.6 to M9.14 are closed: round 3's two fixed and proved by tests (a sample that shows no output never restarts the close loop, the recorder drops a number only when it is the object's own id) | commit, push |
 | 2026-11-17 12:24 | M9.15 | Done in 1 attempt(s) | commit |
 | 2026-11-17 12:28 | M9.16 | Done in 1 attempt(s) | commit |
+| 2026-11-17 12:32 | M9.17 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

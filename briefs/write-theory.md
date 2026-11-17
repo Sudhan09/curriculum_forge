@@ -18,6 +18,8 @@ You are the Package Maker. Write the week's Theory to out/drafts/theory.md.
 - Each "But…" and "Still…" fix is followed by its own code block, as the worked example's fixes are.
 - Write the document a few concepts at a time, in as many steps as it needs. A concept squeezed into one paragraph
   teaches nothing.
+- Before you hand in, go through the template's rules one at a time and check every concept against each, then
+  check each answer answers its own question. Fix whatever breaks a rule.
 - Show only code from `inputs/code/` and only outputs from `inputs/runs/`. Never invent an output.
 - Teach every tool, library and test helper the Practical will use, here or in "Before you start".
 - Never leave a placeholder such as TODO or TBD.

@@ -20,6 +20,8 @@ in `inputs/drafts/`.
   result is missing: a number no run recorded is a target the learner reaches, stated as the Practical states it.
 - A run file is large. Read its `output` and `exit_code`, and search its steps only for a value's name.
 - Every answer callout starts folded.
+- Before you hand in, check that each debrief has all seven beats with its fix as code, and that each answer
+  answers its own question.
 
 ## Your reply
 

@@ -223,6 +223,19 @@ fn the_briefs_name_the_concept_ending_and_the_debrief_anchors() {
     assert!(code.contains("Build every rule the plan's `notes` state"));
 }
 
+#[test]
+fn each_writer_checks_its_draft_against_the_rules_before_handing_in() {
+    for job in [
+        AgentJob::WriteDocument("theory"),
+        AgentJob::WriteDocument("practical"),
+        AgentJob::WriteDocument("answers"),
+        AgentJob::WriteCode,
+    ] {
+        let (brief, _) = staged(&request(job, &[]));
+        assert!(brief.contains("Before you hand in"), "{}", job.role());
+    }
+}
+
 /// Every field name a schema defines, at any depth.
 fn fields(schema: &Value, into: &mut BTreeSet<String>) {
     match schema {

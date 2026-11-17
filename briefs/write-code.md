@@ -31,6 +31,8 @@ pyproject.toml, its source and its tests.
   away, and prints its symptom. Forge records each drill like main.py, so it prints the same output every run and
   ends with exit code 0: catch an error the bug raises and print it.
 - Code that needs something the lab lacks, such as a GPU or an API key, says so in a comment at its top.
+- Before you hand in, read each class that overlapping calls share, and check that each call's own counts, limits
+  and state stay right while other calls run, and that each drill really shows the symptom its bug causes.
 - `inputs/pictures.json` lists the pictures the documents will draw from main.py's run and the values each type
   reads. A picture reads plain local variables of one call of one function, so let main.py's run keep each value a
   picture needs, such as a state or a count of used permits, in a local of the function that changes it.
