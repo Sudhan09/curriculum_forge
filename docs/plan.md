@@ -2366,6 +2366,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 10:53 | M9.13 | Done in 1 attempt(s) | commit |
 | 2026-11-17 11:01 | M9.14 | Done in 1 attempt(s) | commit |
 | 2026-11-17 11:18 | M9 fix | Sol's first review of M9.6 to M9.11: five fixed (a remade report with a new failure counts as a change, a withdraw mark reaches Close, only an object id is left out of a repr, only a result the lab can't make is exempt, a capstone's answer headings) | commit, push |
+| 2026-11-17 11:49 | M9 fix | Sol's second review of M9.6 to M9.14: five fixed (a failing given test fails the runs check, a remade report ignores test output and masks only varying samples, every recording is rooted at code/, the recorder leaves out an id only at the start of an object's text) | commit, push |
 
 ## Approval
 

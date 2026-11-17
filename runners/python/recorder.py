@@ -20,7 +20,7 @@ from types import CodeType, FrameType
 from typing import Any
 
 ADDRESS = re.compile(r" at (?:0x[0-9a-fA-F]+|[0-9]{9,})")
-OBJECT_ID = re.compile(r"(<[A-Za-z_][\w.]*) [0-9]{9,}(?=[:>])")
+OBJECT_ID = re.compile(r"^(<[A-Za-z_][\w.]*) [0-9]{9,}(?=[:>])")
 LEFT_OUT = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
 DEPTH = 4
 ITEMS = 200
@@ -290,15 +290,17 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, help="where the JSON lines go")
     parser.add_argument("--limit-bytes", type=int, default=4 * 1024 * 1024, help="where recording stops")
+    parser.add_argument("--root", help="the code folder whose own files are recorded; the script's folder by default")
     parser.add_argument("script")
     parser.add_argument("args", nargs=argparse.REMAINDER)
     options = parser.parse_args(argv)
     script = os.path.abspath(options.script)
     sys.argv = [script, *options.args]
     folder = os.path.dirname(script)
-    sys.path[0:0] = [folder, os.path.join(folder, "src")]
+    root = os.path.abspath(options.root) if options.root else folder
+    sys.path[0:0] = list(dict.fromkeys([folder, root, os.path.join(root, "src")]))
     sink = Sink(options.out, options.limit_bytes)
-    recorder = Recorder(folder, sink)
+    recorder = Recorder(root, sink)
     code = 0
     recorder.start()
     try:

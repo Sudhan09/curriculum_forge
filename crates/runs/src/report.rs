@@ -64,6 +64,22 @@ impl RecordReport {
         }
     }
 
+    /// Each given test that failed or ran past its time in the lab, by file, with what happened.
+    pub fn failed_tests(&self) -> Vec<(String, String)> {
+        self.tests
+            .iter()
+            .filter(|t| t.exit_code != 0 || t.timed_out)
+            .map(|t| {
+                let what = if t.timed_out {
+                    format!("{} ran past its time limit in the lab", t.file)
+                } else {
+                    format!("{} fails in the lab with exit code {}", t.file, t.exit_code)
+                };
+                (t.file.clone(), what)
+            })
+            .collect()
+    }
+
     /// The report's file, replay/report.json, without the runs.
     pub fn to_json(&self) -> Vec<u8> {
         let mut bytes = serde_json::to_vec_pretty(self).unwrap_or_default();

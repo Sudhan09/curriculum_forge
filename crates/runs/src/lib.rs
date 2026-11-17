@@ -644,6 +644,8 @@ network. Its output ends: {}",
             "/out/steps.jsonl",
             "--limit-bytes",
             &limit,
+            "--root",
+            "/code",
             &script,
         ];
         let spec = stage.spec(course, image, &command, "/code", course.lab().run_seconds);

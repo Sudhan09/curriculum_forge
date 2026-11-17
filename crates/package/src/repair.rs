@@ -709,31 +709,58 @@ impl Package {
     }
 }
 
-/// A replay report with every run of digits in its text masked, so a remade report's timings never count as a change.
+/// A replay report as a closure compares it: test output left out, and a varying sample's digits and addresses masked.
 fn steady(report: Option<Vec<u8>>) -> Option<serde_json::Value> {
     let mut value: serde_json::Value = serde_json::from_slice(&report?).ok()?;
-    mask_digits(&mut value);
+    let list = |value: &mut serde_json::Value, name: &str| {
+        value
+            .get_mut(name)
+            .and_then(serde_json::Value::as_array_mut)
+            .map(std::mem::take)
+            .unwrap_or_default()
+    };
+    let mut tests = list(&mut value, "tests");
+    for test in &mut tests {
+        if let Some(fields) = test.as_object_mut() {
+            fields.remove("output");
+        }
+    }
+    let mut samples = list(&mut value, "samples");
+    for sample in &mut samples {
+        let varies = sample["varies"] == true;
+        if let Some(serde_json::Value::String(output)) = sample.get_mut("output").filter(|_| varies)
+        {
+            *output = masked(output);
+        }
+    }
+    if let Some(fields) = value.as_object_mut() {
+        fields.insert("tests".to_string(), tests.into());
+        fields.insert("samples".to_string(), samples.into());
+    }
     Some(value)
 }
 
-/// Replaces each run of digits in a JSON value's text with one #.
-fn mask_digits(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::String(text) => {
-            let mut masked = String::with_capacity(text.len());
-            let mut in_digits = false;
-            for c in text.chars() {
-                if !c.is_ascii_digit() {
-                    masked.push(c);
-                } else if !in_digits {
-                    masked.push('#');
-                }
-                in_digits = c.is_ascii_digit();
-            }
-            *text = masked;
+/// A text with each memory address and each run of digits replaced by one #.
+fn masked(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let hex = rest.starts_with("0x") && rest[2..].starts_with(|c: char| c.is_ascii_hexdigit());
+        let (from, digit): (usize, fn(char) -> bool) = if hex {
+            (2, |c| c.is_ascii_hexdigit())
+        } else {
+            (0, |c| c.is_ascii_digit())
+        };
+        if hex || c.is_ascii_digit() {
+            let end = rest[from..]
+                .find(|c: char| !digit(c))
+                .map_or(rest.len(), |n| from + n);
+            out.push('#');
+            rest = &rest[end..];
+        } else {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
         }
-        serde_json::Value::Array(items) => items.iter_mut().for_each(mask_digits),
-        serde_json::Value::Object(map) => map.values_mut().for_each(mask_digits),
-        _ => {}
     }
+    out
 }

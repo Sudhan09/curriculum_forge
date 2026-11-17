@@ -110,7 +110,7 @@ fn a_report_remade_from_the_same_files_is_no_closure_change() {
     );
     closed_with_report(
         &mut package,
-        "{\"tests\": [{\"exit_code\": 0, \"output\": \"1 passed in 12.07s\"}]}",
+        "{\"tests\": [{\"exit_code\": 0, \"output\": \"warning at 0x7f3a 1 passed in 12.07s\"}]}",
     );
     assert!(
         package.closure_diff().is_empty(),
@@ -131,6 +131,28 @@ fn a_remade_report_with_a_new_failure_is_a_closure_change() {
         &mut package,
         "{\"tests\": [{\"exit_code\": 1, \"output\": \"1 failed in 0.31s\"}]}",
     );
+    assert_eq!(paths(&package), vec!["replay/report.json"]);
+}
+
+#[test]
+fn a_remade_report_whose_steady_sample_changes_is_a_closure_change() {
+    let sample = |output: &str, varies: bool| {
+        format!(
+            "{{\"samples\": [{{\"line\": 3, \"output\": \"{output}\", \"varies\": {varies}}}]}}"
+        )
+    };
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    repaired_after_report(&mut package, &sample("took 31 ms", true));
+    closed_with_report(&mut package, &sample("took 12 ms", true));
+    assert!(
+        package.closure_diff().is_empty(),
+        "a varying sample's digits are masked"
+    );
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    repaired_after_report(&mut package, &sample("6", false));
+    closed_with_report(&mut package, &sample("7", false));
     assert_eq!(paths(&package), vec!["replay/report.json"]);
 }
 

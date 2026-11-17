@@ -331,11 +331,29 @@ def test_a_long_number_in_ordinary_text_is_kept(tmp_path: Path) -> None:
         "def show(label):\n"
         "    return 1\n\n"
         "show(PurePosixPath('run 123456789:result'))\n"
+        "show(PurePosixPath('runs/<sample 123456789:result>'))\n"
     )
     code, events = record(tmp_path, source)
     assert code == 0
     shown = [e["values"]["label"] for e in events if e["function"] == "show" and "label" in e.get("values", {})]
-    assert set(shown) == {"PurePosixPath('run 123456789:result')"}
+    assert set(shown) == {
+        "PurePosixPath('run 123456789:result')",
+        "PurePosixPath('runs/<sample 123456789:result>')",
+    }
+
+
+def test_a_script_in_a_subfolder_records_from_the_root(tmp_path: Path) -> None:
+    (tmp_path / "src" / "tool").mkdir(parents=True)
+    (tmp_path / "src" / "tool" / "__init__.py").write_text("def double(x):\n    return x * 2\n")
+    (tmp_path / "drills").mkdir()
+    drill = tmp_path / "drills" / "bug1.py"
+    drill.write_text("from tool import double\n\nprint(double(3))\n")
+    out = tmp_path / "run.jsonl"
+    command = [sys.executable, str(RECORDER), "--out", str(out), "--root", str(tmp_path), str(drill)]
+    done = subprocess.run(command, check=False, capture_output=True, cwd=tmp_path)
+    assert done.returncode == 0, done.stderr
+    events = [json.loads(line) for line in out.read_text().splitlines()]
+    assert ("call", "double") in [(e["event"], e["function"]) for e in events]
 
 
 def test_an_object_id_in_a_repr_is_left_out(tmp_path: Path) -> None:

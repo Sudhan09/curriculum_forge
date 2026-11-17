@@ -138,6 +138,30 @@ fn code_whose_given_test_fails_is_a_bad_recording() {
 }
 
 #[test]
+fn a_failing_given_test_is_a_run_failure() {
+    let test = |file: &str, exit_code: i32, timed_out: bool| runs::TestRun {
+        file: file.to_string(),
+        exit_code,
+        output: String::new(),
+        timed_out,
+    };
+    let report = runs::RecordReport {
+        tests: vec![
+            test("code/tests/test_a.py", 0, false),
+            test("code/tests/test_b.py", 1, false),
+            test("code/tests/test_c.py", 0, true),
+        ],
+        ..runs::RecordReport::default()
+    };
+    let failed: Vec<String> = report
+        .failed_tests()
+        .into_iter()
+        .map(|(file, _)| file)
+        .collect();
+    assert_eq!(failed, ["code/tests/test_b.py", "code/tests/test_c.py"]);
+}
+
+#[test]
 fn each_drill_is_recorded_as_its_own_run() {
     let (_dir, course) = course();
     let mut code = code();

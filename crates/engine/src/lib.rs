@@ -190,11 +190,24 @@ fn page_report(
 const BAD_RECORDING: &str = "bad_recording";
 
 /// What the runs check holds the package's code to.
-const RUNS_POLICY: &str = "runs: every recorded run of the package's code exits with code 0";
+const RUNS_POLICY: &str = "runs: every recorded run of the package's code exits with code 0, and every given test passes in the lab";
 
-/// The recorded runs judged as one more check, so code that fails after a repair is a condition, never delivered.
-fn runs_report(runs: &BTreeMap<String, Vec<u8>>, inputs: &CheckInputs) -> CheckReport {
-    let findings = run_findings(runs);
+/// The recorded runs and given tests judged as one more check, so code that fails after a repair is never delivered.
+fn runs_report(
+    runs: &BTreeMap<String, Vec<u8>>,
+    report: &[u8],
+    inputs: &CheckInputs,
+) -> CheckReport {
+    let mut findings = run_findings(runs);
+    let tests = runs::RecordReport::parse(report)
+        .map(|r| r.failed_tests())
+        .unwrap_or_default();
+    findings.extend(tests.into_iter().map(|(file, what)| CheckFinding {
+        document: "code".to_string(),
+        section: file,
+        what,
+        fix: "fix the code so every given test passes in the lab".to_string(),
+    }));
     CheckReport {
         schema: 1,
         check: "runs".to_string(),
@@ -307,7 +320,7 @@ fn all_reports(
             .insert(MANIFESTS.to_string(), evidence.clone());
     }
     reports.push(page_report(course, package.id(), &inputs, &runs));
-    reports.push(runs_report(&runs, &inputs));
+    reports.push(runs_report(&runs, report, &inputs));
     Ok(reports)
 }
 
