@@ -28,6 +28,8 @@ You are the Package Maker. Write the week's Practical to out/drafts/practical.md
 - It plays like a real interview round: a progressive build, a mid-round twist, a blind debug round and
   follow-ups. Bugs stay blind, and hints stop at signatures.
 - Show only code from `inputs/code/` and only outputs from `inputs/runs/`. Never invent an output.
+- Word every sentence yourself. A template's sample line, filled in with this week's numbers, can be an accepted
+  week's own sentence, which forge refuses: keep its meaning and links, in your own words.
 - Never leave a placeholder such as TODO or TBD.
 - The lab is sealed: it has no network, no GPU and no API key, and the package shows only what `inputs/runs/`
   recorded. A planned number is a target the learner reaches: state it where the learner checks it, such as a

@@ -1696,7 +1696,7 @@ Status: Now
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Brief N6, the leak scan |
 | Depends on | M9.17 |
-| Status | Waiting |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2430,6 +2430,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 12:24 | M9.15 | Done in 1 attempt(s) | commit |
 | 2026-11-17 12:28 | M9.16 | Done in 1 attempt(s) | commit |
 | 2026-11-17 12:32 | M9.17 | Done in 1 attempt(s) | commit |
+| 2026-11-17 12:56 | M9.18 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

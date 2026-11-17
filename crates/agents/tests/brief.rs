@@ -224,6 +224,14 @@ fn the_briefs_name_the_concept_ending_and_the_debrief_anchors() {
 }
 
 #[test]
+fn each_writer_words_the_templates_sample_lines_itself() {
+    for kind in ["theory", "practical", "answers"] {
+        let (brief, _) = staged(&request(AgentJob::WriteDocument(kind), &[]));
+        assert!(brief.contains("Word every sentence yourself"), "{kind}");
+    }
+}
+
+#[test]
 fn each_writer_checks_its_draft_against_the_rules_before_handing_in() {
     for job in [
         AgentJob::WriteDocument("theory"),

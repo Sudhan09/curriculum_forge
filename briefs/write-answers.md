@@ -15,6 +15,8 @@ in `inputs/drafts/`.
   Practical's links reach it. Its seven beats go in a folded callout under that heading.
 - Every line of code is the package's own, from `inputs/code/` or the drafts, or the real library call the Theory
   teaches. Never a stand-in such as `SDK(...)`.
+- Word every sentence yourself. A template's sample line, filled in with this week's numbers, can be an accepted
+  week's own sentence, which forge refuses: keep its meaning and links, in your own words.
 - Every fix, key and number comes from `inputs/code/` and `inputs/runs/`: the lab is sealed, with no network, no GPU
   and no API key, so the package shows only what those runs recorded. Never invent a number, and never write that a
   result is missing: a number no run recorded is a target the learner reaches, stated as the Practical states it.
