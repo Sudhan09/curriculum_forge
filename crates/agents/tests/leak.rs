@@ -340,6 +340,42 @@ fn an_accepted_code_line_is_no_leak_but_its_comment_prose_is() {
 }
 
 #[test]
+fn a_code_block_written_as_the_accepted_week_wrote_it_is_no_leak() {
+    let design = design();
+    let class = "@dataclass\nclass Stats:\n    attempts: int = 0\n    retries: int = 0\n    breaker_state: str = \"CLOSED\"\n";
+    let private = TempDir::new("private").expect("a private folder");
+    let week = private.path().join("accepted/p01");
+    fs::create_dir_all(&week).expect("a week folder");
+    let accepted = format!("# P01 Practical\n\n```python\n{class}```\n\n{LEAKED}\n");
+    fs::write(week.join("p01_practical.md"), accepted).expect("an accepted Practical");
+    let guard = || {
+        LeakGuard::proof(
+            Some(private.path().to_path_buf()),
+            vec![KnownSource {
+                week: None,
+                root: design.path().to_path_buf(),
+            }],
+        )
+    };
+
+    let draft = format!("# Practical\n\n```python\n{class}```\n");
+    let clean = run(guard(), &request(&[("drafts/practical.md", &draft)]));
+    assert!(
+        clean.result.is_ok(),
+        "short lines of code are no sentence: {:?}",
+        clean.result
+    );
+
+    let commented = format!("# Practical\n\n```python\n{class}# {LEAKED}\n```\n");
+    let leaking = run(guard(), &request(&[("drafts/practical.md", &commented)]));
+    assert!(
+        matches!(&leaking.result, Err(AgentError::LeakFound { input, .. }) if input == "drafts/practical.md"),
+        "a comment's prose is still found: {:?}",
+        leaking.result
+    );
+}
+
+#[test]
 fn an_accepted_sentence_with_an_escaped_apostrophe_is_still_found() {
     let design = design();
     let code = "def fetch():\n    \"\"\"Don\\'t retry a request that the server has already refused.\"\"\"\n";

@@ -16,6 +16,18 @@ use crate::{AgentError, AgentRequest, io_error};
 const LEAST_WORDS: usize = 10;
 /// The documents that hold a week's accepted text.
 const KINDS: [&str; 4] = ["theory", "practical", "answers", "capstone"];
+/// Fence tags whose lines are text, joined like prose; any other tag marks code, read a line at a time.
+const TEXT_FENCES: [&str; 9] = [
+    "",
+    "text",
+    "txt",
+    "plaintext",
+    "markdown",
+    "md",
+    "console",
+    "output",
+    "picture",
+];
 
 /// Text forge already holds; an accepted sentence found here is shared, so it is no leak.
 #[derive(Clone, Debug)]
@@ -96,8 +108,26 @@ fn prose_words(piece: &str) -> usize {
         .sum()
 }
 
-/// Calls `found` with the hash of each sentence of at least ten prose words, in lower case without punctuation,
-/// split per line and again per Markdown block with its line breaks joined, so rewrapping hides nothing.
+/// The fence a line leaves open: its mark, the mark's length, and whether it holds code.
+fn fenced(open: Option<(char, usize, bool)>, body: &str) -> Option<(char, usize, bool)> {
+    let mark = body.chars().next()?;
+    let run = body.chars().take_while(|c| *c == mark).count();
+    match open {
+        Some((m, n, _)) if m == mark && run >= n && body[run..].trim().is_empty() => None,
+        Some(open) => Some(open),
+        None => {
+            let tag = body[run..]
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_lowercase();
+            Some((mark, run, !TEXT_FENCES.contains(&tag.as_str())))
+        }
+    }
+}
+
+/// Calls `found` with the hash of each sentence of at least ten prose words, lower case without punctuation, per line
+/// and per Markdown block with its line breaks joined, so rewrapping hides nothing; a code fence's lines stay apart.
 fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
     let mut part = |piece: &str| {
         if prose_words(piece) < LEAST_WORDS {
@@ -137,6 +167,7 @@ fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
         part(&line[start..]);
     };
     let mut paragraph: Vec<&str> = Vec::new();
+    let mut fence = None;
     let flush = |paragraph: &mut Vec<&str>, split: &mut dyn FnMut(&str)| {
         if paragraph.len() > 1 {
             split(&paragraph.join(" "));
@@ -149,18 +180,21 @@ fn sentences(text: &str, found: &mut dyn FnMut(u64)) {
         while let Some(rest) = body.strip_prefix('>') {
             body = rest.trim_start();
         }
+        if body.starts_with("```") || body.starts_with("~~~") {
+            flush(&mut paragraph, &mut split);
+            fence = fenced(fence, body);
+            continue;
+        }
+        if fence.is_some_and(|(_, _, code)| code) {
+            continue;
+        }
         let list_item = body.starts_with("- ")
             || body.starts_with("* ")
             || body.starts_with("+ ")
             || body
                 .split_once(". ")
                 .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
-        if body.is_empty()
-            || body.starts_with('#')
-            || body.starts_with("```")
-            || body.starts_with("~~~")
-            || body.starts_with('|')
-        {
+        if body.is_empty() || body.starts_with('#') || body.starts_with('|') {
             flush(&mut paragraph, &mut split);
         } else {
             if list_item {
