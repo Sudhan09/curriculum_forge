@@ -24,7 +24,7 @@
   ],
   "$defs": {
     "RepairMark": {
-      "description": "A condition the repair says it fixed, with the evidence.",
+      "description": "A condition the repair says it fixed, or asks the Reviewer to withdraw, with the evidence.",
       "type": "object",
       "properties": {
         "evidence": {
@@ -34,6 +34,11 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0
+        },
+        "withdraw": {
+          "description": "True when no change inside the package can meet the condition, so the Reviewer is asked to withdraw it.",
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,

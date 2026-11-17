@@ -243,6 +243,7 @@ fn mark(package: &mut Package, files: &[(&str, &str)], evidence: &str) {
             marks: vec![RepairMark {
                 number: 1,
                 evidence: evidence.to_string(),
+                withdraw: false,
             }],
         }))
         .expect("repair");

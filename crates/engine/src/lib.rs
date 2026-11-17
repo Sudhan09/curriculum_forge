@@ -1135,6 +1135,7 @@ fn step<D: JobDesk, L: Lab>(
                             Some(RepairMark {
                                 number: number(m)?,
                                 evidence: evidence(m),
+                                withdraw: m["withdraw"].as_bool().unwrap_or(false),
                             })
                         })
                         .collect()

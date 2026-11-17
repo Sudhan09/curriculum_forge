@@ -201,7 +201,8 @@ fn the_briefs_say_what_the_sealed_lab_cannot_make() {
     assert!(close.contains("asks for a result the sealed lab can't make"));
     let (repair, _) = staged(&request(AgentJob::Repair, &[]));
     assert!(repair.contains("Copy it there from"));
-    assert!(repair.contains("so the\n  Reviewer can withdraw it"));
+    assert!(repair.contains("so the Reviewer can withdraw it"));
+    assert!(review.contains("a finding on the code when no\n  recorded run prints it"));
     let (coach, _) = staged(&request(AgentJob::Coach, &[]));
     assert!(coach.contains("Never add a weekday"));
 }
@@ -217,6 +218,7 @@ fn the_briefs_name_the_concept_ending_and_the_debrief_anchors() {
     assert!(practical.contains("all the code its `Write:` line asks for"));
     let (answers, _) = staged(&request(AgentJob::WriteDocument("answers"), &[]));
     assert!(answers.contains("exactly `### Bug N` or `### GN`"));
+    assert!(answers.contains("`## Navigate answer keys`, `## Break it debriefs`"));
     let (code, _) = staged(&request(AgentJob::WriteCode, &[]));
     assert!(code.contains("Build every rule the plan's `notes` state"));
 }

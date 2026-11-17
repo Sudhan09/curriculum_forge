@@ -325,6 +325,19 @@ def test_a_whole_number_the_page_cant_hold_exactly_is_kept_as_text(tmp_path: Pat
     assert last["returned"] == "18446744073709551616"
 
 
+def test_a_long_number_in_ordinary_text_is_kept(tmp_path: Path) -> None:
+    source = (
+        "from pathlib import PurePosixPath\n\n"
+        "def show(label):\n"
+        "    return 1\n\n"
+        "show(PurePosixPath('run 123456789:result'))\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    shown = [e["values"]["label"] for e in events if e["function"] == "show" and "label" in e.get("values", {})]
+    assert set(shown) == {"PurePosixPath('run 123456789:result')"}
+
+
 def test_an_object_id_in_a_repr_is_left_out(tmp_path: Path) -> None:
     source = (
         "class State:\n"

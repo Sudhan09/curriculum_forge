@@ -15,8 +15,10 @@ coherence, assessment and claim integrity, and the house tone.
   Each document's locked layout is its template in `inputs/templates/`: the practical template is each part of
   Round 1, and the build-ship template is the whole Practical, with every other round and the Answers' sections.
 - The lab is sealed: it has no network, no GPU and no API key, and the package shows only what its recorded runs
-  printed. A planned number is covered when the learner is told how to reach it and where to check it. A result
-  the package doesn't show, because no recorded run made it, is never a finding.
+  printed. A planned number that needs what the lab lacks, or the learner's own machine, is covered when the
+  learner is told how to reach it and where to check it, and its missing result is never a finding. A number the
+  lab can make on a local stand-in, such as a mock transport or a fake clock, is a finding on the code when no
+  recorded run prints it.
 - `inputs/leads.json` lists what the checks for those rules, still being calibrated, flagged in this package.
   Check each lead against the text: raise it as a finding under its check's rule when it breaks the rule, and drop
   it when it doesn't, such as a code fragment shown for context, which needn't run alone.

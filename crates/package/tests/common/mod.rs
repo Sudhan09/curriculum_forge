@@ -124,6 +124,7 @@ pub fn repair_all(package: &mut Package, text: &str) {
         .map(|c| RepairMark {
             number: c.number,
             evidence: "fixed".to_string(),
+            withdraw: false,
         })
         .collect();
     package

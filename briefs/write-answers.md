@@ -6,7 +6,9 @@ in `inputs/drafts/`.
 - `inputs/template.md` is the locked template. Follow its answer-file layout. The document's headings, in order:
   `# Week N Answers`, where N is the `calendar` week of the plan in `inputs/brief.json`, then
   `## Interviewer notes`, `## Part reference notes`, `## Bug debriefs`, `## Gauntlet debriefs`,
-  `## Follow-up answers`, `## Mock reference` and `## How these answers were checked`.
+  `## Follow-up answers`, `## Mock reference` and `## How these answers were checked`. When the plan's `kind` is
+  capstone, the headings are instead `# Week N Answers`, `## Navigate answer keys`, `## Break it debriefs` and
+  `## How these answers were checked`.
 - `inputs/tone.md` is the house tone. Follow every rule in it.
 - Every exercise, step and Your turn gets an answer. Every bug gets its Break it debrief.
 - Give each debrief its own heading, exactly `### Bug N` or `### GN` as the Practical names the bug, so the

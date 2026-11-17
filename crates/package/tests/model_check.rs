@@ -229,6 +229,7 @@ fn moves(course: &Course, package: &Package, node: &Node) -> Vec<Move> {
                 .map(|number| RepairMark {
                     number: *number,
                     evidence: "fixed".to_string(),
+                    withdraw: false,
                 })
                 .collect(),
         })

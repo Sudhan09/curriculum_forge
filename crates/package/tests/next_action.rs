@@ -68,6 +68,7 @@ fn next_action_row_10() {
     let marks = vec![RepairMark {
         number: 1,
         evidence: "fixed".to_string(),
+        withdraw: false,
     }];
     package
         .apply(StepOutcome::Repaired(Repair {
@@ -83,6 +84,7 @@ fn next_action_row_10() {
     let marks = vec![RepairMark {
         number: 2,
         evidence: "fixed".to_string(),
+        withdraw: false,
     }];
     package
         .apply(StepOutcome::Repaired(Repair {

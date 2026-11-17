@@ -34,12 +34,15 @@ pub struct ReviewReply {
     pub findings: Vec<ReviewFinding>,
 }
 
-/// A condition the repair says it fixed, with the evidence.
+/// A condition the repair says it fixed, or asks the Reviewer to withdraw, with the evidence.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RepairMark {
     pub number: u32,
     pub evidence: String,
+    /// True when no change inside the package can meet the condition, so the Reviewer is asked to withdraw it.
+    #[serde(default)]
+    pub withdraw: bool,
 }
 
 /// The repair's reply: the files it changed and a mark for each condition it fixed.

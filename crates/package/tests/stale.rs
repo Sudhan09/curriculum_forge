@@ -15,6 +15,7 @@ fn repair(package: &mut Package, path: &str, text: &str) {
             marks: vec![RepairMark {
                 number: 1,
                 evidence: "fixed".to_string(),
+                withdraw: false,
             }],
         }))
         .expect("repair");
@@ -215,6 +216,7 @@ fn a_document_made_from_older_runs_is_a_condition_until_it_is_refreshed() {
         .map(|c| RepairMark {
             number: c.number,
             evidence: "outputs updated".to_string(),
+            withdraw: false,
         })
         .collect();
     let files = package::DOCUMENTS
@@ -274,6 +276,7 @@ fn an_unchanged_document_handed_in_again_clears_its_dependency_condition() {
         .map(|c| RepairMark {
             number: c.number,
             evidence: "outputs updated".to_string(),
+            withdraw: false,
         })
         .collect();
     let files = package::DOCUMENTS

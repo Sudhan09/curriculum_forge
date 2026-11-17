@@ -13,6 +13,8 @@ use crate::{Package, SCHEMA};
 pub struct RepairMark {
     pub number: u32,
     pub evidence: String,
+    /// The repair asks the Reviewer to withdraw it, since no change inside the package can meet it.
+    pub withdraw: bool,
 }
 
 /// What one repair session handed in: changed files and the conditions it self-verified.
@@ -327,8 +329,11 @@ impl Package {
             .into_iter()
             .filter(|path| now.get(*path) != base.get(*path))
             .collect();
-        // A replay report remade from the same code and drafts differs only in timings: nothing to judge.
-        if changed.iter().all(|path| *path == crate::REPORT) {
+        // A replay report remade from the same code and drafts that differs only in timings has nothing to judge.
+        if changed.iter().all(|path| *path == crate::REPORT)
+            && steady(self.read(&format!("{BASE}{}", crate::REPORT)))
+                == steady(self.read(crate::REPORT))
+        {
             return Vec::new();
         }
         changed
@@ -515,13 +520,17 @@ impl Package {
             };
             let refreshed = c.finding.source == DEPENDENCY
                 && handed.contains(&document_file(&c.finding.document));
-            if changed.is_empty() && !refreshed && c.status != ConditionStatus::Edited {
+            let argued =
+                mark.withdraw && !c.finding.from_check() && !mark.evidence.trim().is_empty();
+            if changed.is_empty() && !refreshed && !argued && c.status != ConditionStatus::Edited {
                 continue;
             }
-            let how = if changed.is_empty() {
+            let how = if !changed.is_empty() {
+                edit.as_str()
+            } else if refreshed {
                 "handed in again from the current code and runs"
             } else {
-                edit.as_str()
+                "no file changed: the evidence says why the package can't change for it"
             };
             if c.status == ConditionStatus::Open {
                 step(c, ConditionStatus::Edited, Actor::Repair, how);
@@ -697,5 +706,34 @@ impl Package {
             schema: SCHEMA,
             conditions,
         }
+    }
+}
+
+/// A replay report with every run of digits in its text masked, so a remade report's timings never count as a change.
+fn steady(report: Option<Vec<u8>>) -> Option<serde_json::Value> {
+    let mut value: serde_json::Value = serde_json::from_slice(&report?).ok()?;
+    mask_digits(&mut value);
+    Some(value)
+}
+
+/// Replaces each run of digits in a JSON value's text with one #.
+fn mask_digits(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(text) => {
+            let mut masked = String::with_capacity(text.len());
+            let mut in_digits = false;
+            for c in text.chars() {
+                if !c.is_ascii_digit() {
+                    masked.push(c);
+                } else if !in_digits {
+                    masked.push('#');
+                }
+                in_digits = c.is_ascii_digit();
+            }
+            *text = masked;
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(mask_digits),
+        serde_json::Value::Object(map) => map.values_mut().for_each(mask_digits),
+        _ => {}
     }
 }

@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use common::{merged, open, repair_all, reviewer_finding, status, verdict};
 use package::{
-    Closure, ConditionStatus, Package, Repair, RepairMark, ReviewVerdict, StepOutcome, Verdict,
+    Closure, ConditionStatus, Examination, Package, Repair, RepairMark, ReviewVerdict, StepOutcome,
+    Verdict,
 };
 use serde_json::json;
 
@@ -47,6 +48,7 @@ fn repair(package: &mut Package, path: &str, text: &str, numbers: &[u32]) {
                 .map(|n| RepairMark {
                     number: *n,
                     evidence: "fixed".to_string(),
+                    withdraw: false,
                 })
                 .collect(),
         }))
@@ -74,24 +76,96 @@ fn closure_judges_only_self_verified_conditions_and_the_diff() {
     assert!(package.closure_diff().is_empty(), "closure moves the base");
 }
 
+/// Examined with the given replay report and one Reviewer finding, merged, then repaired.
+fn repaired_after_report(package: &mut Package, report: &str) {
+    common::written(package);
+    package
+        .apply(StepOutcome::Examined(Examination {
+            findings: vec![reviewer_finding("Concept 1")],
+            report: report.as_bytes().to_vec(),
+            ..Examination::default()
+        }))
+        .expect("examine");
+    package.apply(StepOutcome::Merged).expect("merge");
+    repair_all(package, "# theory\nfixed\n");
+}
+
+fn closed_with_report(package: &mut Package, report: &str) {
+    package
+        .apply(StepOutcome::Closed(Closure {
+            verdicts: vec![verdict(1, Verdict::Fixed)],
+            report: report.as_bytes().to_vec(),
+            ..Closure::default()
+        }))
+        .expect("close");
+}
+
 #[test]
 fn a_report_remade_from_the_same_files_is_no_closure_change() {
     let (_dir, course, id) = open();
     let mut package = Package::open(&course, &id).expect("open");
-    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
-    repair_all(&mut package, "# theory\nfixed\n");
-    package
-        .apply(StepOutcome::Closed(Closure {
-            verdicts: vec![verdict(1, Verdict::Fixed)],
-            report: b"{\"tests\": \"1 passed in 0.31s\"}".to_vec(),
-            ..Closure::default()
-        }))
-        .expect("close");
+    repaired_after_report(
+        &mut package,
+        "{\"tests\": [{\"exit_code\": 0, \"output\": \"1 passed in 0.31s\"}]}",
+    );
+    closed_with_report(
+        &mut package,
+        "{\"tests\": [{\"exit_code\": 0, \"output\": \"1 passed in 12.07s\"}]}",
+    );
     assert!(
         package.closure_diff().is_empty(),
         "only the report's timings changed: {:?}",
         paths(&package)
     );
+}
+
+#[test]
+fn a_remade_report_with_a_new_failure_is_a_closure_change() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    repaired_after_report(
+        &mut package,
+        "{\"tests\": [{\"exit_code\": 0, \"output\": \"1 passed in 0.31s\"}]}",
+    );
+    closed_with_report(
+        &mut package,
+        "{\"tests\": [{\"exit_code\": 1, \"output\": \"1 failed in 0.31s\"}]}",
+    );
+    assert_eq!(paths(&package), vec!["replay/report.json"]);
+}
+
+#[test]
+fn a_reviewers_condition_marked_for_withdrawal_goes_to_closure() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(
+        &mut package,
+        &[("lines", "judging", &["theory"])],
+        vec![reviewer_finding("Concept 1")],
+    );
+    let marks = package
+        .conditions()
+        .iter()
+        .map(|c| RepairMark {
+            number: c.number,
+            evidence: "the lab has no network to measure it".to_string(),
+            withdraw: true,
+        })
+        .collect();
+    package
+        .apply(StepOutcome::Repaired(Repair {
+            files: BTreeMap::new(),
+            marks,
+        }))
+        .expect("repair");
+    for c in package.conditions() {
+        let expected = if c.finding.from_check() {
+            ConditionStatus::Open
+        } else {
+            ConditionStatus::SelfVerified
+        };
+        assert_eq!(c.status, expected, "{}", c.finding.source);
+    }
 }
 
 #[test]
@@ -304,6 +378,7 @@ fn a_repair_mark_without_evidence_only_edits_the_condition() {
             marks: vec![RepairMark {
                 number: 1,
                 evidence: "  ".to_string(),
+                withdraw: false,
             }],
         }))
         .expect("repair");
