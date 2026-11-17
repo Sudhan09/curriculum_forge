@@ -37,6 +37,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-16 | 5 Planning (reopened from stage 6) | Plan changed and approved under the owner's delegation (v8, tag plan-2) | Cards rewritten for the job desk and window tests; calibration scores Sol's saved replies; the delegate builds every card in its own chat with the same checks, and starts no headless session |
 | 2026-11-16 | 3 High-level design (reopened from stage 6) | Design changed and approved under the owner's delegation (v9, tag design-4) | forge keeps its own small MCP server in place of the official kit (rmcp): about 65 fewer crates and no async runtime; found by Sol's M1 review |
 | 2026-11-16 | 1 Discovery (reopened from stage 6) | Brief, low-level design and plan changed on the owner's word (v10, tags brief-2, low-level-design-3, plan-3) | The owner raised the Theory concept limit from 100 to 500 words, with no minimum; sentences stay at 20 words and Practical paragraphs at 100 |
+| 2026-11-17 | 2 Shaping (reopened from stage 6) | Pitch, brief, design, low-level design and plan changed on the owner's word (v11, tags pitch-5, brief-3, design-5, low-level-design-4, plan-4) | W03 on Luna passed the 24 million token stop rule padding its lessons to reach the line floor; the owner made the line target a ceiling, never a floor, and the target counts weekdays only (goal 3) |
 
 ## Earlier rounds
 

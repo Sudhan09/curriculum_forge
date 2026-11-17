@@ -84,7 +84,7 @@ It is free, open source, in English, and everything stays on your own computer.
 | Document | One file of a package: Theory, Practical or Answers. |
 | Concept | One teaching unit in Theory: at most 500 words of prose, with no minimum, and up to three ideas, each followed by its code or example. |
 | Part | One section of a Practical, built in 2 to 4 steps. |
-| Study day | A day the learner studies; it holds 500 lines in each document. |
+| Study day | A day the learner studies; each document holds at most 500 lines for it, and fewer when its content is done. |
 | Special weekend day | A weekend study day with the package type's weekend parts; it holds 350 lines. |
 | Visualization | A still or stepped picture that makes one relationship clear, fed by a real recorded run or, for a still, a cited source. |
 | Connection | How a package builds on the one before: what it reuses, what changes, how to connect it, and how to check it. |
@@ -218,4 +218,4 @@ spaced review, the map view, the website, one package ahead of a real learner, a
 ## Approval
 
 The owner approved this brief on 2026-11-16. The owner raised the Theory concept limit to 500 words, with no
-minimum, on 2026-11-16 (brief-2).
+minimum, on 2026-11-16 (brief-2). The owner made the line target a ceiling, never a floor, on 2026-11-17, after W03 passed the token stop rule padding its lessons to reach the floor (brief-3).

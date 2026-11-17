@@ -1502,6 +1502,20 @@ Status: Now
 | Depends on | M9.3 |
 | Status | Done |
 
+#### M9.5. Make the line target a ceiling
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The Lines check finds a Theory or Practical only when it holds more lines than its target; a shorter document is no finding. A week plan's target counts 500 lines a weekday study day, and weekend days add none (goals 1 and 3). The rule the Reviewer reads says the same, and a writer's limits say each document holds at most its target and ends when its content is done, never padded |
+| Design links | Low-level design 5, "The checks" (Lines); pitch, the line target row; section 9, the M9.2 stop row |
+| Touches | crates/checks, crates/agents, tools/forge-tools |
+| Test first | `a_document_shorter_than_its_target_is_no_finding` |
+| Check | `cargo test -p checks -p agents --locked` passes |
+| Bar comes from | Goals 1 and 3; the owner's choice after W03's stop (2026-11-17) |
+| Depends on | M9.4 |
+| Status | Now |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1513,7 +1527,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.4 |
+| Depends on | M9.5 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2079,6 +2093,7 @@ decision according to my principles").
 | 2026-11-17 | Sol's first review of M9 found five MEDIUM: a tool pin such as `numpy==2.5.3;true` passed and would end pip's command in the image build; an accepted sentence in a Python string with an escaped apostrophe (`Don\'t`) counted too few prose words and passed the leak scan; the proof report read a missing or changed conditions.json as no conditions, and a missing or changed usage.json as no usage; a week whose session folders were removed passed the leak scan for zero jobs; and two builds of one tag could pin the other build's image | Delegated | Fix in an M9 fix commit. A pin is a name starting with a letter or digit and a version, each only letters, digits and `.`, `+`, `_` or `-`; an escaped quote counts as the quote; a record state.json indexes that is missing, changed or unreadable fails the report by name; each job the usage ledger names needs a manifest with a passing scan, and a week with no scanned job fails; the build writes its image id to a file and pins that image's digest |
 | 2026-11-17 | Sol's second review of M9 found two MEDIUM: two builds in one process for the same week shared one image-id file, so one could pin the other's image; and the strict pin rule refused a valid pin with extras, such as `httpx[http2]==0.28.1` | Delegated | Fix in an M9 fix commit. Each build writes its image id to a file named by the process and a build counter. A pin may carry extras, each a plain word; a library pinned again at the same version adds its extras to the one pin, and a different version still clashes. The image installs with an exec-form RUN, each requirement its own JSON string, so no shell reads it |
 | 2026-11-17 | M9.2: W03 passed the 24 million token stop rule (25.1 million helper tokens, with 44 jobs' window usage still unread) and was stopped undelivered at version 0 with 263 open conditions, 261 of them word limits. The lines check holds the Theory and the Practical each to 95% to 105% of 3,200 lines, but Luna's own drafts ran 300 to 600 lines; to reach the floor its writers and repairs generated filler sections (the first Theory draft held 233,000 words, later ones near-500-word `Case` concepts and 150-word paragraphs), the Reviewer rejected the filler and the word checks flagged it, and the repairs swung each document between 300 and 5,300 lines without converging. The window itself named the clash: the line minimum against the rule on filler | Delegated | Stop the round, as the pitch's stop rule says, and leave the reshape to the owner: the line band as a hard floor is the decision in question. M9.2 stays open; M10 to M13 wait |
+| 2026-11-17 | The owner chose the reshape after W03's stop: the line target becomes a ceiling, never a floor. The delegate also found the Lines check counted 350 lines for each weekend day of a week plan, so W03's target was 3,200, while goals 2 and 4 are struck and goal 3 counts weekdays only (2,500, as the pitch and the course say) | Owner | Pitch, brief, design, low-level design and plan changed on the owner's word (v11). Card M9.5: the Lines check finds only a document past its target, the target counts weekdays only, and the writer's limits and the Reviewer's rule say at most. W03 starts again from nothing: its stopped attempt moves aside, kept, not deleted |
 
 ## 10. Progress log
 
@@ -2208,3 +2223,4 @@ Reopened for the owner's ban on headless sessions (2026-11-16): agent jobs go to
 and the delegate builds every card in its own chat. The change approved under the owner's delegation on 2026-11-16
 (plan-2).
 The owner raised the Theory concept limit to 500 words, with no minimum, on 2026-11-16 (plan-3).
+The owner made the line target a ceiling, never a floor, on 2026-11-17, after W03 passed the token stop rule padding its lessons to reach the floor; card M9.5 builds it before W03 runs again (plan-4).

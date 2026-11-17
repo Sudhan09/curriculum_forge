@@ -455,7 +455,7 @@ stateDiagram-v2
 | Where the plans come from | A hand-run tool imports the repo's 57 compiled plans into the course's Design Warehouse once; the engine reads only that |
 | 15 visualization types | One recorder per lesson language feeds one data format; the TypeScript script draws each type from it; checks compare every shown value with the recorded run |
 | Labs | The course's lab setup names its container images, services and limits; the runner starts what it names in Docker or Podman |
-| Accepted weeks were bigger than the line target | The line check rules; Package Maker's brief states each document's line target and the word limits. The no-false-alarm test covers only rules the accepted weeks followed (owner, 2026-11-16): each rule records which accepted weeks must pass it. The line target is new, so it is tested on hand-marked texts instead, never weakened to pass old weeks |
+| Accepted weeks were bigger than the line target | The line check rules, as a ceiling (owner, 2026-11-17): a document holds at most its target and is never padded to reach it; Package Maker's brief states each document's line ceiling and the word limits. The no-false-alarm test covers only rules the accepted weeks followed (owner, 2026-11-16): each rule records which accepted weeks must pass it. The line target is new, so it is tested on hand-marked texts instead, never weakened to pass old weeks |
 | Agents on two tools | One small adapter per tool in crates/agents; the brief and reply shape are the same for both |
 | Fixes converge | The repo engine's method: frozen numbered conditions, closure by the same reviewer on the repair's diff only, closed conditions never rechecked; a part still open after 3 tries is rewritten fresh in a new order, at most 3 orders |
 | Delivery must never fail | Preparation one package ahead, a certificate, admission in code, then commit; after commit no step needs a model, and the certified version is always there to deliver (Fable, Astra) |
@@ -640,3 +640,4 @@ Reopened from stage 6 when the owner banned headless sessions; agents became hel
 (owner's choice, 2026-11-16); the doc change approved under the owner's delegation on 2026-11-16 (design-3).
 Reopened from stage 6 when Sol's M1 review found the MCP server hand-written; the design keeps forge's own small
 MCP server, approved under the owner's delegation on 2026-11-16 (design-4).
+The owner made the line target a ceiling, never a floor, on 2026-11-17, after W03 passed the token stop rule padding its lessons to reach the floor (design-5).
