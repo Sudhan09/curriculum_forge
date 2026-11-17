@@ -1572,6 +1572,20 @@ Status: Now
 | Depends on | M9.8 |
 | Status | Done |
 
+#### M9.10. Catch code that can't replay, and end the close loop
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | A Record step records fresh code twice and runs its given tests: a run that comes out differently the second time, or a given test that fails in the lab, sends the code back to its writer with the value that changed or the end of the test's output, before any document is written from it. A closure whose only change is a replay report remade from the same code and drafts has nothing to judge and posts no job. The code brief says the run is recorded value by value and must replay, so it passes a fake clock and no test waits on real time. The hand-in section tells a helper that cut-short output is unread text, and the Reviewer's briefs ask for every line of the drafts, the code and the replay report before a verdict |
+| Design links | Low-level design 4, stage 2 Write ("the engine runs and records them ... resumes the same session with every failure"); low-level design 5, "The checks" (Output replay); section 9, the M9.2 fifth-run row |
+| Touches | crates/runs, crates/recording, crates/package, crates/engine, crates/agents, briefs |
+| Test first | `code_whose_run_changes_goes_back_to_its_writer` |
+| Check | `cargo test -p runs -p recording -p package -p engine -p agents --locked` passes |
+| Bar comes from | Low-level design 4, stage 2 Write; the Output replay rule; pitch, Stop rules |
+| Depends on | M9.9 |
+| Status | Planned |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1583,7 +1597,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.9 |
+| Depends on | M9.10 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2155,6 +2169,7 @@ decision according to my principles").
 | 2026-11-17 | M9.2: the owner asked to find what stops W03 and make the engine deliver it on Luna. The third run's files show ten causes. Blockers: a helper's tool left `.venv` in its inputs, and a finding asked for live measurements. Bugs: after M9.5 the Answers writer was told "at most 1 lines", the placeholder target, so it wrote one line; and the frozen brief held only the objective and the concepts, so the writers never saw the builds, bugs, measured numbers, defense questions, checkpoint and contracts the Reviewer judged them by, which raised most of the first review's 25 conditions. Waste: the Coach added weekday and duration labels the tone bans; repairs rewrote whole documents and dropped pictures and sections (one handed in a 37-line Practical); a repair that couldn't fix a condition answered with nothing five times; a review was refused twice by an error that named no finding; and the window's own turns cost 6.7 million tokens the report had not read yet, so the run's real total was about 21.8 million | Owner: "find the issues and make the engine to generate packages using Luna" | Fix cards M9.6 and M9.7 before M9.2, then at most two more W03 runs. M9.6: input folders are read-only, no helper runs code, and a refusal names its item. M9.7: the brief holds the week plan as the low-level design says; the Answers get no line limit; a result the sealed lab can't make goes in a hardware callout, which the tone already defines, and is no finding; a repair edits a copy and marks a condition it can't meet with its reason, so the Reviewer can withdraw it; the Coach adds no time labels. The loop's rules, the MCP tools and the checks stay as designed, so no design doc changes and no check is recalibrated |
 | 2026-11-17 | M9.2: the third run's session logs show where a writer's tokens went. A helper's every step rereads its whole conversation, 21,000 tokens before it reads a file, and the Theory writer spent 14 of its 31 steps counting words with its own scripts and patching, about 0.8 of its 1.25 million tokens. Writers were also never told the ten rules that no check judges yet (shape, flow, answers, banned and the rest), which only the Reviewer read, so breaks of them came back as conditions | Delegated | Fix card M9.8 before M9.2: a writing job's brief lists the checks' rules, a writer counts its limits once and leaves the rest to forge's own count after the hand-in, and the brief names python3 |
 | 2026-11-17 | M9.2, fourth W03 run (after M9.6 to M9.8): stopped by the delegate after the Theory's first hand-in, at about 0.9 million tokens. The code job fell from 189,000 to 114,000 tokens and named the package aiofetch with the plan's contract, but the Theory came back in 5 steps as a 138-line summary with no concepts: M9.8's "take few steps" line made the writer save steps on the writing itself. The run also showed a gap older than M9: `design/templates/practical.md` holds only Round 1's part, and no job was ever given `build-ship.md`, the template brief N10 names for every other round, nor any document's headings, which only the shape check knew. So every Practical so far held five parts and no brief, debug round, follow-ups, mock or ship round, and the Answers had no bugs to debrief | Delegated | Fix card M9.9 before M9.2: the Practical writer and the Reviewer get the Build & Ship template, the briefs name the Theory's and the Answers' headings, the Theory gets one concept for each taught concept of the plan, and the hand-in section saves steps only on reading. The attempt is kept beside the others |
+| 2026-11-17 | M9.2, fifth W03 run (after M9.9): stopped by the delegate at about 4.7 million tokens, certified once but never admitted. Every document came out in its template's shape (Theory 321 lines with 15 concepts, Practical 611 lines with all six rounds, Answers 251 lines with all seven sections), but three engine gaps showed. One: the code's demo read the real clock, so its recorded values differ on every run; admission replays the run, refused it, and three refusals would fault the package, yet nothing told the code's writer. Two: a given test failed in the lab and only the shadow replay check saw it. Three: the replay report holds raw test output with timings and addresses, so each remade report differs, each closure saw a change, posted a job, and the job's own manifest made the accepted report stale again: Close followed Close without end. Also the Reviewer read one command's output, cut short at about 10,000 tokens, and passed the package without seeing a draft: M9.8's "one command, never twice" line caused it. The shadow checks had found em dashes, missing bug debriefs and the failing test | Delegated | Fix card M9.10 before M9.2: fresh code is recorded twice and its given tests run at the Record step, a failure goes back to the code's writer with the reason, a remade report over unchanged files is no closure change, and the briefs say that cut-short output is unread and that a review reads every line. The attempt is kept beside the others |
 
 ## 10. Progress log
 
