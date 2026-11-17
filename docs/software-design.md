@@ -39,6 +39,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-16 | 1 Discovery (reopened from stage 6) | Brief, low-level design and plan changed on the owner's word (v10, tags brief-2, low-level-design-3, plan-3) | The owner raised the Theory concept limit from 100 to 500 words, with no minimum; sentences stay at 20 words and Practical paragraphs at 100 |
 | 2026-11-17 | 2 Shaping (reopened from stage 6) | Pitch, brief, design, low-level design and plan changed on the owner's word (v11, tags pitch-5, brief-3, design-5, low-level-design-4, plan-4) | W03 on Luna passed the 24 million token stop rule padding its lessons to reach the line floor; the owner made the line target a ceiling, never a floor, and the target counts weekdays only (goal 3) |
 | 2026-11-17 | 3 High-level design (reopened from stage 6) | Design, low-level design and plan changed on the owner's word (v12, tags design-6, low-level-design-5, plan-5) | Sol found 34 problems in W03's eighth delivered run that Luna's Reviewer had passed; the owner chose "Sol reviews, Luna writes": the judging jobs go to a Sol helper type through FORGE_JUDGE_AGENT |
+| 2026-11-17 | 3 High-level design (reopened from stage 6) | Design, low-level design and plan changed on the owner's word (v13, tags design-7, low-level-design-6, plan-6) | W03's eleventh run paused after Luna wrote its code nine times; the owner chose "use Sol at xhigh": the window, and so every job, runs on GPT-6.1 Sol at xhigh |
 
 ## Earlier rounds
 
