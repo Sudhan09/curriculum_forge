@@ -9,6 +9,10 @@ in `inputs/drafts/`.
   `## Follow-up answers`, `## Mock reference` and `## How these answers were checked`.
 - `inputs/tone.md` is the house tone. Follow every rule in it.
 - Every exercise, step and Your turn gets an answer. Every bug gets its Break it debrief.
+- Give each debrief its own heading, exactly `### Bug N` or `### GN` as the Practical names the bug, so the
+  Practical's links reach it. Its seven beats go in a folded callout under that heading.
+- Every line of code is the package's own, from `inputs/code/` or the drafts, or the real library call the Theory
+  teaches. Never a stand-in such as `SDK(...)`.
 - Every fix, key and number comes from `inputs/code/` and `inputs/runs/`: the lab is sealed, with no network, no GPU
   and no API key, so the package shows only what those runs recorded. Never invent a number, and never write that a
   result is missing: a number no run recorded is a target the learner reaches, stated as the Practical states it.

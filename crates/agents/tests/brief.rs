@@ -18,6 +18,7 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
             "build-ship.md",
             "pictures.json",
             "code/tool.py",
+            "code/drills/bug1.py",
             "runs/a1.json",
             "drafts/theory.md",
             "template.md",
@@ -202,6 +203,21 @@ fn the_briefs_say_what_the_sealed_lab_cannot_make() {
     assert!(repair.contains("so the\n  Reviewer can withdraw it"));
     let (coach, _) = staged(&request(AgentJob::Coach, &[]));
     assert!(coach.contains("Never add a weekday"));
+}
+
+#[test]
+fn the_briefs_name_the_concept_ending_and_the_debrief_anchors() {
+    let (theory, _) = staged(&request(AgentJob::WriteDocument("theory"), &[]));
+    assert!(theory.contains("A concept ends on its one question"));
+    assert!(theory.contains("nothing follows the answer"));
+    let (practical, _) = staged(&request(AgentJob::WriteDocument("practical"), &[]));
+    assert!(practical.contains("[[weekNN_answers#Bug N|Bug N debrief]]"));
+    assert!(practical.contains("The debug round's bugs are the drills"));
+    assert!(practical.contains("all the code its `Write:` line asks for"));
+    let (answers, _) = staged(&request(AgentJob::WriteDocument("answers"), &[]));
+    assert!(answers.contains("exactly `### Bug N` or `### GN`"));
+    let (code, _) = staged(&request(AgentJob::WriteCode, &[]));
+    assert!(code.contains("Build every rule the plan's `notes` state"));
 }
 
 /// Every field name a schema defines, at any depth.

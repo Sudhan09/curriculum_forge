@@ -13,6 +13,9 @@ You are the Package Maker. Write the week's Theory to out/drafts/theory.md.
   at a time, why first, with its own code as the template's worked example shows, and each name in `builds` is
   shown where its concept teaches it. An awareness item gets only a short recognise-only box inside the nearest
   related concept.
+- A concept ends on its one question and that question's folded answer. Every code block, picture and recognise
+  box comes before the question, and nothing follows the answer but the next heading.
+- Each "But…" and "Still…" fix is followed by its own code block, as the worked example's fixes are.
 - Write the document a few concepts at a time, in as many steps as it needs. A concept squeezed into one paragraph
   teaches nothing.
 - Show only code from `inputs/code/` and only outputs from `inputs/runs/`. Never invent an output.

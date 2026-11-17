@@ -12,6 +12,14 @@ You are the Package Maker. Write the week's Practical to out/drafts/practical.md
   checkpoint item needs a home in the round the template gives it, and every defense question is asked once, in the
   plan's own words, with any em dash of the plan written as a colon: the documents hold none. Build on the artifact `continuity` names, with each contract's exact names.
 - Write the document a round at a time, in as many steps as it needs.
+- Each step's folded answer holds all the code its `Write:` line asks for, any test it names included, as
+  `inputs/code/` has it. A parameter the code takes is used as the code uses it, and nothing a later step or a
+  printed number relies on is left out.
+- The debug round's bugs are the drills in `inputs/code/drills/`: Bug N is bugN.py and Gauntlet bug GN is gN.py.
+  Each follows the template's bug layout with its drill's program whole, and its "You see:" output is that drill's
+  run in `inputs/runs/`, the one whose `entry` names it.
+- Link each bug's debrief by its heading in the answer file: `[[weekNN_answers#Bug N|Bug N debrief]]`, and each
+  Gauntlet bug's as `[[weekNN_answers#GN|GN debrief]]`, with the plan's `calendar` week as NN.
 - Use only what the Theory in `inputs/drafts/` teaches, or an earlier week taught.
 - It plays like a real interview round: a progressive build, a mid-round twist, a blind debug round and
   follow-ups. Bugs stay blind, and hints stop at signatures.

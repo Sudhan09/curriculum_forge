@@ -5,7 +5,8 @@ pyproject.toml, its source and its tests.
 
 - The plan in `inputs/brief.json` is the spec. Its `week_plan` lists the week's concepts, `builds`, `bugs`,
   `measured` numbers, `checkpoint`, `contracts` and `ship`. Build the tool the week ships, with each contract's
-  exact names and signature, and nothing the plan doesn't need.
+  exact names and signature, and nothing the plan doesn't need. Build every rule the plan's `notes` state for the
+  tool, such as an error that is never retried, and give each a test that proves it.
 - Every example the documents will show comes from this code, so keep each piece small and readable. Start every
   class and every function, tests included, with a one-line docstring in your own words.
 - The tests prove the tool works. Each one checks one behaviour a learner can name. Each `measured` number and
