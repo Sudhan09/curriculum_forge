@@ -1586,6 +1586,20 @@ Status: Now
 | Depends on | M9.9 |
 | Status | Done |
 
+#### M9.11. Keep object ids out of recordings, and the writer's own words in the code
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The recorder leaves out an object id that a repr shows right after its class name, as it already leaves out addresses, so a library object held in a local replays the same. The code brief asks for a one-line docstring, in the writer's own words, at the top of every class and function, so a block the plan's contract forces is never word for word a block of the accepted week, which the leak scan refuses |
+| Design links | Low-level design 5, "The checks" (No accepted text); brief N6; section 9, the M9.2 sixth-run row |
+| Touches | runners, briefs, crates/agents |
+| Test first | `test_an_object_id_in_a_repr_is_left_out` |
+| Check | `./check.sh python` passes |
+| Bar comes from | Brief N6; the recorder's rule that the same run gives the same text |
+| Depends on | M9.10 |
+| Status | Planned |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1597,7 +1611,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.10 |
+| Depends on | M9.11 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2170,6 +2184,7 @@ decision according to my principles").
 | 2026-11-17 | M9.2: the third run's session logs show where a writer's tokens went. A helper's every step rereads its whole conversation, 21,000 tokens before it reads a file, and the Theory writer spent 14 of its 31 steps counting words with its own scripts and patching, about 0.8 of its 1.25 million tokens. Writers were also never told the ten rules that no check judges yet (shape, flow, answers, banned and the rest), which only the Reviewer read, so breaks of them came back as conditions | Delegated | Fix card M9.8 before M9.2: a writing job's brief lists the checks' rules, a writer counts its limits once and leaves the rest to forge's own count after the hand-in, and the brief names python3 |
 | 2026-11-17 | M9.2, fourth W03 run (after M9.6 to M9.8): stopped by the delegate after the Theory's first hand-in, at about 0.9 million tokens. The code job fell from 189,000 to 114,000 tokens and named the package aiofetch with the plan's contract, but the Theory came back in 5 steps as a 138-line summary with no concepts: M9.8's "take few steps" line made the writer save steps on the writing itself. The run also showed a gap older than M9: `design/templates/practical.md` holds only Round 1's part, and no job was ever given `build-ship.md`, the template brief N10 names for every other round, nor any document's headings, which only the shape check knew. So every Practical so far held five parts and no brief, debug round, follow-ups, mock or ship round, and the Answers had no bugs to debrief | Delegated | Fix card M9.9 before M9.2: the Practical writer and the Reviewer get the Build & Ship template, the briefs name the Theory's and the Answers' headings, the Theory gets one concept for each taught concept of the plan, and the hand-in section saves steps only on reading. The attempt is kept beside the others |
 | 2026-11-17 | M9.2, fifth W03 run (after M9.9): stopped by the delegate at about 4.7 million tokens, certified once but never admitted. Every document came out in its template's shape (Theory 321 lines with 15 concepts, Practical 611 lines with all six rounds, Answers 251 lines with all seven sections), but three engine gaps showed. One: the code's demo read the real clock, so its recorded values differ on every run; admission replays the run, refused it, and three refusals would fault the package, yet nothing told the code's writer. Two: a given test failed in the lab and only the shadow replay check saw it. Three: the replay report holds raw test output with timings and addresses, so each remade report differs, each closure saw a change, posted a job, and the job's own manifest made the accepted report stale again: Close followed Close without end. Also the Reviewer read one command's output, cut short at about 10,000 tokens, and passed the package without seeing a draft: M9.8's "one command, never twice" line caused it. The shadow checks had found em dashes, missing bug debriefs and the failing test | Delegated | Fix card M9.10 before M9.2: fresh code is recorded twice and its given tests run at the Record step, a failure goes back to the code's writer with the reason, a remade report over unchanged files is no closure change, and the briefs say that cut-short output is unread and that a review reads every line. The attempt is kept beside the others |
+| 2026-11-17 | M9.2, sixth W03 run (after M9.10): the package paused itself after the code job, at about 0.6 million tokens. M9.10's second recording caught a real difference, but one the writer couldn't fix: a tenacity object in a local shows its object id in its repr, and the recorder leaves out only ids written after "at". Then the code, on its way back to its writer, failed the leak scan: its `Stats` dataclass, three fields the plan's contract names, is word for word the accepted Practical's, a 13-word match made by joining code lines. A leak found is an engine fault by design, so the package can't go on | Delegated | Fix card M9.11 before M9.2: the recorder leaves out an id shown right after a class name, and the code brief asks for a docstring in the writer's own words on every class and function, which keeps a contract's block from matching. The leak scan itself is unchanged; whether a match in the package's own code should stop the package is the owner's call, since it is rule N6. The attempt is kept beside the others |
 
 ## 10. Progress log
 
