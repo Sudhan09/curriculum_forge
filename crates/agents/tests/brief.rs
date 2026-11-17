@@ -44,6 +44,7 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
             "replay/report.json",
             "previous/theory.md",
             "templates/theory.md",
+            "leads.json",
         ],
         AgentJob::Close => vec![
             "conditions.json",

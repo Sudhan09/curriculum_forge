@@ -1640,7 +1640,7 @@ Status: Now
 | Check | `cargo test -p engine --locked` passes |
 | Bar comes from | Goal 32: a rule no check judges yet is judged by the model |
 | Depends on | M9.13 |
-| Status | Now |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2362,6 +2362,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 10:22 | M9.2 | Seventh W03 run delivered version 1 on Luna: `proof-report W03` passes with the certificate holding, no open condition, the leak scan passed for 12 jobs and 7,012,221 of 12,000,000 tokens. The shadow checks' open reports are in section 9 | commit, push |
 | 2026-11-17 10:46 | M9.12 | Done in 1 attempt(s) | commit |
 | 2026-11-17 10:53 | M9.13 | Done in 1 attempt(s) | commit |
+| 2026-11-17 11:01 | M9.14 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

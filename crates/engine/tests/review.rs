@@ -88,6 +88,26 @@ fn shadow_rules_reach_the_reviewers_brief() {
 }
 
 #[test]
+fn the_reviewer_gets_the_failed_shadow_checks_as_leads() {
+    let f = second_week();
+    let _ended = run(&f, FakeLab::default());
+    let review = review_job(&f);
+    let leads: Vec<Value> =
+        serde_json::from_str(review.inputs.get("leads.json").expect("leads.json")).expect("JSON");
+    assert!(
+        !leads.is_empty(),
+        "the fixture's drafts fail a shadow check"
+    );
+    let shadow = checks::shadow_rules();
+    for lead in &leads {
+        let check = lead["check"].as_str().expect("a check");
+        assert!(shadow.iter().any(|r| r.check == check), "{check} judges");
+        assert!(lead["what"].as_str().is_some_and(|w| !w.is_empty()));
+    }
+    assert!(review.brief.contains("inputs/leads.json"));
+}
+
+#[test]
 fn the_reviewer_gets_the_plan_the_tone_the_checks_context_and_last_week() {
     let f = second_week();
     let _ended = run(&f, FakeLab::default());

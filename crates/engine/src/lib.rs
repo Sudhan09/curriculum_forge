@@ -629,14 +629,19 @@ fn writing_rules() -> Vec<(String, String)> {
 }
 
 /// The Reviewer's job: the code, drafts and replay report, the week's brief, the tone, what the checks read, last
-/// week's documents, and every rule no check judges yet.
+/// week's documents, every rule no check judges yet, and what those rules' checks flagged.
 fn review_request<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     package: &Package,
     report: &[u8],
+    reports: &BTreeMap<String, Vec<u8>>,
 ) -> AgentRequest {
     let mut files = judged(package);
     files.insert(package::REPORT.to_string(), report.to_vec());
+    files.insert(
+        LEADS.to_string(),
+        serde_json::to_vec_pretty(&shadow_leads(reports)).unwrap_or_default(),
+    );
     files.extend(judging_rules(ctx, package));
     let curriculum = ctx.course.curriculum();
     let previous = curriculum
@@ -679,6 +684,23 @@ fn judging_rules<D: JobDesk, L: Lab>(
         files.insert(format!("templates/{kind}.md"), template.as_bytes().to_vec());
     }
     files
+}
+
+/// The Reviewer's input holding the shadow checks' findings.
+const LEADS: &str = "leads.json";
+
+/// Each failed shadow check's findings, which the Reviewer confirms or drops.
+fn shadow_leads(reports: &BTreeMap<String, Vec<u8>>) -> Vec<Value> {
+    reports
+        .values()
+        .filter_map(|bytes| serde_json::from_slice::<CheckReport>(bytes).ok())
+        .filter(|r| r.mode == Mode::Shadow && !r.passed)
+        .flat_map(|r| {
+            r.findings.into_iter().map(move |f| {
+                json!({"check": r.check, "document": f.document, "section": f.section, "what": f.what})
+            })
+        })
+        .collect()
 }
 
 /// Every rule no check judges yet, which a Reviewer judges instead.
@@ -1081,7 +1103,7 @@ fn step<D: JobDesk, L: Lab>(
         Action::Examine => {
             let report = replay_report(ctx, package, judged(package))?;
             let reports = check_reports(ctx.course, package, judged(package), &report)?;
-            let review = run_job(ctx, &review_request(ctx, package, &report))?;
+            let review = run_job(ctx, &review_request(ctx, package, &report, &reports))?;
             let findings = texts(&review.reply, "findings");
             let reviewer = review.job_id.clone();
             finished.push(review);
