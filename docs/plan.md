@@ -1663,7 +1663,7 @@ Status: Now
 | Slice | S9 |
 | Builds | The page gives each heading an id from its text, and turns each wiki link, `[[doc#heading|alias]]` or `[[#heading]]`, into a link to that heading's id in the page, showing the alias; a pipe inside a wiki link no longer splits a table cell |
 | Design links | Low-level design 2, the page module (renders the reading page); the Links rule in low-level design 5, "The checks"; section 9, the owner's choice of 2026-11-17 |
-| Touches | crates/page |
+| Touches | crates/page, web/tests/fixtures |
 | Test first | `a_wiki_link_becomes_a_link_to_its_heading` |
 | Check | `cargo test -p page --locked` passes |
 | Bar comes from | The Links rule: every link resolves, on the page as in the documents |
