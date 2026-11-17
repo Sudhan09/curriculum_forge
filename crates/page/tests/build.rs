@@ -110,3 +110,43 @@ fn verify_finds_an_outside_load_inside_a_style_element() {
     );
     assert!(findings.iter().any(|f| f.0.contains("styles load")));
 }
+
+#[test]
+fn a_wiki_link_becomes_a_link_to_its_heading() {
+    let (_dir, course) = course();
+    let documents = BTreeMap::from([
+        (
+            "theory".to_string(),
+            "# Theory\n\n### Concept 1 - Sets\n\nA set.\n".to_string(),
+        ),
+        (
+            "practical".to_string(),
+            "# Practical\n\n## Round 0 - The brief\n\n[[#round-0---the-brief|Round 0: The brief]]\n\n\
+| Part | Theory |\n| --- | --- |\n| 1 | [[week01_theory#Concept 1 - Sets|Concept 1]] |\n\n\
+See [[week01_answers#Bug 1|Bug 1 debrief]] and `[[not a link]]`.\n"
+                .to_string(),
+        ),
+        (
+            "answers".to_string(),
+            "# Answers\n\n### Bug 1\n\nFixed.\n".to_string(),
+        ),
+    ]);
+    let page = page::build(&course, &documents).expect("the page verifies");
+    let html = String::from_utf8(page.into_bytes()).expect("UTF-8");
+    assert!(
+        html.contains("<h3 id=\"theory-concept-1---sets\">"),
+        "{html}"
+    );
+    assert!(html.contains("<a href=\"#theory-concept-1---sets\">Concept 1</a>"));
+    assert!(html.contains("<a href=\"#practical-round-0---the-brief\">Round 0: The brief</a>"));
+    assert!(html.contains("<a href=\"#answers-bug-1\">Bug 1 debrief</a>"));
+    assert!(
+        html.contains("<code>[[not a link]]</code>"),
+        "code keeps its text"
+    );
+    assert_eq!(
+        html.matches("<td>").count(),
+        2,
+        "the alias pipe splits no cell"
+    );
+}

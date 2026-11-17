@@ -270,13 +270,21 @@ fn fold_callouts(events: Vec<Event<'_>>) -> Vec<Event<'_>> {
 fn render(
     markdown: &str,
     document: &'static str,
+    anchors: &Anchors,
     asked: &mut Vec<Asked>,
     parts: &mut Vec<(&'static str, String)>,
 ) -> String {
+    let markdown = wiki_links(markdown, document, anchors);
+    let mut ids = anchors
+        .ids
+        .get(document)
+        .map(|ids| ids.iter())
+        .into_iter()
+        .flatten();
     let mut parsed = Vec::new();
     let mut html_block: Option<String> = None;
     for event in Parser::new_ext(
-        markdown,
+        &markdown,
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     ) {
         match event {
@@ -291,6 +299,17 @@ fn render(
             Event::Html(text) | Event::InlineHtml(text) => {
                 parsed.push(Event::Html(folded_html(&text).into()));
             }
+            Event::Start(Tag::Heading {
+                level,
+                classes,
+                attrs,
+                ..
+            }) => parsed.push(Event::Start(Tag::Heading {
+                level,
+                id: ids.next().map(|id| id.clone().into()),
+                classes,
+                attrs,
+            })),
             other => parsed.push(other),
         }
     }
@@ -357,6 +376,183 @@ fn render(
     out
 }
 
+/// Every heading's id on the page, by document in reading order, and what a wiki link may name to reach it.
+struct Anchors {
+    ids: BTreeMap<&'static str, Vec<String>>,
+    names: BTreeMap<&'static str, BTreeMap<String, String>>,
+    /// The name the week's documents go by in links, such as week03; none accepts any.
+    stem: Option<String>,
+}
+
+impl Anchors {
+    fn of(documents: &BTreeMap<String, String>, id: Option<&PackageId>) -> Anchors {
+        let mut anchors = Anchors {
+            ids: BTreeMap::new(),
+            names: BTreeMap::new(),
+            stem: id.map(|id| link_stem(id.as_str())),
+        };
+        for kind in course::DOCUMENT_KINDS {
+            let text = documents.get(kind).map(String::as_str).unwrap_or_default();
+            let (mut ids, mut names) = (Vec::new(), BTreeMap::new());
+            let mut title: Option<String> = None;
+            for event in
+                Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH)
+            {
+                match event {
+                    Event::Start(Tag::Heading { .. }) => title = Some(String::new()),
+                    Event::Text(t) | Event::Code(t) if title.is_some() => {
+                        title.get_or_insert_default().push_str(&t);
+                    }
+                    Event::End(TagEnd::Heading(_)) => {
+                        let title = title.take().unwrap_or_default();
+                        let mut id = format!("{kind}-{}", slug(&title));
+                        let mut n = 1;
+                        while ids.contains(&id) {
+                            n += 1;
+                            id = format!("{kind}-{}-{n}", slug(&title));
+                        }
+                        names.entry(plain(&title)).or_insert_with(|| id.clone());
+                        names.entry(slug(&title)).or_insert_with(|| id.clone());
+                        ids.push(id);
+                    }
+                    _ => {}
+                }
+            }
+            anchors.ids.insert(kind, ids);
+            anchors.names.insert(kind, names);
+        }
+        anchors
+    }
+
+    /// The id a wiki link's target reaches from a document, if this page holds it.
+    fn reach(&self, from: &'static str, target: &str) -> Option<String> {
+        let (name, heading) = target.split_once('#').unwrap_or((target, ""));
+        let kind = if name.is_empty() {
+            from
+        } else {
+            let (stem, kind) = name.strip_suffix(".md").unwrap_or(name).rsplit_once('_')?;
+            let ok = self
+                .stem
+                .as_deref()
+                .is_none_or(|s| s.eq_ignore_ascii_case(stem));
+            course::DOCUMENT_KINDS
+                .into_iter()
+                .find(|k| ok && k.eq_ignore_ascii_case(kind))?
+        };
+        if heading.is_empty() {
+            return Some(kind.to_string());
+        }
+        let names = self.names.get(kind)?;
+        names
+            .get(&plain(heading))
+            .or_else(|| names.get(&slug(heading)))
+            .cloned()
+    }
+}
+
+/// The name a week goes by in links: W05 is week05, PF-1 is pf-1.
+fn link_stem(week: &str) -> String {
+    let week = week.to_lowercase();
+    match week.strip_prefix('w') {
+        Some(digits) if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) => {
+            format!("week{digits}")
+        }
+        _ => week,
+    }
+}
+
+/// A heading as a link names it: spaces squeezed, case ignored.
+fn plain(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// A heading's text as an id: lower case, each space a -, and only letters, digits, - and _ kept.
+fn slug(text: &str) -> String {
+    text.trim()
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            c if c.is_ascii_alphanumeric() || c == '-' || c == '_' => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The markdown with each wiki link outside code made a link to its heading's id, or its text when the page lacks it.
+fn wiki_links(markdown: &str, from: &'static str, anchors: &Anchors) -> String {
+    let mut out = String::with_capacity(markdown.len());
+    let mut fence: Option<String> = None;
+    for line in markdown.split_inclusive('\n') {
+        let start = line.trim_start();
+        let marker: String = start
+            .chars()
+            .take_while(|c| *c == '`' || *c == '~')
+            .collect();
+        if let Some(open) = &fence {
+            if start.starts_with(open.as_str())
+                && start.trim_end().chars().all(|c| c == '`' || c == '~')
+            {
+                fence = None;
+            }
+            out.push_str(line);
+            continue;
+        }
+        if marker.len() >= 3 && line.len() - start.len() < 4 {
+            fence = Some(marker);
+            out.push_str(line);
+            continue;
+        }
+        out.push_str(&wiki_line(line, from, anchors));
+    }
+    out
+}
+
+/// One line's wiki links outside inline code, each as a markdown link or its plain text.
+fn wiki_line(line: &str, from: &'static str, anchors: &Anchors) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while !rest.is_empty() {
+        let ticks = rest.chars().take_while(|c| *c == '`').count();
+        if ticks > 0 {
+            let run = &rest[..ticks];
+            let end = rest[ticks..]
+                .find(run)
+                .map_or(rest.len(), |n| ticks + n + ticks);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+        }
+        if let Some(inner) = rest
+            .strip_prefix("[[")
+            .and_then(|r| r.split_once("]]").map(|(i, _)| i))
+            .filter(|inner| !inner.contains('['))
+        {
+            let target = inner.split_once('|').map_or(inner, |(t, _)| t).trim();
+            let shown = inner.split_once('|').map_or_else(
+                || target.rsplit_once('#').map_or(target, |(_, h)| h),
+                |(_, alias)| alias,
+            );
+            let shown = shown.trim().replace('[', "\\[").replace(']', "\\]");
+            match anchors.reach(from, target) {
+                Some(id) => {
+                    let _written = write!(out, "[{shown}](#{id})");
+                }
+                None => out.push_str(&shown),
+            }
+            rest = &rest[2 + inner.len() + 2..];
+            continue;
+        }
+        let c = rest.chars().next().unwrap_or_default();
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    out
+}
+
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -382,12 +578,13 @@ pub fn build_package(
     let mut body = String::new();
     let mut asked = Vec::new();
     let mut parts = Vec::new();
+    let anchors = Anchors::of(documents, id);
     for kind in course::DOCUMENT_KINDS {
         let text = documents.get(kind).map(String::as_str).unwrap_or_default();
         let _written = write!(
             body,
             "<section id=\"{kind}\">\n{}</section>\n",
-            render(text, kind, &mut asked, &mut parts)
+            render(text, kind, &anchors, &mut asked, &mut parts)
         );
     }
     let mut recorded: BTreeMap<String, Vec<(RecordedRun, Option<String>)>> = BTreeMap::new();
