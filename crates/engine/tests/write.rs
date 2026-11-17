@@ -132,6 +132,27 @@ fn a_bad_recording_sends_the_code_back_to_its_writer() {
 }
 
 #[test]
+fn code_whose_run_changes_goes_back_to_its_writer() {
+    let f = fixture();
+    let lab = FakeLab::default();
+    lab.outputs
+        .lock()
+        .expect("outputs")
+        .extend(["6\n".to_string(), "7\n".to_string()]);
+    assert_eq!(run(&f, lab), Outcome::Delivered(1));
+    let code_jobs = jobs(&f, "write-code");
+    assert_eq!(code_jobs.len(), 2, "the code went back once");
+    let failures = &code_jobs[1].inputs["failures.json"];
+    assert!(failures.contains("a second time"), "{failures}");
+    assert!(failures.contains("fake clock"), "{failures}");
+    let theory_jobs = jobs(&f, "write-theory");
+    assert!(
+        theory_jobs[0].ticket.posted_unix >= code_jobs[1].ticket.posted_unix,
+        "no document is written from code that can't replay"
+    );
+}
+
+#[test]
 fn a_writer_draft_is_kept_when_its_checks_cannot_run() {
     let f = fixture();
     let mut package = Package::open(&f.course, &f.id).expect("open P01");

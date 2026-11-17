@@ -1584,7 +1584,7 @@ Status: Now
 | Check | `cargo test -p runs -p recording -p package -p engine -p agents --locked` passes |
 | Bar comes from | Low-level design 4, stage 2 Write; the Output replay rule; pitch, Stop rules |
 | Depends on | M9.9 |
-| Status | Planned |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2296,6 +2296,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 08:28 | M9.7 | Done in 1 attempt(s) | commit |
 | 2026-11-17 08:35 | M9.8 | Done in 1 attempt(s) | commit |
 | 2026-11-17 08:51 | M9.9 | Done in 1 attempt(s) | commit |
+| 2026-11-17 09:36 | M9.10 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

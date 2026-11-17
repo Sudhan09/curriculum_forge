@@ -409,6 +409,9 @@ impl Stage {
     }
 }
 
+/// How many characters of a failed given test's output its writer is shown: the end, where pytest sums up.
+const TEST_END: usize = 1500;
+
 /// The search path lesson code gets, so samples and tests import the reference build's own modules.
 const PYTHONPATH: &str = "PYTHONPATH=/code/src:/code";
 
@@ -459,6 +462,50 @@ impl<L: Lab> Runs<L> {
                 let new = RecordedRun::parse(bytes).ok();
                 old.zip(new).is_some_and(|(old, new)| old.replays_as(&new))
             }))
+    }
+
+    /// The code's runs for a Record step: recorded a second time to prove they replay, with every given test passing.
+    pub fn record_code(
+        &self,
+        course: &Course,
+        snapshot: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<BTreeMap<String, Vec<u8>>, RunError> {
+        let runs = self.record_runs(course, snapshot)?;
+        let parsed = |bytes: &Vec<u8>| RecordedRun::parse(bytes).ok();
+        if runs
+            .values()
+            .any(|b| parsed(b).is_none_or(|run| run.exit_code != 0))
+        {
+            return Ok(runs);
+        }
+        let code = code_of(snapshot);
+        let again = self.record_runs(course, &code)?;
+        let change = runs.iter().find_map(|(id, bytes)| {
+            let Some(second) = again.get(id).and_then(parsed) else {
+                return Some("the second run could not be read".to_string());
+            };
+            parsed(bytes)?.difference(&second)
+        });
+        if let Some(change) = change {
+            return Err(RunError::BadRecording(format!(
+                "the run came out differently when forge ran it a second time: {change}. Forge delivers only a run \
+that replays exactly, so nothing main.py runs may read the real clock, an unseeded random number or anything else \
+that changes between runs: pass it a fake clock and fixed values"
+            )));
+        }
+        let image = python_image(course)?;
+        for file in code.keys().filter(|path| is_given_test(path)) {
+            let test = self.given_test(course, image, &code, file)?;
+            if test.exit_code != 0 || test.timed_out {
+                let end: String = test.output.chars().rev().take(TEST_END).collect();
+                return Err(RunError::BadRecording(format!(
+                    "the given test {file} fails in forge's lab, where no test may wait on real time or the \
+network. Its output ends: {}",
+                    end.chars().rev().collect::<String>()
+                )));
+            }
+        }
+        Ok(runs)
     }
 
     /// Records the snapshot's code, runs its given tests and every document sample, and checks each web link once.

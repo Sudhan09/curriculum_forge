@@ -75,6 +75,26 @@ fn closure_judges_only_self_verified_conditions_and_the_diff() {
 }
 
 #[test]
+fn a_report_remade_from_the_same_files_is_no_closure_change() {
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    merged(&mut package, &[], vec![reviewer_finding("Concept 1")]);
+    repair_all(&mut package, "# theory\nfixed\n");
+    package
+        .apply(StepOutcome::Closed(Closure {
+            verdicts: vec![verdict(1, Verdict::Fixed)],
+            report: b"{\"tests\": \"1 passed in 0.31s\"}".to_vec(),
+            ..Closure::default()
+        }))
+        .expect("close");
+    assert!(
+        package.closure_diff().is_empty(),
+        "only the report's timings changed: {:?}",
+        paths(&package)
+    );
+}
+
+#[test]
 fn a_closed_condition_is_never_rechecked() {
     let (_dir, course, id) = open();
     let mut package = Package::open(&course, &id).expect("open");

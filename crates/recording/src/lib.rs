@@ -184,6 +184,47 @@ impl RecordedRun {
         timeless(self) == timeless(other)
     }
 
+    /// What first changed between two runs of one code, step times aside, in words its writer can act on.
+    pub fn difference(&self, other: &RecordedRun) -> Option<String> {
+        if self.replays_as(other) {
+            return None;
+        }
+        let place = |step: &Step| {
+            let file = step.file.as_deref().unwrap_or(&self.entry);
+            format!("{file} line {} in {}", step.line, step.function)
+        };
+        let short = |value: &Value| value.to_string().chars().take(60).collect::<String>();
+        for (a, b) in self.steps.iter().zip(&other.steps) {
+            if place(a) != place(b) || a.event != b.event {
+                let (first, second) = (place(a), place(b));
+                return Some(format!(
+                    "one run reached {first} where the next reached {second}"
+                ));
+            }
+            if let Some((name, value)) = a.values.iter().find(|(n, v)| b.values.get(*n) != Some(*v))
+            {
+                let next = b.values.get(name).map_or("unset".to_string(), short);
+                return Some(format!(
+                    "`{name}` at {} was {} in one run and {next} in the next",
+                    place(a),
+                    short(value)
+                ));
+            }
+            if a.returned != b.returned || a.exception != b.exception {
+                return Some(format!("what {} handed back changed", place(a)));
+            }
+        }
+        Some(if self.steps.len() == other.steps.len() {
+            "its printed output or exit code changed".to_string()
+        } else {
+            format!(
+                "one run took {} steps and the next {}",
+                self.steps.len(),
+                other.steps.len()
+            )
+        })
+    }
+
     /// The run as pretty JSON, the form stored in a package's runs folder.
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_default() + "\n"

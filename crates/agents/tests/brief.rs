@@ -175,7 +175,11 @@ fn the_briefs_say_what_the_sealed_lab_cannot_make() {
     for job in JOBS {
         let (brief, _) = staged(&request(job, &[]));
         assert!(brief.contains("Never run the code"), "{}", job.role());
-        assert!(brief.contains("never read a file twice"), "{}", job.role());
+        assert!(
+            brief.contains("what it cut you haven't read"),
+            "{}",
+            job.role()
+        );
         assert!(!brief.contains("few steps"), "{}", job.role());
         let judges_or_writes = !matches!(job, AgentJob::Coach | AgentJob::Tailor);
         assert!(
@@ -186,6 +190,10 @@ fn the_briefs_say_what_the_sealed_lab_cannot_make() {
     }
     let (review, _) = staged(&request(AgentJob::Review, &[]));
     assert!(review.contains("is never a finding"));
+    assert!(review.contains("Read every line of the three drafts"));
+    let (code, _) = staged(&request(AgentJob::WriteCode, &[]));
+    assert!(code.contains("runs it twice"));
+    assert!(code.contains("No test waits on real time"));
     let (close, _) = staged(&request(AgentJob::Close, &[]));
     assert!(close.contains("asks for a result the sealed lab can't make"));
     let (repair, _) = staged(&request(AgentJob::Repair, &[]));

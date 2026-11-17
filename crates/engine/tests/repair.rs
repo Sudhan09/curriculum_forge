@@ -331,7 +331,7 @@ fn repaired_code_that_fails_is_a_condition_never_delivered() {
     });
     let runs = OnFirstUse::new(|| {
         Ok(Runs::new(FakeLab {
-            exit_codes: std::sync::Mutex::new([0, 1].into_iter().collect()),
+            exit_codes: std::sync::Mutex::new([0, 0, 1].into_iter().collect()),
             ..FakeLab::default()
         }))
     });

@@ -92,3 +92,47 @@ fn a_recording_that_comes_back_bad_twice_is_a_bad_recording() {
     }
     assert_eq!(runs.lab().runs.load(Ordering::SeqCst), 2, "made again once");
 }
+
+fn tested_code() -> BTreeMap<String, Vec<u8>> {
+    let mut code = code();
+    let test = b"def test_six():\n    assert 2 * 3 == 6\n".to_vec();
+    code.insert("code/tests/test_main.py".to_string(), test);
+    code
+}
+
+#[test]
+fn code_that_replays_and_passes_its_tests_is_recorded() {
+    let (_dir, course) = course();
+    let runs = Runs::new(testkit::FakeLab::default());
+    let recorded = runs.record_code(&course, &tested_code()).expect("recorded");
+    assert_eq!(recorded.len(), 1);
+    let lab_runs = runs.lab().specs.lock().expect("specs").len();
+    assert_eq!(lab_runs, 3, "the recording, its replay and the given test");
+}
+
+#[test]
+fn code_whose_run_changes_is_a_bad_recording() {
+    let (_dir, course) = course();
+    let lab = testkit::FakeLab::default();
+    lab.outputs
+        .lock()
+        .expect("outputs")
+        .extend(["6\n".to_string(), "7\n".to_string()]);
+    let outcome = Runs::new(lab).record_code(&course, &tested_code());
+    assert!(
+        matches!(&outcome, Err(RunError::BadRecording(why)) if why.contains("a second time")),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn code_whose_given_test_fails_is_a_bad_recording() {
+    let (_dir, course) = course();
+    let lab = testkit::FakeLab::default();
+    lab.exit_codes.lock().expect("exit codes").extend([0, 0, 1]);
+    let outcome = Runs::new(lab).record_code(&course, &tested_code());
+    assert!(
+        matches!(&outcome, Err(RunError::BadRecording(why)) if why.contains("code/tests/test_main.py")),
+        "{outcome:?}"
+    );
+}

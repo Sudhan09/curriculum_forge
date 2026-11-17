@@ -137,6 +137,17 @@ fn runs_that_differ_only_in_step_times_replay_as_each_other() {
 }
 
 #[test]
+fn two_runs_that_differ_name_the_value_that_changed() {
+    assert_eq!(timed_run(0.5, 1).difference(&timed_run(0.9, 1)), None);
+    let change = timed_run(0.5, 1)
+        .difference(&timed_run(0.5, 2))
+        .expect("the value changed");
+    assert!(change.contains("`n`"), "{change}");
+    assert!(change.contains("line 4 in nap"), "{change}");
+    assert!(change.contains("was 1 in one run and 2"), "{change}");
+}
+
+#[test]
 fn a_whole_number_a_picture_cant_read_exactly_is_text_from_recorder_to_run() {
     let steps =
         record("def look():\n    big = 2**64\n    edge = 2**53 - 1\n    return big\n\nlook()\n");

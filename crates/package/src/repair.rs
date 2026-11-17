@@ -323,9 +323,16 @@ impl Package {
             .filter_map(|(p, h)| Some((p.strip_prefix(BASE)?.to_string(), h.clone())))
             .collect();
         let paths: std::collections::BTreeSet<&String> = now.keys().chain(base.keys()).collect();
-        paths
+        let changed: Vec<&String> = paths
             .into_iter()
             .filter(|path| now.get(*path) != base.get(*path))
+            .collect();
+        // A replay report remade from the same code and drafts differs only in timings: nothing to judge.
+        if changed.iter().all(|path| *path == crate::REPORT) {
+            return Vec::new();
+        }
+        changed
+            .into_iter()
             .map(|path| Change {
                 path: path.clone(),
                 before: self.read(&format!("{BASE}{path}")),

@@ -1004,7 +1004,7 @@ fn step<D: JobDesk, L: Lab>(
             let runs = ctx.runs.get()?;
             let mut snapshot = committed(package, "code/");
             snapshot.extend(committed(package, "runs/"));
-            let runs = match runs.record_runs(ctx.course, &snapshot) {
+            let runs = match runs.record_code(ctx.course, &snapshot) {
                 Err(RunError::BadRecording(why)) => BTreeMap::from([(
                     "bad-recording".to_string(),
                     serde_json::to_vec_pretty(&json!({ BAD_RECORDING: why })).unwrap_or_default(),

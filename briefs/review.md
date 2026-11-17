@@ -17,6 +17,10 @@ coherence, assessment and claim integrity, and the house tone.
 - The lab is sealed: it has no network, no GPU and no API key, and the package shows only what its recorded runs
   printed. A planned number is covered when the learner is told how to reach it and where to check it. A result
   the package doesn't show, because no recorded run made it, is never a finding.
+- Read every line of the three drafts, the code and the replay report before you judge, a few hundred lines at a
+  time. A review of text you haven't read is no review: an empty list says you read it all and found no problem.
+- In the replay report, a given test whose `exit_code` isn't 0 is a finding on its code file, and so is a sample
+  whose output differs from what its document shows.
 - Raise only a finding a repair can fix inside the package.
 - Each finding names its place, the rule it breaks, your evidence and the fix. Name the section by its heading's
   text and the rule by its area's or rule's name, so the same problem keeps the same name in a later version.

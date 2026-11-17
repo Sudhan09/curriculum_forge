@@ -112,14 +112,17 @@ fn a_missing_lab_image_refuses_admission() {
 #[test]
 fn a_run_that_does_not_replay_is_recorded_again() {
     let f = fixture();
-    let (outcome, lab_runs) = run(&f, &[], &["6\n", "7\n"]);
+    let (outcome, lab_runs) = run(&f, &[], &["6\n", "6\n", "7\n"]);
     assert_eq!(outcome, Outcome::Delivered(1));
     assert_eq!(
         refusal(&f),
         vec![package::admission::RUNS.to_string()],
         "only the runs were stale"
     );
-    assert_eq!(lab_runs, 4, "record, a failed replay, record again, replay");
+    assert_eq!(
+        lab_runs, 6,
+        "record twice, a failed replay, record twice again, replay"
+    );
 }
 
 #[test]
@@ -137,7 +140,7 @@ fn an_admitted_package_leaves_no_probe_behind() {
     let f = fixture();
     let (outcome, lab_runs) = run(&f, &[], &[]);
     assert_eq!(outcome, Outcome::Delivered(1));
-    assert_eq!(lab_runs, 2, "one recording and one replay");
+    assert_eq!(lab_runs, 3, "one recording made twice and one replay");
     assert!(
         !f.course
             .dir()

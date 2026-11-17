@@ -62,8 +62,9 @@ const HAND_IN: &str = "## How to hand in
 
 Write your files under out/, at their package paths (for example out/drafts/theory.md), and write nothing \
 anywhere else. Never run the code, install anything or use the network: forge runs and records the code in its own lab \
-after you hand in. Read the inputs you need together, in one command whose output isn't cut short, and never read a \
-file twice. A small script of your own runs with python3. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
+after you hand in. Read the inputs you need in few commands, each small enough that its output comes back whole: a \
+tool cuts long output short and says so, and what it cut you haven't read, so read that part in smaller pieces. Never \
+read the same text twice. A small script of your own runs with python3. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
 paths, without out/: out/drafts/theory.md is listed as drafts/theory.md. A reply that doesn't fit is refused once \
 with the reason; fix it and hand it in again.
 ";

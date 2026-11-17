@@ -17,6 +17,12 @@ pyproject.toml, its source and its tests.
 - The lab holds Python's standard library, pytest, pytest-asyncio and the `tools` the plan lists, at those versions,
   and nothing else; it has no network, so the code calls no outside service and its tests fake any.
 - Every run prints the same output each time: seed any randomness, and never print times, dates or memory addresses.
+- Forge records every local value at every step of main.py's run, inside your own modules too, runs it twice, and
+  sends the code back when any value differs. So nothing main.py runs reads the real clock or sleeps on it: every
+  class that keeps time takes a clock and a sleep it can be given, and main.py gives each a fake one.
+- Forge runs the tests in its lab and sends the code back when one fails. No test waits on real time: a test moves
+  a fake clock forward before the code reads it, so a wait ends at once. Check each test's steps by hand, in order,
+  against the code it calls.
 - Code that needs something the lab lacks, such as a GPU or an API key, says so in a comment at its top.
 - `inputs/pictures.json` lists the pictures the documents will draw from main.py's run and the values each type
   reads. A picture reads plain local variables of one call of one function, so let main.py's run keep each value a
