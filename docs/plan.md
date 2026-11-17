@@ -1591,9 +1591,9 @@ Status: Now
 | Field | Value |
 | --- | --- |
 | Slice | S9 |
-| Builds | The recorder leaves out an object id that a repr shows right after its class name, as it already leaves out addresses, so a library object held in a local replays the same. The code brief asks for a one-line docstring, in the writer's own words, at the top of every class and function, so a block the plan's contract forces is never word for word a block of the accepted week, which the leak scan refuses |
+| Builds | The recorder leaves out an object id that a repr shows right after its class name, as it already leaves out addresses, so a library object held in a local replays the same. A failed given test shows its writer the last 3,000 characters of its output, enough to hold the failing assertion above pytest's warnings. The code brief asks for a one-line docstring, in the writer's own words, at the top of every class and function, so a block the plan's contract forces is never word for word a block of the accepted week, which the leak scan refuses |
 | Design links | Low-level design 5, "The checks" (No accepted text); brief N6; section 9, the M9.2 sixth-run row |
-| Touches | runners, briefs, crates/agents |
+| Touches | runners, briefs, crates/agents, crates/runs |
 | Test first | `test_an_object_id_in_a_repr_is_left_out` |
 | Check | `./check.sh python` passes |
 | Bar comes from | Brief N6; the recorder's rule that the same run gives the same text |
