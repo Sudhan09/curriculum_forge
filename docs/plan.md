@@ -1516,6 +1516,34 @@ Status: Now
 | Depends on | M9.4 |
 | Status | Done |
 
+#### M9.6. Keep a helper out of its inputs
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | A job's input folders are read-only, like the copies in them, so a helper that runs a tool there can't leave a file behind, and forge unlocks them when it deletes the staging folder. Every brief says a helper never runs the code or installs anything, because forge runs it in its lab after the hand-in. A reply refused for its shape names the item that doesn't fit, such as findings[2] |
+| Design links | Low-level design 6 (agents, staging); section 9, the M9.2 third-run row |
+| Touches | crates/agents, crates/testkit |
+| Test first | `a_helper_cannot_add_a_file_to_its_inputs` |
+| Check | `cargo test -p agents --locked` passes |
+| Bar comes from | Brief N1: a repair's hand-in is never refused for a file its own tools left in the inputs |
+| Depends on | M9.5 |
+| Status | Now |
+
+#### M9.7. Give writers the plan the Reviewer judges by
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The frozen brief holds the week plan, without its line bands, so the code and document writers see every build, bug, measured number, defense question, checkpoint item and contract the Reviewer holds them to. The Answers get no line limit: a writer's limits state a line ceiling only for the Theory and the Practical. The briefs say what the sealed lab can't make: a number that needs a live service or the learner's machine goes in a hardware callout for the learner to record, the code prints every planned number it can measure offline, a Reviewer raises no finding for a result the lab can't make and may withdraw one, and a repair marks such a condition with its reason. A repair edits a copy of each file and keeps the rest, the Coach adds no weekday or duration, and every helper reads and writes in as few steps as it can |
+| Design links | Low-level design 5, step 1 (the frozen brief holds the week plan) and "The checks" (Lines; hardware callouts); section 9, the M9.2 third-run rows |
+| Touches | crates/engine, crates/agents, briefs |
+| Test first | `the_frozen_brief_gives_writers_the_week_plan` |
+| Check | `cargo test -p engine -p agents --locked` passes |
+| Bar comes from | Brief N1 to N6; the token target of 12 million |
+| Depends on | M9.6 |
+| Status | Waiting |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1527,7 +1555,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.5 |
+| Depends on | M9.7 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2096,6 +2124,7 @@ decision according to my principles").
 | 2026-11-17 | The owner chose the reshape after W03's stop: the line target becomes a ceiling, never a floor. The delegate also found the Lines check counted 350 lines for each weekend day of a week plan, so W03's target was 3,200, while goals 2 and 4 are struck and goal 3 counts weekdays only (2,500, as the pitch and the course say) | Owner | Pitch, brief, design, low-level design and plan changed on the owner's word (v11). Card M9.5: the Lines check finds only a document past its target, the target counts weekdays only, and the writer's limits and the Reviewer's rule say at most. W03 starts again from nothing: its stopped attempt moves aside, kept, not deleted |
 | 2026-11-17 | M9.5: the weekday target lives in the checks' shared input code and the Lines rule is in every judge job, so every check's code hash and every saved Sol reply went stale, and the judging checks needed new records (goal 32) | Delegated | Sol (gpt-6.1-sol, xhigh) judged all 52 hand-marked texts again in five visible helpers, and calibrate score rescored them: words (30 of 31, Sol 29) and leaks (9 of 12, Sol 7) still judge; banned now ties Sol (33 of 33 each), so it goes back to the Reviewer as shadow, by goal 32's strictly-better rule. The old replies are kept in the private folder |
 | 2026-11-17 | M9.2, third W03 run (after M9.5): honest lessons (442 and 466 lines) and 11 conditions, 10 repaired, but it passed the 12 million target and stopped at 15.1 million, undelivered, on the owner's word. Two blockers: a repair helper ran the code inside its inputs folder, which created `inputs/code/.venv`, and every later hand-in was refused as a changed input copy that the helper may not remove, so eight repairs failed in a row; and the Reviewer asked the Practical for live integration measurements (p95, success rate, 429s, outages) the sealed lab can never make. The Answers document came out two sentences, its answers folded into the lessons | Delegated | Stopped on the owner's word; the attempt is kept. Next, for the owner to confirm: input folders become read-only so a helper runs code from its own work folder, and a finding the lab can't satisfy (live measurements) is out of the Reviewer's reach, the Practical leaving those results for the learner to fill in |
+| 2026-11-17 | M9.2: the owner asked to find what stops W03 and make the engine deliver it on Luna. The third run's files show ten causes. Blockers: a helper's tool left `.venv` in its inputs, and a finding asked for live measurements. Bugs: after M9.5 the Answers writer was told "at most 1 lines", the placeholder target, so it wrote one line; and the frozen brief held only the objective and the concepts, so the writers never saw the builds, bugs, measured numbers, defense questions, checkpoint and contracts the Reviewer judged them by, which raised most of the first review's 25 conditions. Waste: the Coach added weekday and duration labels the tone bans; repairs rewrote whole documents and dropped pictures and sections (one handed in a 37-line Practical); a repair that couldn't fix a condition answered with nothing five times; a review was refused twice by an error that named no finding; and the window's own turns cost 6.7 million tokens the report had not read yet, so the run's real total was about 21.8 million | Owner: "find the issues and make the engine to generate packages using Luna" | Fix cards M9.6 and M9.7 before M9.2, then at most two more W03 runs. M9.6: input folders are read-only, no helper runs code, and a refusal names its item. M9.7: the brief holds the week plan as the low-level design says; the Answers get no line limit; a result the sealed lab can't make goes in a hardware callout, which the tone already defines, and is no finding; a repair edits a copy and marks a condition it can't meet with its reason, so the Reviewer can withdraw it; the Coach adds no time labels. The loop's rules, the MCP tools and the checks stay as designed, so no design doc changes and no check is recalibrated |
 
 ## 10. Progress log
 
