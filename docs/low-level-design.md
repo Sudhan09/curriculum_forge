@@ -886,7 +886,8 @@ carries MCP messages; a test fails if anything else reaches standard output.
 Settings come from `~/.config/curriculum_forge/settings.toml`, and each can be overridden by an environment
 variable. One module, `forge::settings`, reads and checks them all at startup and stops with the bad name if any
 is wrong. The engine never holds a secret: the AI tools keep their own logins. There is no tool, model or effort
-setting: the learner's window and its helpers use the window's own model.
+setting: the learner's window and its helpers use the window's own model, except that FORGE_JUDGE_AGENT can name a
+helper type the AI tool defines, which then takes the judging jobs.
 
 | Setting | What it holds | Value in the example file | Secret | Required |
 | --- | --- | --- | --- | --- |
@@ -898,6 +899,7 @@ setting: the learner's window and its helpers use the window's own model.
 | FORGE_TAILOR_DISK_MB | The most disk tailoring may use; it never touches the delivery reserve | 200 | No | No; 200 |
 | FORGE_PRIVATE_DIR | The owner's accepted weeks and calibration folder, for the leak scan and calibration only | Left empty | No | Required for a proof course (course.json marks it); without it a proof package pauses before any job. Other courses have no accepted text to scan |
 | FORGE_LOG_LEVEL | Lowest level written | info | No | No; info |
+| FORGE_JUDGE_AGENT | The helper type a window starts for review, close and second-review jobs, defined in the AI tool's own settings with its model and effort (Codex: an agent role, such as one on GPT-6.1 Sol at xhigh) | Left empty | No | No; judging jobs use the window's model |
 
 Course-level choices (study days, hours, the learner's computer, lab limits) live in the course folder, not in
 settings.
@@ -1285,7 +1287,7 @@ Reviewer: GPT-6.1 Sol at xhigh, in a fresh session, on 2026-11-16. The table sho
 
 | Question | Who can answer | Answer or owner's choice |
 | --- | --- | --- |
-| Each role's model and effort | The window's own; the large window tests (M4) show whether the skill can set a helper's effort | Carried; the window's model and effort until then |
+| Each role's model and effort | The window's own; the large window tests (M4) show whether the skill can set a helper's effort | Writers use the window's model and effort; the judging jobs take the helper type FORGE_JUDGE_AGENT names. A Codex agent role with its own model and effort was proven on 2026-11-17 (owner: Sol reviews, Luna writes) |
 | Whether each tool's local logs give a helper's usage by job id | The large window tests (M4) | Carried; usage is recorded as unknown when no log matches |
 | Whether a helper in each window stays in its staging folder | The large window tests (M4.5, M10.2) | Carried; the window runs in the desk folder, and both window tests must see a write to the course fail |
 | The folder map changes: crates/ instead of src/, plus schemas/, testkit, check.sh, .github/, and log.jsonl in each package folder | Owner | Approved (owner, 2026-11-16); design.md's folder map updated |

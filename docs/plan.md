@@ -1642,6 +1642,34 @@ Status: Now
 | Depends on | M9.13 |
 | Status | Done |
 
+#### M9.15. Give the judging jobs to the judge helper
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | A new optional setting, FORGE_JUDGE_AGENT, names a helper type the AI tool defines. next_job gives a review, close or second-review job that `helper_type`, and the skill starts that job's helper with it (Codex: spawn_agent's agent_type). Writers keep the window's own model. The run desk defines forge_judge on GPT-6.1 Sol at xhigh |
+| Design links | Design, "Model for the proof weeks"; low-level design 7, "Settings"; section 9, the owner's choice of 2026-11-17 |
+| Touches | crates/forge, skill, settings.example.toml |
+| Test first | `a_judging_job_names_the_judge_helper` |
+| Check | `cargo test -p forge --locked` passes |
+| Bar comes from | Goal 1: the judge that finds the problems is the one that passes the week |
+| Depends on | M9.14 |
+| Status | Waiting |
+
+#### M9.16. Render wiki links and heading anchors on the page
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The page gives each heading an id from its text, and turns each wiki link, `[[doc#heading|alias]]` or `[[#heading]]`, into a link to that heading's id in the page, showing the alias; a pipe inside a wiki link no longer splits a table cell |
+| Design links | Low-level design 2, the page module (renders the reading page); the Links rule in low-level design 5, "The checks"; section 9, the owner's choice of 2026-11-17 |
+| Touches | crates/page |
+| Test first | `a_wiki_link_becomes_a_link_to_its_heading` |
+| Check | `cargo test -p page --locked` passes |
+| Bar comes from | The Links rule: every link resolves, on the page as in the documents |
+| Depends on | M9.15 |
+| Status | Waiting |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1653,7 +1681,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.14 |
+| Depends on | M9.16 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2232,6 +2260,7 @@ decision according to my principles").
 | 2026-11-17 | Sol's first review of M9.6 to M9.11 found five: a remade replay report counted as unchanged even when a test newly failed; a repair couldn't mark a condition the lab can't meet without changing a file, so the withdrawal never reached the Reviewer; the recorder dropped any long number before a colon, not only an object id; the Reviewer's brief exempted every unrecorded result, even one the lab can make; and the Answers brief gave a capstone the normal headings | Delegated | Fixed in one commit: a remade report is unchanged only when its digits alone differ; a repair can ask the Reviewer to withdraw its condition with a `withdraw` mark, which goes to Close and keeps the second review, while a plain mark still needs a changed file; only an id right after a class name in angle brackets is left out; only a result that needs what the lab lacks is exempt; a capstone's answer file gets its own headings |
 | 2026-11-17 | Sol's second review of M9.6 to M9.14 found five: a given test that newly fails after a repair could still be delivered, since only the shadow replay check reads it; a passing test's warning with a fresh memory address made each remade report look changed again; a drill under code/drills/ was recorded with that folder as its root, so it couldn't import the tool from code/src/; masking every digit hid a real change in a sample's output; and the recorder still cut an id-like number inside another object's text | Delegated | Fixed in one commit: the runs check, which judges, fails on any given test that fails in the replay report; a remade report drops test output and masks only varying samples' digits and addresses; every recording has code/ as its root, with code/ and code/src/ on the import path; the recorder leaves out an id only at the start of an object's own text |
 | 2026-11-17 | Sol's third and last review of M9.6 to M9.14 found two: a sample shown with no output, such as a quiet pytest run, still compared its changing timings, so a remade report could restart the close loop; and the recorder still dropped a number after a class name that only looked like an object id | Delegated | Fixed with tests, no further review: a remade report ignores the output of a sample that shows none, keeping whether it failed; the recorder leaves out the number only when it is the object's own id |
+| 2026-11-17 | Sol, at xhigh, judged W03's eighth run, delivered at 12.66 million tokens with no open condition, and found 34 real problems Luna's Reviewer passed: concurrency bugs in the code, wrong teaching, missing drills and debrief code, broken build order, and a page whose wiki links show as text. Better briefs and leads helped but can't close a gap in the model's judgment | Owner: "Sol reviews, Luna writes" | Design, low-level design and plan changed (v12): FORGE_JUDGE_AGENT names a helper type the run desk defines on GPT-6.1 Sol at xhigh, and the window starts it for review, close and second-review jobs (M9.15). M9.16 renders wiki links and heading anchors on the page. W03 is made again, and Sol judges the delivered week before M9.2 is done |
 
 ## 10. Progress log
 
