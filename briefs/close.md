@@ -6,7 +6,9 @@ You may be the Reviewer who raised these conditions, continued; if you are new t
 finding in `inputs/conditions.json` says what was wrong, where, and the fix asked for.
 
 - fixed: the diff fixes it. still_open: it doesn't, and say what is still wrong.
-- withdraw: the condition was wrong from the start. A second Reviewer must agree before it counts.
+- withdraw: the condition was wrong from the start, or it asks for a result the sealed lab can't make: the lab has
+  no network, no GPU and no API key, and the package shows only what its recorded runs printed. A second Reviewer
+  must agree before it counts.
 - A regression or an unrelated change inside the diff is a new finding. Its evidence quotes the changed line it
   is about, as the diff shows it. Judge it by the week's plan in `inputs/brief.json`, the tone in `inputs/tone.md`,
   what the checks read in `inputs/check-context.json`, the templates in `inputs/templates/` and the rules below.

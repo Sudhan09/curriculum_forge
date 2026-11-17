@@ -467,24 +467,34 @@ fn verdict(item: &Value) -> Option<Verdict> {
     }
 }
 
-/// The line targets a job's brief states: its own document's, or every document's for a job that may change any.
-fn line_targets(course: &Course, job: AgentJob) -> BTreeMap<String, u32> {
-    let targets = &course.settings().line_targets;
-    let all = [
-        ("theory", targets.theory),
-        ("practical", targets.practical),
-        ("answers", targets.answers),
-    ];
-    all.into_iter()
+/// The line ceilings the Lines check holds this package to: the Theory's and the Practical's; the Answers have none.
+fn line_ceilings(course: &Course, id: &PackageId) -> BTreeMap<String, u32> {
+    let mut targets = CheckInputs::for_package(course, id, BTreeMap::new()).line_targets;
+    targets.remove("answers");
+    targets
+}
+
+/// The line ceilings a job's brief states: its own document's, or every document's for a job that may change any.
+fn line_targets(course: &Course, id: &PackageId, job: AgentJob) -> BTreeMap<String, u32> {
+    line_ceilings(course, id)
+        .into_iter()
         .filter(|(kind, _)| match job {
-            AgentJob::WriteDocument(document) => document == *kind,
+            AgentJob::WriteDocument(document) => document == kind,
             AgentJob::Repair | AgentJob::Coach | AgentJob::Tailor => true,
             AgentJob::WriteCode | AgentJob::Review | AgentJob::Close | AgentJob::SecondReview => {
                 false
             }
         })
-        .map(|(kind, lines)| (kind.to_string(), lines))
         .collect()
+}
+
+/// The week plan as the frozen brief holds it: all but its line bands, whose floors the line ceiling replaced.
+fn writers_plan(plan: &course::WeekPlan) -> Value {
+    let mut plan = serde_json::to_value(plan).unwrap_or_default();
+    if let Some(fields) = plan.as_object_mut() {
+        fields.remove("bands");
+    }
+    plan
 }
 
 /// Whether the package's folder takes a write the size of the certified version plus the delivery reserve.
@@ -587,7 +597,7 @@ fn job_request<D: JobDesk, L: Lab>(
         step: package.work_step() + 1,
         job,
         inputs,
-        line_targets: line_targets(ctx.course, job),
+        line_targets: line_targets(ctx.course, package.id(), job),
         deadline_unix: None,
         continue_helper: None,
         resume: 0,
@@ -625,7 +635,7 @@ fn review_request<D: JobDesk, L: Lab>(
     request
 }
 
-/// What a Reviewer judges by: the week's brief, the tone, what the checks read and each document's template.
+/// What a Reviewer judges by: the brief with the week plan, the tone, what else the checks read and each template.
 fn judging_rules<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
     package: &Package,
@@ -633,9 +643,13 @@ fn judging_rules<D: JobDesk, L: Lab>(
     let mut files = committed(package, "brief.json");
     files.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
     let read = CheckInputs::for_package(ctx.course, package.id(), BTreeMap::new());
+    let mut context = checks::context(&read);
+    if let Some(fields) = context.as_object_mut() {
+        fields.remove("week_plan");
+    }
     files.insert(
         "check-context.json".to_string(),
-        serde_json::to_vec_pretty(&checks::context(&read)).unwrap_or_default(),
+        serde_json::to_vec_pretty(&context).unwrap_or_default(),
     );
     for kind in package::DOCUMENTS {
         let template = ctx.course.template(kind).unwrap_or_default();
@@ -930,17 +944,11 @@ fn step<D: JobDesk, L: Lab>(
         Action::Fault(_) => StepOutcome::Faulted,
         Action::Resume => StepOutcome::Resumed,
         Action::Plan => {
-            let plan = ctx.course.week_plan(id);
             let mut brief = json!({
                 "schema": 1,
                 "package": id.as_str(),
-                "objective": plan.map(|p| p.objective.text.clone()),
-                "concepts": plan.map(|p| p.concepts.clone()),
-                "line_targets": {
-                    "theory": ctx.course.settings().line_targets.theory,
-                    "practical": ctx.course.settings().line_targets.practical,
-                    "answers": ctx.course.settings().line_targets.answers,
-                },
+                "week_plan": ctx.course.week_plan(id).map(writers_plan),
+                "line_targets": line_ceilings(ctx.course, id),
             });
             if let Some(rewrite) = rewrite_section(package) {
                 brief["rewrite"] = rewrite;

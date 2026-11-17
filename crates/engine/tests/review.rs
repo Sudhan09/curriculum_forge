@@ -110,7 +110,9 @@ fn the_reviewer_gets_the_plan_the_tone_the_checks_context_and_last_week() {
         );
     }
     let context: Value = serde_json::from_str(&review.inputs["check-context.json"]).expect("JSON");
-    assert_eq!(context["week_plan"]["id"], "P02");
+    let brief: Value = serde_json::from_str(&review.inputs["brief.json"]).expect("JSON");
+    assert_eq!(brief["week_plan"]["id"], "P02", "the plan the writers got");
+    assert!(context.get("week_plan").is_none(), "the plan is read once");
     assert!(
         context["earlier_documents_headings"]["p01_theory"].is_array(),
         "{context}"

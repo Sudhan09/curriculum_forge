@@ -159,6 +159,38 @@ fn a_writing_brief_states_its_line_target_and_the_word_limits() {
     )));
     let (review, _) = staged(&request(AgentJob::Review, &[]));
     assert!(!review.contains("## Limits"), "a review has no limits");
+    let (answers, _) = staged(&request(AgentJob::WriteDocument("answers"), &[]));
+    assert!(answers.contains("The answers document has no line limit"));
+    assert!(!answers.contains("lines of text"), "no line ceiling");
+    assert!(answers.contains(&format!("at most {} words", course::SENTENCE_WORDS)));
+    let both = [("theory", 500), ("practical", 500)];
+    let (repair, _) = staged(&request(AgentJob::Repair, &both));
+    assert!(repair.contains("The practical document has at most 500 lines of text"));
+    assert!(repair.contains("The answers document has no line limit"));
+}
+
+#[test]
+fn the_briefs_say_what_the_sealed_lab_cannot_make() {
+    for job in JOBS {
+        let (brief, _) = staged(&request(job, &[]));
+        assert!(brief.contains("Never run the code"), "{}", job.role());
+        assert!(brief.contains("Take few steps"), "{}", job.role());
+        let judges_or_writes = !matches!(job, AgentJob::Coach | AgentJob::Tailor);
+        assert!(
+            !judges_or_writes || brief.contains("no network"),
+            "{} isn't told the lab is sealed",
+            job.role()
+        );
+    }
+    let (review, _) = staged(&request(AgentJob::Review, &[]));
+    assert!(review.contains("is never a finding"));
+    let (close, _) = staged(&request(AgentJob::Close, &[]));
+    assert!(close.contains("asks for a result the sealed lab can't make"));
+    let (repair, _) = staged(&request(AgentJob::Repair, &[]));
+    assert!(repair.contains("Copy it there from"));
+    assert!(repair.contains("so the\n  Reviewer can withdraw it"));
+    let (coach, _) = staged(&request(AgentJob::Coach, &[]));
+    assert!(coach.contains("Never add a weekday"));
 }
 
 /// Every field name a schema defines, at any depth.

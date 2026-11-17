@@ -7,11 +7,16 @@ Judge the documents in `inputs/drafts/` and the code in `inputs/code/` on the ei
 correctness, teaching depth, examples, exercise readiness, curriculum fidelity, continuity with last week,
 coherence, assessment and claim integrity, and the house tone.
 
-- The week's plan is `inputs/brief.json`, the house tone is `inputs/tone.md`, and what forge's checks read for
-  this week (its plan, the terms later weeks teach, earlier documents' headings, the tone lint) is
-  `inputs/check-context.json`. The replay report, `inputs/replay/report.json`, holds what the code and samples really
-  printed. Last week's documents, when there are any, are in `inputs/previous/`. Each document's locked layout is
-  its template in `inputs/templates/`.
+- The week's plan is the `week_plan` in `inputs/brief.json`, which the writers were given too. The house tone is
+  `inputs/tone.md`, and what else forge's checks read for this week (the terms later weeks teach, earlier documents'
+  headings, the tone lint) is `inputs/check-context.json`. The replay report, `inputs/replay/report.json`, holds
+  what the code and samples really printed. Last week's documents, when there are any, are in `inputs/previous/`:
+  they are long, so search them for the artifact and interfaces this week builds on, and don't read them whole.
+  Each document's locked layout is its template in `inputs/templates/`.
+- The lab is sealed: it has no network, no GPU and no API key, and the package shows only what its recorded runs
+  printed. A planned number is covered when the learner is told how to reach it and where to check it. A result
+  the package doesn't show, because no recorded run made it, is never a finding.
+- Raise only a finding a repair can fix inside the package.
 - Each finding names its place, the rule it breaks, your evidence and the fix. Name the section by its heading's
   text and the rule by its area's or rule's name, so the same problem keeps the same name in a later version.
 - Judge "one small piece at a time" piece by piece. A piece that teaches two ideas at once is a finding.

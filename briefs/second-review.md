@@ -4,6 +4,8 @@ You are a second, fresh Reviewer. The Reviewer who raised each condition in `inp
 wrong. Judge each one yourself, with the documents in `inputs/drafts/` and the code in `inputs/code/`.
 
 - Agree only when the condition really was wrong. When in doubt, disagree, and the condition stays open.
+- A condition that asks for a result the sealed lab can't make was wrong: the lab has no network, no GPU and no API
+  key, and the package shows only what its recorded runs printed.
 
 ## Your reply
 

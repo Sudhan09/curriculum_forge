@@ -173,3 +173,55 @@ fn a_writer_draft_is_kept_when_its_checks_cannot_run() {
         "the hand-in was kept for Examine to judge"
     );
 }
+
+#[test]
+fn the_frozen_brief_gives_writers_the_week_plan() {
+    let f = fixture();
+    assert_eq!(run(&f, FakeLab::default()), Outcome::Delivered(1));
+    for role in [
+        "write-code",
+        "write-theory",
+        "write-practical",
+        "write-answers",
+        "review",
+    ] {
+        let job = &jobs(&f, role)[0];
+        let brief: Value = serde_json::from_str(&job.inputs["brief.json"]).expect("brief JSON");
+        let plan = &brief["week_plan"];
+        for list in [
+            "concepts",
+            "builds",
+            "bugs",
+            "measured",
+            "defense_questions",
+            "contracts",
+        ] {
+            assert!(
+                plan[list].as_array().is_some_and(|l| !l.is_empty()),
+                "{role} gets the plan's {list}"
+            );
+        }
+        assert!(plan["checkpoint"]["criteria"].is_array(), "{role}");
+        assert!(plan.get("bands").is_none(), "line bands hold a floor");
+        assert!(brief["line_targets"]["theory"].is_u64());
+        assert!(brief["line_targets"].get("answers").is_none());
+    }
+    let review = &jobs(&f, "review")[0];
+    let context: Value =
+        serde_json::from_str(&review.inputs["check-context.json"]).expect("context JSON");
+    assert!(context.get("week_plan").is_none(), "the plan is read once");
+    assert!(context["tone_lint"].is_array());
+    let answers = &jobs(&f, "write-answers")[0].brief;
+    assert!(
+        !answers.contains("answers document has at most"),
+        "{answers}"
+    );
+    assert!(answers.contains("The answers document has no line limit"));
+    assert!(
+        answers.contains("A sentence has at most"),
+        "word limits stay"
+    );
+    let theory = &jobs(&f, "write-theory")[0].brief;
+    assert!(theory.contains("The theory document has at most"));
+    assert!(!theory.contains("answers document"), "only its own limit");
+}

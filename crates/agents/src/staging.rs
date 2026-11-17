@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::{AgentError, AgentRequest, JobTicket, io_error};
+use crate::{AgentError, AgentJob, AgentRequest, JobTicket, io_error};
 
 /// Every file a helper may read, with its hash and where it came from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,7 +62,8 @@ const HAND_IN: &str = "## How to hand in
 
 Write your files under out/, at their package paths (for example out/drafts/theory.md), and write nothing \
 anywhere else. Never run the code, install anything or use the network: forge runs and records the code in its own lab \
-after you hand in. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
+after you hand in. Take few steps, since each one spends the learner's tokens: read the inputs you need together, in \
+one command whose output isn't cut short, and never read a file twice. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
 paths, without out/: out/drafts/theory.md is listed as drafts/theory.md. A reply that doesn't fit is refused once \
 with the reason; fix it and hand it in again.
 ";
@@ -107,13 +108,22 @@ the whole part new so that none of those problems comes back.\n"
 inputs/{FAILURES} lists what failed. Fix every failure, keep the rest as it is, and hand in all of it again.\n"
         ));
     }
-    if !request.line_targets.is_empty() {
+    let writes_answers = matches!(
+        request.job,
+        AgentJob::WriteDocument("answers") | AgentJob::Repair | AgentJob::Coach | AgentJob::Tailor
+    );
+    if writes_answers || matches!(request.job, AgentJob::WriteDocument(_)) {
         text.push_str("\n## Limits\n\n");
         for (kind, lines) in &request.line_targets {
             text.push_str(&format!(
                 "- The {kind} document has at most {lines} lines of text; blank lines don't count. Shorter is fine: \
 end it when its content is done, and never pad it toward the number.\n"
             ));
+        }
+        if writes_answers && !request.line_targets.contains_key("answers") {
+            text.push_str(
+                "- The answers document has no line limit: it holds every answer, and nothing added to fill it out.\n",
+            );
         }
         let (fewest, most) = course::OPENING_WORDS;
         text.push_str(&format!(
