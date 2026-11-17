@@ -709,7 +709,7 @@ impl Package {
     }
 }
 
-/// A replay report as a closure compares it: test output left out, and a varying sample's digits and addresses masked.
+/// A replay report as a closure compares it: output no document shows left out, and a varying sample's noise masked.
 fn steady(report: Option<Vec<u8>>) -> Option<serde_json::Value> {
     let mut value: serde_json::Value = serde_json::from_slice(&report?).ok()?;
     let list = |value: &mut serde_json::Value, name: &str| {
@@ -728,7 +728,12 @@ fn steady(report: Option<Vec<u8>>) -> Option<serde_json::Value> {
     let mut samples = list(&mut value, "samples");
     for sample in &mut samples {
         let varies = sample["varies"] == true;
-        if let Some(serde_json::Value::String(output)) = sample.get_mut("output").filter(|_| varies)
+        if sample["shown"].is_null() {
+            if let Some(fields) = sample.as_object_mut() {
+                fields.remove("output");
+            }
+        } else if let Some(serde_json::Value::String(output)) =
+            sample.get_mut("output").filter(|_| varies)
         {
             *output = masked(output);
         }

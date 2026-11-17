@@ -342,6 +342,21 @@ def test_a_long_number_in_ordinary_text_is_kept(tmp_path: Path) -> None:
     }
 
 
+def test_a_number_that_isnt_the_objects_id_is_kept(tmp_path: Path) -> None:
+    source = (
+        "class Batch:\n"
+        "    def __repr__(self):\n"
+        "        return '<Batch 123456789:ready>'\n\n"
+        "def show(batch):\n"
+        "    return 1\n\n"
+        "show(Batch())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    shown = [e["values"]["batch"] for e in events if e["function"] == "show" and "batch" in e.get("values", {})]
+    assert set(shown) == {"<Batch 123456789:ready>"}
+
+
 def test_a_script_in_a_subfolder_records_from_the_root(tmp_path: Path) -> None:
     (tmp_path / "src" / "tool").mkdir(parents=True)
     (tmp_path / "src" / "tool" / "__init__.py").write_text("def double(x):\n    return x * 2\n")

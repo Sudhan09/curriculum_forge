@@ -138,7 +138,7 @@ fn a_remade_report_with_a_new_failure_is_a_closure_change() {
 fn a_remade_report_whose_steady_sample_changes_is_a_closure_change() {
     let sample = |output: &str, varies: bool| {
         format!(
-            "{{\"samples\": [{{\"line\": 3, \"output\": \"{output}\", \"varies\": {varies}}}]}}"
+            "{{\"samples\": [{{\"line\": 3, \"shown\": \"6\", \"output\": \"{output}\", \"varies\": {varies}}}]}}"
         )
     };
     let (_dir, course, id) = open();
@@ -153,6 +153,28 @@ fn a_remade_report_whose_steady_sample_changes_is_a_closure_change() {
     let mut package = Package::open(&course, &id).expect("open");
     repaired_after_report(&mut package, &sample("6", false));
     closed_with_report(&mut package, &sample("7", false));
+    assert_eq!(paths(&package), vec!["replay/report.json"]);
+}
+
+#[test]
+fn a_remade_report_ignores_the_output_of_a_sample_that_shows_none() {
+    let sample = |output: &str, failed: bool| {
+        format!(
+            "{{\"samples\": [{{\"line\": 3, \"shown\": null, \"output\": \"{output}\", \"failed\": {failed}, \"varies\": false}}]}}"
+        )
+    };
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    repaired_after_report(&mut package, &sample("1 passed in 0.31s", false));
+    closed_with_report(&mut package, &sample("1 passed in 0.52s", false));
+    assert!(
+        package.closure_diff().is_empty(),
+        "no document shows that output"
+    );
+    let (_dir, course, id) = open();
+    let mut package = Package::open(&course, &id).expect("open");
+    repaired_after_report(&mut package, &sample("1 passed in 0.31s", false));
+    closed_with_report(&mut package, &sample("1 failed in 0.31s", true));
     assert_eq!(paths(&package), vec!["replay/report.json"]);
 }
 

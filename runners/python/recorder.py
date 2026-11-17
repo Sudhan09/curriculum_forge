@@ -20,7 +20,7 @@ from types import CodeType, FrameType
 from typing import Any
 
 ADDRESS = re.compile(r" at (?:0x[0-9a-fA-F]+|[0-9]{9,})")
-OBJECT_ID = re.compile(r"^(<[A-Za-z_][\w.]*) [0-9]{9,}(?=[:>])")
+OBJECT_ID = re.compile(r"(<[A-Za-z_][\w.]*) ([0-9]{9,})(?=[:>])")
 LEFT_OUT = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
 DEPTH = 4
 ITEMS = 200
@@ -38,7 +38,11 @@ def whole_text(value: Any) -> str:
         shown = repr(value)
     except Exception:  # noqa: BLE001 - a broken repr still gets a name
         shown = f"<{type(value).__name__}>"
-    return OBJECT_ID.sub(r"\1", ADDRESS.sub("", shown))
+    shown = ADDRESS.sub("", shown)
+    found = OBJECT_ID.match(shown)
+    if found and int(found.group(2)) == id(value):
+        shown = found.group(1) + shown[found.end() :]
+    return shown
 
 
 def text(value: Any) -> str:
