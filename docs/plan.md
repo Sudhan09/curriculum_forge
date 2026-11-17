@@ -1544,6 +1544,20 @@ Status: Now
 | Depends on | M9.6 |
 | Status | Done |
 
+#### M9.8. Tell writers the rules, and spend fewer steps
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | Every job that writes a document gets the checks' rules in its brief, under their names, the same words the Reviewer judges by, without the rule on accepted text, which is about forge's own inputs. A writer's limits say to count once: check the limits with one command when the document is whole, fix what it shows in one edit, and hand in, because forge counts again and sends back what still fails. The hand-in section names python3 for a helper's own small script |
+| Design links | Low-level design 5, "The checks" and step 2 (the engine resumes a writer with every failure); section 9, the M9.2 token row |
+| Touches | crates/engine, crates/agents |
+| Test first | `a_writer_is_told_the_rules_its_work_is_held_to` |
+| Check | `cargo test -p engine -p agents --locked` passes |
+| Bar comes from | Brief N1 to N6; the token target of 12 million |
+| Depends on | M9.7 |
+| Status | Now |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1555,7 +1569,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.7 |
+| Depends on | M9.8 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2125,6 +2139,7 @@ decision according to my principles").
 | 2026-11-17 | M9.5: the weekday target lives in the checks' shared input code and the Lines rule is in every judge job, so every check's code hash and every saved Sol reply went stale, and the judging checks needed new records (goal 32) | Delegated | Sol (gpt-6.1-sol, xhigh) judged all 52 hand-marked texts again in five visible helpers, and calibrate score rescored them: words (30 of 31, Sol 29) and leaks (9 of 12, Sol 7) still judge; banned now ties Sol (33 of 33 each), so it goes back to the Reviewer as shadow, by goal 32's strictly-better rule. The old replies are kept in the private folder |
 | 2026-11-17 | M9.2, third W03 run (after M9.5): honest lessons (442 and 466 lines) and 11 conditions, 10 repaired, but it passed the 12 million target and stopped at 15.1 million, undelivered, on the owner's word. Two blockers: a repair helper ran the code inside its inputs folder, which created `inputs/code/.venv`, and every later hand-in was refused as a changed input copy that the helper may not remove, so eight repairs failed in a row; and the Reviewer asked the Practical for live integration measurements (p95, success rate, 429s, outages) the sealed lab can never make. The Answers document came out two sentences, its answers folded into the lessons | Delegated | Stopped on the owner's word; the attempt is kept. Next, for the owner to confirm: input folders become read-only so a helper runs code from its own work folder, and a finding the lab can't satisfy (live measurements) is out of the Reviewer's reach, the Practical leaving those results for the learner to fill in |
 | 2026-11-17 | M9.2: the owner asked to find what stops W03 and make the engine deliver it on Luna. The third run's files show ten causes. Blockers: a helper's tool left `.venv` in its inputs, and a finding asked for live measurements. Bugs: after M9.5 the Answers writer was told "at most 1 lines", the placeholder target, so it wrote one line; and the frozen brief held only the objective and the concepts, so the writers never saw the builds, bugs, measured numbers, defense questions, checkpoint and contracts the Reviewer judged them by, which raised most of the first review's 25 conditions. Waste: the Coach added weekday and duration labels the tone bans; repairs rewrote whole documents and dropped pictures and sections (one handed in a 37-line Practical); a repair that couldn't fix a condition answered with nothing five times; a review was refused twice by an error that named no finding; and the window's own turns cost 6.7 million tokens the report had not read yet, so the run's real total was about 21.8 million | Owner: "find the issues and make the engine to generate packages using Luna" | Fix cards M9.6 and M9.7 before M9.2, then at most two more W03 runs. M9.6: input folders are read-only, no helper runs code, and a refusal names its item. M9.7: the brief holds the week plan as the low-level design says; the Answers get no line limit; a result the sealed lab can't make goes in a hardware callout, which the tone already defines, and is no finding; a repair edits a copy and marks a condition it can't meet with its reason, so the Reviewer can withdraw it; the Coach adds no time labels. The loop's rules, the MCP tools and the checks stay as designed, so no design doc changes and no check is recalibrated |
+| 2026-11-17 | M9.2: the third run's session logs show where a writer's tokens went. A helper's every step rereads its whole conversation, 21,000 tokens before it reads a file, and the Theory writer spent 14 of its 31 steps counting words with its own scripts and patching, about 0.8 of its 1.25 million tokens. Writers were also never told the ten rules that no check judges yet (shape, flow, answers, banned and the rest), which only the Reviewer read, so breaks of them came back as conditions | Delegated | Fix card M9.8 before M9.2: a writing job's brief lists the checks' rules, a writer counts its limits once and leaves the rest to forge's own count after the hand-in, and the brief names python3 |
 
 ## 10. Progress log
 
