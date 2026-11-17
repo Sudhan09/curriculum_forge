@@ -1684,6 +1684,20 @@ Status: Now
 | Depends on | M9.16 |
 | Status | Done |
 
+#### M9.18. Writers word the template's sample lines themselves
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | Each writing brief asks the writer to write every sentence in its own words: a template's sample line, filled in with the week's numbers, can be an accepted week's own sentence, which the leak scan refuses |
+| Design links | Brief N6; section 9, the ninth-run row of 2026-11-17 |
+| Touches | briefs, crates/agents |
+| Test first | `each_writer_words_the_templates_sample_lines_itself` |
+| Check | `cargo test -p agents --locked` passes |
+| Bar comes from | Brief N6, the leak scan |
+| Depends on | M9.17 |
+| Status | Waiting |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1695,7 +1709,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.17 |
+| Depends on | M9.18 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2275,6 +2289,7 @@ decision according to my principles").
 | 2026-11-17 | Sol's second review of M9.6 to M9.14 found five: a given test that newly fails after a repair could still be delivered, since only the shadow replay check reads it; a passing test's warning with a fresh memory address made each remade report look changed again; a drill under code/drills/ was recorded with that folder as its root, so it couldn't import the tool from code/src/; masking every digit hid a real change in a sample's output; and the recorder still cut an id-like number inside another object's text | Delegated | Fixed in one commit: the runs check, which judges, fails on any given test that fails in the replay report; a remade report drops test output and masks only varying samples' digits and addresses; every recording has code/ as its root, with code/ and code/src/ on the import path; the recorder leaves out an id only at the start of an object's own text |
 | 2026-11-17 | Sol's third and last review of M9.6 to M9.14 found two: a sample shown with no output, such as a quiet pytest run, still compared its changing timings, so a remade report could restart the close loop; and the recorder still dropped a number after a class name that only looked like an object id | Delegated | Fixed with tests, no further review: a remade report ignores the output of a sample that shows none, keeping whether it failed; the recorder leaves out the number only when it is the object's own id |
 | 2026-11-17 | Sol, at xhigh, judged W03's eighth run, delivered at 12.66 million tokens with no open condition, and found 34 real problems Luna's Reviewer passed: concurrency bugs in the code, wrong teaching, missing drills and debrief code, broken build order, and a page whose wiki links show as text. Better briefs and leads helped but can't close a gap in the model's judgment | Owner: "Sol reviews, Luna writes" | Design, low-level design and plan changed (v12): FORGE_JUDGE_AGENT names a helper type the run desk defines on GPT-6.1 Sol at xhigh, and the window starts it for review, close and second-review jobs (M9.15). M9.16 renders wiki links and heading anchors on the page. W03 is made again, and Sol judges the delivered week before M9.2 is done |
+| 2026-11-17 | M9.2, ninth W03 run (after M9.17, Sol judging): paused itself at about 2.8 million tokens, before any review. The Practical's writer filled in the template's sample line for each bug, "Once it's fixed and guarded, compare your story with the Bug N debrief", word for word, and with the week and bug numbers filled in it is the accepted week's own sentence, so its rewrite's inputs failed the leak scan, an engine fault by design | Delegated | M9.18: every writing brief asks the writer to word each sentence itself, never a template's sample line filled in; the leak rule is unchanged. W03 starts fresh |
 
 ## 10. Progress log
 
