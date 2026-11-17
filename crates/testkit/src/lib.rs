@@ -55,8 +55,28 @@ impl TempDir {
     }
 }
 
+/// Makes every folder under a path writable again, as a job's locked input folders must be before deletion.
+fn unlock_folders(root: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            continue;
+        }
+        let _unlocked = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755));
+        stack.extend(
+            fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path()),
+        );
+    }
+}
+
 impl Drop for TempDir {
     fn drop(&mut self) {
+        unlock_folders(&self.0);
         let _removed = fs::remove_dir_all(&self.0);
     }
 }

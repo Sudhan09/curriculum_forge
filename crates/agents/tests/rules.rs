@@ -220,6 +220,15 @@ fn refusal_after(meddle: impl Fn(&JobTicket)) -> String {
     }
 }
 
+/// Unlocks a job's input folders, as a helper that breaks the rule, or a test that deletes them, would.
+fn unlock_inputs(ticket: &JobTicket) {
+    use std::os::unix::fs::PermissionsExt;
+    for folder in ["inputs", "inputs/code"] {
+        let path = ticket.staging_folder.join(folder);
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("unlock the folder");
+    }
+}
+
 #[test]
 fn a_reply_whose_input_copies_changed_is_refused() {
     let changed = refusal_after(|ticket| {
@@ -235,6 +244,7 @@ fn a_reply_whose_input_copies_changed_is_refused() {
     });
     assert!(changed.contains("inputs/code/double.py"), "{changed}");
     let added = refusal_after(|ticket| {
+        unlock_inputs(ticket);
         fs::write(ticket.staging_folder.join("inputs/notes.md"), "mine").expect("add one");
     });
     assert!(added.contains("inputs/notes.md"), "{added}");
@@ -293,6 +303,7 @@ fn an_accepted_reply_survives_a_restart_until_the_step_commits() {
     window
         .submit(&ticket.job_id, &theory_reply())
         .expect("submit");
+    unlock_inputs(&ticket);
     fs::remove_dir_all(&ticket.staging_folder).expect("the staging copy is gone");
     let timing = Timing {
         now_unix: &|| 2_000,

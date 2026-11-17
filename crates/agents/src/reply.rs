@@ -155,14 +155,40 @@ fn fits<T: DeserializeOwned>(reply: &Value) -> Result<(), String> {
         .map_err(|e| format!("the reply doesn't fit its schema: {e}"))
 }
 
+/// Checks each item of one list of a reply, so the error names the item that doesn't fit, such as findings[2].
+fn items_fit<T: DeserializeOwned>(reply: &Value, list: &str) -> Result<(), String> {
+    let items = reply.get(list).and_then(Value::as_array);
+    for (at, item) in items.into_iter().flatten().enumerate() {
+        T::deserialize(item)
+            .map_err(|e| format!("the reply doesn't fit its schema: {list}[{at}]: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Checks a reply against its job's Rust type; the error says what doesn't fit.
 pub fn check(job: AgentJob, reply: &Value) -> Result<(), String> {
     match shape(job) {
         Shape::Files => fits::<FilesReply>(reply),
-        Shape::Review => fits::<ReviewReply>(reply),
-        Shape::Repair => fits::<RepairReply>(reply),
-        Shape::Close => fits::<CloseReply>(reply),
-        Shape::SecondReview => fits::<SecondReviewReply>(reply),
-        Shape::Tailor => fits::<TailorReply>(reply),
+        Shape::Review => {
+            items_fit::<ReviewFinding>(reply, "findings")?;
+            fits::<ReviewReply>(reply)
+        }
+        Shape::Repair => {
+            items_fit::<RepairMark>(reply, "marks")?;
+            fits::<RepairReply>(reply)
+        }
+        Shape::Close => {
+            items_fit::<VerdictItem>(reply, "verdicts")?;
+            items_fit::<ReviewFinding>(reply, "findings")?;
+            fits::<CloseReply>(reply)
+        }
+        Shape::SecondReview => {
+            items_fit::<Opinion>(reply, "opinions")?;
+            fits::<SecondReviewReply>(reply)
+        }
+        Shape::Tailor => {
+            items_fit::<TailorChange>(reply, "changes")?;
+            fits::<TailorReply>(reply)
+        }
     }
 }

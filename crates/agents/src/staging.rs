@@ -61,7 +61,8 @@ pub const REWRITE: &str = "rewrite.json";
 const HAND_IN: &str = "## How to hand in
 
 Write your files under out/, at their package paths (for example out/drafts/theory.md), and write nothing \
-anywhere else. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
+anywhere else. Never run the code, install anything or use the network: forge runs and records the code in its own lab \
+after you hand in. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
 paths, without out/: out/drafts/theory.md is listed as drafts/theory.md. A reply that doesn't fit is refused once \
 with the reason; fix it and hand it in again.
 ";
@@ -159,7 +160,7 @@ pub(crate) fn prepare(
 ) -> Result<JobTicket, AgentError> {
     let folder = desk.join(job_id);
     if folder.exists() {
-        fs::remove_dir_all(&folder).map_err(|e| io_error(&folder, e))?;
+        remove(&folder);
     }
     fs::create_dir_all(folder.join("out")).map_err(|e| io_error(&folder, e))?;
     let mut entries = Vec::new();
@@ -177,6 +178,7 @@ pub(crate) fn prepare(
             source: "package".to_string(),
         });
     }
+    set_folders_writable(&folder.join("inputs"), false)?;
     let manifest = InputManifest {
         schema: 1,
         job_id: job_id.to_string(),
@@ -195,9 +197,32 @@ pub(crate) fn prepare(
     Ok(ticket(desk, request, job_id, now_unix))
 }
 
+/// Locks or unlocks the inputs folder and every folder in it, so a helper's tools can leave no file there.
+fn set_folders_writable(inputs: &Path, writable: bool) -> Result<(), AgentError> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if writable { 0o755 } else { 0o555 };
+    let mut stack = vec![inputs.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            continue;
+        }
+        fs::set_permissions(&dir, fs::Permissions::from_mode(mode))
+            .map_err(|e| io_error(&dir, e))?;
+        stack.extend(
+            fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path()),
+        );
+    }
+    Ok(())
+}
+
 /// Deletes a staging folder, read-only inputs included.
 pub(crate) fn remove(folder: &Path) {
     let inputs = folder.join("inputs");
+    let _unlocked = set_folders_writable(&inputs, true);
     let mut stack = vec![inputs];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = fs::read_dir(&dir) else {
