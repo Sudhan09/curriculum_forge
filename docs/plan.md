@@ -1698,6 +1698,20 @@ Status: Now
 | Depends on | M9.17 |
 | Status | Done |
 
+#### M9.19. The leak scan reads code a line at a time
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The leak scan reads a fence tagged with a code language, such as python or sql, one line at a time and never joins its lines into one sentence: short lines of code are no sentence, so a contract's class written as the accepted week wrote it is no leak. A code line whose comment is accepted prose is still found, and an untagged, text, console, markdown or picture fence is still read as prose |
+| Design links | Brief N6; section 9, the tenth-run row of 2026-11-17 |
+| Touches | crates/agents, crates/testkit |
+| Test first | `a_code_block_written_as_the_accepted_week_wrote_it_is_no_leak` |
+| Check | `cargo test -p agents --locked` passes |
+| Bar comes from | Brief N6, the leak scan |
+| Depends on | M9.18 |
+| Status | Waiting |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1709,7 +1723,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.18 |
+| Depends on | M9.19 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2290,6 +2304,7 @@ decision according to my principles").
 | 2026-11-17 | Sol's third and last review of M9.6 to M9.14 found two: a sample shown with no output, such as a quiet pytest run, still compared its changing timings, so a remade report could restart the close loop; and the recorder still dropped a number after a class name that only looked like an object id | Delegated | Fixed with tests, no further review: a remade report ignores the output of a sample that shows none, keeping whether it failed; the recorder leaves out the number only when it is the object's own id |
 | 2026-11-17 | Sol, at xhigh, judged W03's eighth run, delivered at 12.66 million tokens with no open condition, and found 34 real problems Luna's Reviewer passed: concurrency bugs in the code, wrong teaching, missing drills and debrief code, broken build order, and a page whose wiki links show as text. Better briefs and leads helped but can't close a gap in the model's judgment | Owner: "Sol reviews, Luna writes" | Design, low-level design and plan changed (v12): FORGE_JUDGE_AGENT names a helper type the run desk defines on GPT-6.1 Sol at xhigh, and the window starts it for review, close and second-review jobs (M9.15). M9.16 renders wiki links and heading anchors on the page. W03 is made again, and Sol judges the delivered week before M9.2 is done |
 | 2026-11-17 | M9.2, ninth W03 run (after M9.17, Sol judging): paused itself at about 2.8 million tokens, before any review. The Practical's writer filled in the template's sample line for each bug, "Once it's fixed and guarded, compare your story with the Bug N debrief", word for word, and with the week and bug numbers filled in it is the accepted week's own sentence, so its rewrite's inputs failed the leak scan, an engine fault by design | Delegated | M9.18: every writing brief asks the writer to word each sentence itself, never a template's sample line filled in; the leak rule is unchanged. W03 starts fresh |
+| 2026-11-17 | M9.2, tenth W03 run (after M9.18, Sol judging): paused itself at about 4.7 million tokens, before any review. The leak scan joins a code block's short lines into one sentence, and the Practical showed the five-line Stats class the plan's contract fixes exactly as the accepted week wrote it. N6 searches for accepted sentences, and lines of code are none, so this was the scan's fault, not a leak | Delegated | M9.19: the scan reads a code fence a line at a time, so a comment's prose is still found; the leak rule is unchanged. W03 starts fresh |
 
 ## 10. Progress log
 
