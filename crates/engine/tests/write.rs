@@ -257,3 +257,27 @@ fn a_writer_is_told_the_rules_its_work_is_held_to() {
     assert!(!review.contains("rules your work is held to"));
     assert!(!review.contains("- Count once:"));
 }
+
+#[test]
+fn the_practical_writer_gets_the_whole_practical_template() {
+    let f = fixture();
+    assert_eq!(run(&f, FakeLab::default()), Outcome::Delivered(1));
+    let whole = f.course.template("build-ship").expect("Build & Ship");
+    let practical = &jobs(&f, "write-practical")[0];
+    assert_eq!(practical.inputs["build-ship.md"], whole);
+    assert_ne!(practical.inputs["template.md"], whole, "Round 1's part");
+    assert!(practical.brief.contains("`inputs/build-ship.md`"));
+    for role in ["write-theory", "write-answers"] {
+        assert!(!jobs(&f, role)[0].inputs.contains_key("build-ship.md"));
+    }
+    let review = &jobs(&f, "review")[0];
+    assert_eq!(review.inputs["templates/build-ship.md"], whole);
+    let theory = &jobs(&f, "write-theory")[0].brief;
+    for heading in ["## Why this week", "## Put it together", "## Self-test"] {
+        assert!(theory.contains(heading), "the Theory brief names {heading}");
+    }
+    assert!(theory.contains("a few concepts at a time"));
+    let answers = &jobs(&f, "write-answers")[0].brief;
+    assert!(answers.contains("`## Gauntlet debriefs`"));
+    assert!(!theory.contains("few steps"), "no pressure to write less");
+}

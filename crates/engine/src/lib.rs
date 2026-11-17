@@ -558,6 +558,9 @@ fn admission_facts<D: JobDesk, L: Lab>(
 /// The input naming the package's pictures, for the jobs that write code or documents for them.
 const PICTURES: &str = "pictures.json";
 
+/// The template of the whole Practical, which every round after Round 1 follows (brief N10).
+const BUILD_SHIP: &str = "build-ship";
+
 /// Runs one fresh agent job for the package and waits for its reply.
 fn agent_job<D: JobDesk, L: Lab>(
     ctx: &Context<'_, D, L>,
@@ -578,6 +581,10 @@ fn job_request<D: JobDesk, L: Lab>(
     if let AgentJob::WriteDocument(kind) = job {
         let template = ctx.course.template(kind).unwrap_or_default();
         inputs.insert("template.md".to_string(), template.as_bytes().to_vec());
+        if kind == "practical" {
+            let whole = ctx.course.template(BUILD_SHIP).unwrap_or_default();
+            inputs.insert(format!("{BUILD_SHIP}.md"), whole.as_bytes().to_vec());
+        }
         inputs.insert("tone.md".to_string(), ctx.course.tone().as_bytes().to_vec());
     }
     let places_pictures = matches!(
@@ -667,7 +674,7 @@ fn judging_rules<D: JobDesk, L: Lab>(
         "check-context.json".to_string(),
         serde_json::to_vec_pretty(&context).unwrap_or_default(),
     );
-    for kind in package::DOCUMENTS {
+    for kind in package::DOCUMENTS.into_iter().chain([BUILD_SHIP]) {
         let template = ctx.course.template(kind).unwrap_or_default();
         files.insert(format!("templates/{kind}.md"), template.as_bytes().to_vec());
     }

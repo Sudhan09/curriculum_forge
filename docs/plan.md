@@ -1570,7 +1570,7 @@ Status: Now
 | Check | `cargo test -p engine -p agents --locked` passes |
 | Bar comes from | Brief N10; the Template shape rule |
 | Depends on | M9.8 |
-| Status | Now |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2280,6 +2280,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 08:20 | M9.6 | Done in 1 attempt(s) | commit |
 | 2026-11-17 08:28 | M9.7 | Done in 1 attempt(s) | commit |
 | 2026-11-17 08:35 | M9.8 | Done in 1 attempt(s) | commit |
+| 2026-11-17 08:51 | M9.9 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

@@ -15,6 +15,7 @@ fn inputs_for(job: AgentJob) -> Vec<&'static str> {
         AgentJob::WriteCode => vec!["brief.json", "pictures.json"],
         AgentJob::WriteDocument(_) => vec![
             "brief.json",
+            "build-ship.md",
             "pictures.json",
             "code/tool.py",
             "runs/a1.json",
@@ -174,7 +175,8 @@ fn the_briefs_say_what_the_sealed_lab_cannot_make() {
     for job in JOBS {
         let (brief, _) = staged(&request(job, &[]));
         assert!(brief.contains("Never run the code"), "{}", job.role());
-        assert!(brief.contains("Take few steps"), "{}", job.role());
+        assert!(brief.contains("never read a file twice"), "{}", job.role());
+        assert!(!brief.contains("few steps"), "{}", job.role());
         let judges_or_writes = !matches!(job, AgentJob::Coach | AgentJob::Tailor);
         assert!(
             !judges_or_writes || brief.contains("no network"),

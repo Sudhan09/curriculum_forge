@@ -12,7 +12,8 @@ coherence, assessment and claim integrity, and the house tone.
   headings, the tone lint) is `inputs/check-context.json`. The replay report, `inputs/replay/report.json`, holds
   what the code and samples really printed. Last week's documents, when there are any, are in `inputs/previous/`:
   they are long, so search them for the artifact and interfaces this week builds on, and don't read them whole.
-  Each document's locked layout is its template in `inputs/templates/`.
+  Each document's locked layout is its template in `inputs/templates/`: the practical template is each part of
+  Round 1, and the build-ship template is the whole Practical, with every other round and the Answers' sections.
 - The lab is sealed: it has no network, no GPU and no API key, and the package shows only what its recorded runs
   printed. A planned number is covered when the learner is told how to reach it and where to check it. A result
   the package doesn't show, because no recorded run made it, is never a finding.
