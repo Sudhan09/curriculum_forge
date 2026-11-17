@@ -19,7 +19,7 @@ import weakref
 from types import CodeType, FrameType
 from typing import Any
 
-ADDRESS = re.compile(r" at (?:0x[0-9a-fA-F]+|[0-9]{9,})")
+ADDRESS = re.compile(r" at (?:0x[0-9a-fA-F]+|[0-9]{9,})|(?<=\w) [0-9]{9,}(?=[:>])")
 LEFT_OUT = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
 DEPTH = 4
 ITEMS = 200

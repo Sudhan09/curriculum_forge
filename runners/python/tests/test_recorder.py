@@ -323,3 +323,19 @@ def test_a_whole_number_the_page_cant_hold_exactly_is_kept_as_text(tmp_path: Pat
     last = [e for e in events if e["event"] == "return" and e["function"] == "look"][-1]
     assert last["values"] == {"big": "18446744073709551616", "edge": 2**53 - 1, "past": "-9007199254740992"}
     assert last["returned"] == "18446744073709551616"
+
+
+def test_an_object_id_in_a_repr_is_left_out(tmp_path: Path) -> None:
+    source = (
+        "class State:\n"
+        "    def __repr__(self):\n"
+        "        return f'<State {id(self)}: attempt #1>'\n\n"
+        "def show(state):\n"
+        "    return 1\n\n"
+        "show(State())\n"
+    )
+    code, events = record(tmp_path, source)
+    assert code == 0
+    shown = [e["values"]["state"] for e in events if e["function"] == "show" and "state" in e.get("values", {})]
+    assert shown
+    assert set(shown) == {"<State: attempt #1>"}

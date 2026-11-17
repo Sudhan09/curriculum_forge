@@ -193,6 +193,7 @@ fn the_briefs_say_what_the_sealed_lab_cannot_make() {
     assert!(review.contains("Read every line of the three drafts"));
     let (code, _) = staged(&request(AgentJob::WriteCode, &[]));
     assert!(code.contains("runs it twice"));
+    assert!(code.contains("a one-line docstring in your own words"));
     assert!(code.contains("No test waits on real time"));
     let (close, _) = staged(&request(AgentJob::Close, &[]));
     assert!(close.contains("asks for a result the sealed lab can't make"));

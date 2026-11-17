@@ -410,7 +410,7 @@ impl Stage {
 }
 
 /// How many characters of a failed given test's output its writer is shown: the end, where pytest sums up.
-const TEST_END: usize = 1500;
+const TEST_END: usize = 3000;
 
 /// The search path lesson code gets, so samples and tests import the reference build's own modules.
 const PYTHONPATH: &str = "PYTHONPATH=/code/src:/code";
