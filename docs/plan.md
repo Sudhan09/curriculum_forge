@@ -1556,7 +1556,7 @@ Status: Now
 | Check | `cargo test -p engine -p agents --locked` passes |
 | Bar comes from | Brief N1 to N6; the token target of 12 million |
 | Depends on | M9.7 |
-| Status | Now |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2264,6 +2264,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 08:01 | M9.2 | Third W03 run stopped at 15.1 million tokens, undelivered: a helper's .venv in its inputs blocked every repair hand-in, and one finding needs live measurements the lab can't make | commit, push |
 | 2026-11-17 08:20 | M9.6 | Done in 1 attempt(s) | commit |
 | 2026-11-17 08:28 | M9.7 | Done in 1 attempt(s) | commit |
+| 2026-11-17 08:35 | M9.8 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

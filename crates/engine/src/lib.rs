@@ -601,8 +601,24 @@ fn job_request<D: JobDesk, L: Lab>(
         deadline_unix: None,
         continue_helper: None,
         resume: 0,
-        rules: Vec::new(),
+        rules: match job {
+            AgentJob::WriteDocument(_) | AgentJob::Repair | AgentJob::Coach | AgentJob::Tailor => {
+                writing_rules()
+            }
+            AgentJob::WriteCode | AgentJob::Review | AgentJob::Close | AgentJob::SecondReview => {
+                Vec::new()
+            }
+        },
     }
+}
+
+/// Every check's rule that a job writing documents is held to: all but the one on forge's own job inputs.
+fn writing_rules() -> Vec<(String, String)> {
+    checks::rules()
+        .into_iter()
+        .filter(|(name, _)| *name != MANIFEST_READER)
+        .map(|(name, rule)| (name.to_string(), rule.to_string()))
+        .collect()
 }
 
 /// The Reviewer's job: the code, drafts and replay report, the week's brief, the tone, what the checks read, last

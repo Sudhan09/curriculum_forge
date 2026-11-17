@@ -63,7 +63,8 @@ const HAND_IN: &str = "## How to hand in
 Write your files under out/, at their package paths (for example out/drafts/theory.md), and write nothing \
 anywhere else. Never run the code, install anything or use the network: forge runs and records the code in its own lab \
 after you hand in. Take few steps, since each one spends the learner's tokens: read the inputs you need together, in \
-one command whose output isn't cut short, and never read a file twice. Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
+one command whose output isn't cut short, and never read a file twice. A small script of your own runs with python3. \
+Then reply with one JSON object that fits reply.schema.json in this folder. Its `files` list package \
 paths, without out/: out/drafts/theory.md is listed as drafts/theory.md. A reply that doesn't fit is refused once \
 with the reason; fix it and hand it in again.
 ";
@@ -87,10 +88,14 @@ pub(crate) fn brief(request: &AgentRequest, job_id: &str) -> Result<String, Agen
         text.push_str(&format!("- inputs/{path}\n"));
     }
     if !request.rules.is_empty() {
-        text.push_str(
+        let judges = matches!(request.job, AgentJob::Review | AgentJob::Close);
+        text.push_str(if judges {
             "\n## Rules the checks don't judge yet\n\nJudge each of these too. A break is a finding whose `rule` is the \
-rule's name.\n\n",
-        );
+rule's name.\n\n"
+        } else {
+            "\n## The rules your work is held to\n\nForge's checks and the Reviewer judge your work by each of these, so \
+follow them as you write.\n\n"
+        });
         for (name, rule) in &request.rules {
             text.push_str(&format!("- {name}: {rule}\n"));
         }
@@ -134,6 +139,10 @@ Code, output, tables, diagrams, headings, bullet items and short instructions do
             course::CONCEPT_WORDS,
             course::PARAGRAPH_WORDS,
         ));
+        text.push_str(
+            "- Count once: when the document is whole, check these limits with one command, fix what it shows in one \
+edit, and hand in. Forge counts again after you hand in and sends back exactly what still fails.\n",
+        );
     }
     text.push('\n');
     text.push_str(HAND_IN);

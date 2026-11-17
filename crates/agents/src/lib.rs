@@ -100,7 +100,7 @@ pub struct AgentRequest {
     pub continue_helper: Option<String>,
     /// Which resume of a writer's session this job is, with its checks' failures; 0 for a fresh job.
     pub resume: u32,
-    /// Rules the job judges besides its brief, by name: for the Reviewer, every rule no check judges yet.
+    /// Rules by name: the ones a Reviewer judges because no check does yet, or the ones a writer's work is held to.
     pub rules: Vec<(String, String)>,
 }
 

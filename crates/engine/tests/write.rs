@@ -225,3 +225,35 @@ fn the_frozen_brief_gives_writers_the_week_plan() {
     assert!(theory.contains("The theory document has at most"));
     assert!(!theory.contains("answers document"), "only its own limit");
 }
+
+#[test]
+fn a_writer_is_told_the_rules_its_work_is_held_to() {
+    let f = fixture();
+    assert_eq!(run(&f, FakeLab::default()), Outcome::Delivered(1));
+    for role in ["write-theory", "write-practical", "write-answers", "coach"] {
+        let brief = &jobs(&f, role)[0].brief;
+        assert!(
+            brief.contains("## The rules your work is held to"),
+            "{role}"
+        );
+        for (name, rule) in checks::rules() {
+            let listed = brief.contains(&format!("- {name}: {rule}"));
+            assert_eq!(listed, name != "accepted", "{role} and the {name} rule");
+        }
+        assert!(
+            !brief.contains("Judge each of these"),
+            "{role} judges nothing"
+        );
+        assert!(brief.contains("- Count once:"), "{role}");
+        assert!(brief.contains("runs with python3"), "{role}");
+    }
+    let code = &jobs(&f, "write-code")[0].brief;
+    assert!(
+        !code.contains("rules your work is held to"),
+        "document rules"
+    );
+    let review = &jobs(&f, "review")[0].brief;
+    assert!(review.contains("## Rules the checks don't judge yet"));
+    assert!(!review.contains("rules your work is held to"));
+    assert!(!review.contains("- Count once:"));
+}
