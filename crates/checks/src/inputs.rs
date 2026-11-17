@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use course::{Course, PackageId, TaughtTerm, ToneRule, WeekPlan};
 use sha2::{Digest, Sha256};
 
-use crate::{STUDY_LINES, WEEKEND_LINES, links};
+use crate::{STUDY_LINES, links};
 
 /// What every check reads: the course's rules and the package's committed files with their hashes.
 #[derive(Clone, Debug)]
@@ -93,13 +93,8 @@ impl CheckInputs {
             let days: u32 = plan
                 .days
                 .iter()
-                .map(|d| {
-                    if matches!(d.weekday.as_str(), "Sat" | "Sun") {
-                        WEEKEND_LINES
-                    } else {
-                        STUDY_LINES
-                    }
-                })
+                .filter(|d| !matches!(d.weekday.as_str(), "Sat" | "Sun"))
+                .map(|_| STUDY_LINES)
                 .sum();
             if days > 0 {
                 self.line_targets = BTreeMap::from([

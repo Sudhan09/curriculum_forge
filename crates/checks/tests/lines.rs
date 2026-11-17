@@ -27,20 +27,13 @@ fn inputs(theory_lines: usize) -> (testkit::TempDir, CheckInputs) {
 }
 
 #[test]
-fn lines_check_fails_a_short_document() {
-    let (_dir, inputs) = inputs(28);
+fn a_document_shorter_than_its_target_is_no_finding() {
+    let (_dir, inputs) = inputs(3);
     let report = run_all(&inputs)
         .into_iter()
         .find(|r| r.check == "lines")
         .expect("a lines report");
-    assert!(!report.passed);
-    assert_eq!(report.findings.len(), 1);
-    assert_eq!(report.findings[0].document, "theory");
-    assert!(
-        report.findings[0]
-            .what
-            .contains("28 lines; its target is 30, so at least 29")
-    );
+    assert!(report.passed, "{:?}", report.findings);
 }
 
 #[test]
@@ -71,35 +64,42 @@ fn a_panicking_check_becomes_a_failed_report() {
 }
 
 #[test]
-fn a_document_past_105_percent_is_a_finding() {
-    let (_dir, inputs) = inputs(32);
+fn a_document_past_its_target_is_a_finding() {
+    let (_dir, inputs) = inputs(31);
     let report = run_all(&inputs)
         .into_iter()
         .find(|r| r.check == "lines")
         .expect("a lines report");
+    assert_eq!(report.findings.len(), 1, "{:?}", report.findings);
+    assert_eq!(report.findings[0].document, "theory");
     assert!(
-        report.findings[0].what.contains("so at most 31"),
+        report.findings[0]
+            .what
+            .contains("31 lines, past its target of 30"),
         "{:?}",
         report.findings
     );
 }
 
 #[test]
-fn the_target_comes_from_the_week_plans_study_days() {
+fn the_target_counts_only_the_week_plans_weekday_study_days() {
     let dir = testkit::fixture_course("course-mini").expect("copy the fixture course");
     let course = Course::open(dir.path()).expect("the fixture course loads");
     let id = course::PackageId::parse(&course, "P01").expect("P01");
-    let plan = course.week_plan(&id);
-    let days = plan.expect("P01 has a plan").days.len();
-    let weekend = plan
-        .expect("a plan")
-        .days
-        .iter()
-        .filter(|d| d.weekday == "Sat" || d.weekday == "Sun")
-        .count();
-    let target = u32::try_from((days - weekend) * 500 + weekend * 350).expect("a target");
-    let inputs = CheckInputs::new(&course, BTreeMap::new()).with_plan(plan);
-    assert_eq!(inputs.line_targets.get("theory"), Some(&target));
+    let mut plan = course.week_plan(&id).expect("P01 has a plan").clone();
+    let weekdays = plan.days.len();
+    for name in ["Sat", "Sun"] {
+        let mut day = plan.days[0].clone();
+        day.weekday = name.to_string();
+        plan.days.push(day);
+    }
+    let target = u32::try_from(weekdays * 500).expect("a target");
+    let inputs = CheckInputs::new(&course, BTreeMap::new()).with_plan(Some(&plan));
+    assert_eq!(
+        inputs.line_targets.get("theory"),
+        Some(&target),
+        "weekend days add no lines"
+    );
     assert_eq!(inputs.line_targets.get("practical"), Some(&target));
     assert_eq!(
         inputs.line_targets.get("answers"),

@@ -18,30 +18,30 @@
     {
       "check": "answers",
       "mode": "shadow",
-      "implementation_hash": "4ca84298599257a2dab9adf5c7264561762786610c676cfb15ceb963e830356a",
+      "implementation_hash": "f896ac755340e338193fd316508a698c317f6c754dd52a9a7a75141031f4ad1e",
       "texts": 34,
       "check_right": 33,
       "sol_right": 34,
       "check_ms": 5,
-      "sol_ms": 860264,
+      "sol_ms": 927269,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "1eb5ab806c771284cc84726b794c1fa0d9ea1f25b0aa0f04e494808e62844511"
+      "evidence_hash": "3d2593774059295d52540a85673c64c4d142f0c089de230d6ae5e223aa6b5cbe"
     },
     {
       "check": "banned",
-      "mode": "judging",
-      "implementation_hash": "5a057dd0e13ec7a5a16ca200af09a875a3687bb0d0b0a6f87931c5273b6e2e38",
+      "mode": "shadow",
+      "implementation_hash": "1802d1703cb8f6907f954e8cc518554d624423fe11fe7d21974a36b8ea856127",
       "texts": 33,
       "check_right": 33,
-      "sol_right": 25,
-      "check_ms": 4635,
-      "sol_ms": 828754,
+      "sol_right": 33,
+      "check_ms": 4937,
+      "sol_ms": 906751,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "d3c6667aaa6586e136cf4b89972a5dac1fd0c5df5efd31da0e9937167606f1e2"
+      "evidence_hash": "2a2bf1cb57eb0ec8f7db69ed78153926b38b46a2152ebe319024c7cdb70ab795"
     },
     {
       "check": "coverage",
@@ -60,30 +60,30 @@
     {
       "check": "flow",
       "mode": "shadow",
-      "implementation_hash": "5d2b552d4facb198f357d2ea84c3b808a5e18ffd9145cf3d6b5ecd2f97f1b61b",
+      "implementation_hash": "f94b7c8b3c0f2b60a0cc59de53e7d48b93a2e3efc4695b0d647c79b797c74916",
       "texts": 10,
       "check_right": 10,
       "sol_right": 10,
-      "check_ms": 7,
-      "sol_ms": 249388,
+      "check_ms": 8,
+      "sol_ms": 341884,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "27f828accc2e666e3b0adb74e6f63d584425dc1769ee88e85f87755c01cb8ad0"
+      "evidence_hash": "d9d07aa3a019aaf1ca42ab6e759fd4089163563d0b3e02cfba0bd250494f3daf"
     },
     {
       "check": "leaks",
       "mode": "judging",
-      "implementation_hash": "1546497752889bd8e4c09fd4e0a8b2feb5eefad7f2d5b05b39cb76186741ce20",
+      "implementation_hash": "424989f005f1847566bd10ba34d321ffda2c6234471978d6e866e778642c71f0",
       "texts": 12,
       "check_right": 9,
-      "sol_right": 6,
+      "sol_right": 7,
       "check_ms": 4,
-      "sol_ms": 298300,
+      "sol_ms": 370680,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "967281e182bace167142f9bbd9f44fc0334c69d23f54570032d90867e555e746"
+      "evidence_hash": "94841d4b47ac6c78e48a4e999547027929d8c404eeced54bbfa4eacb73306874"
     },
     {
       "check": "lines",
@@ -102,72 +102,72 @@
     {
       "check": "links",
       "mode": "shadow",
-      "implementation_hash": "3b181625b3b680b42185553e78ca62bf6b9a4ec338855dbf740795effb1a33b7",
+      "implementation_hash": "ff3626b6c9a06a18389ceb60b620d62c6b0a8d5e7d4c43aabfa3d76b40990280",
       "texts": 28,
       "check_right": 27,
-      "sol_right": 28,
-      "check_ms": 33,
-      "sol_ms": 731040,
+      "sol_right": 27,
+      "check_ms": 36,
+      "sol_ms": 805622,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "4133d4affd25d2cebfa49b166486a1d64a57c7a7ac41985872d39a1117734cb5"
+      "evidence_hash": "f21a8910b74e03579fd2fef7f0f4ba09f68b535a7545fa0ce591cbf548c0a874"
     },
     {
       "check": "replay",
       "mode": "shadow",
-      "implementation_hash": "a0e14445875e4bfdc4f1eba492834e55f5a80423c088a3b3d076dc7e5775403b",
+      "implementation_hash": "bf2236a06df4fef5cde5d4254749ffcdf68dad64335a368b70843672bcdfc59b",
       "texts": 18,
       "check_right": 16,
-      "sol_right": 17,
-      "check_ms": 11,
-      "sol_ms": 242466,
+      "sol_right": 18,
+      "check_ms": 12,
+      "sol_ms": 296680,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "a26e630288eed682f3d324b6d766b4422338456c3c6ebec045791567335de540"
+      "evidence_hash": "5746ea0814caaeb66fa9baf1173e33cdb9e0b15e8cc9cda2962549b4cb58870a"
     },
     {
       "check": "shape",
       "mode": "shadow",
-      "implementation_hash": "47667a14812dd603d4b943282d8d268723f22c89c927eec86175bb961403292e",
+      "implementation_hash": "9d535249d8d2b2c993219d2a94a6d844b8a0c38a4fd9723dc519347e59489c07",
       "texts": 13,
       "check_right": 13,
       "sol_right": 13,
       "check_ms": 9,
-      "sol_ms": 375238,
+      "sol_ms": 346752,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "1c456483f551ed3d3b8991b48c106e22a62fec5c372d4bbffe9f42de7c96ed22"
+      "evidence_hash": "377ecd8ceff484fef80f2f28d60092260d3f36477c2a3969097adf60f5b12a64"
     },
     {
       "check": "taught",
       "mode": "shadow",
-      "implementation_hash": "5d54add2e14e0c3b6f4d795fe8ccdaef7e284b486345a3b1c0b4d699d336e702",
+      "implementation_hash": "99a78d86506df5e3b54bae431c045db8a5a371d551ad3015e8869570d0ee3349",
       "texts": 10,
       "check_right": 10,
       "sol_right": 10,
-      "check_ms": 18,
-      "sol_ms": 266355,
+      "check_ms": 19,
+      "sol_ms": 275755,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "3d26b88d2ecc89dc2bf22547d274bda26a7ff8af35c79c6c14a3ec77513c68ae"
+      "evidence_hash": "e41171b273b34a1522f165c2493bb677bf74260feb9420941ae81ed57e328ed3"
     },
     {
       "check": "words",
       "mode": "judging",
-      "implementation_hash": "6ba7d797d05ec43e95ac9e8afb1b21b1c737a6d57b54726134294e6294f6bce5",
+      "implementation_hash": "747d64a1e5ef457c48bdce3c05cd9dac585b6dbc751e87aa862faa0632e80b90",
       "texts": 31,
       "check_right": 30,
       "sol_right": 29,
-      "check_ms": 30,
-      "sol_ms": 804163,
+      "check_ms": 32,
+      "sol_ms": 818888,
       "sol_model": "gpt-6.1-sol",
       "sol_effort": "xhigh",
       "date": "2026-11-17",
-      "evidence_hash": "69935ea3e824a87e098384232950ed94aba174f9fa776402d2fde852e757edd0"
+      "evidence_hash": "b46af13b3b19cdcc706b68c3e5ebc257da997c96b33f1173331e1b6b6ad1e37b"
     }
   ]
 }

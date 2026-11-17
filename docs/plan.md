@@ -1514,7 +1514,7 @@ Status: Now
 | Check | `cargo test -p checks -p agents --locked` passes |
 | Bar comes from | Goals 1 and 3; the owner's choice after W03's stop (2026-11-17) |
 | Depends on | M9.4 |
-| Status | Now |
+| Status | Done |
 
 #### M9.2. Make W03 with Luna
 
@@ -2213,6 +2213,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 03:44 | M9 fix | Fixed Sol first review of M9: strict tool pins, the build pins its own image, damaged records and missing job manifests fail the proof report, escaped apostrophes count as prose; check.sh all passed | commit, push |
 | 2026-11-17 03:57 | M9 fix | Fixed Sol second review of M9: each build has its own image-id file, pins may carry extras, and the image installs without a shell; check.sh all passed | commit, push |
 | 2026-11-17 05:33 | M9.2 | W03 on Luna stopped by the 24 million token stop rule: 25.1 million helper tokens, version 0 not delivered, 263 open conditions (261 word limits from filler written to reach the 3,200-line floor); M9 code approved by Sol in round 3 | commit, push |
+| 2026-11-17 06:27 | M9.5 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

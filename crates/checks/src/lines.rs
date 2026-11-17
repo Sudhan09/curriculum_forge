@@ -1,11 +1,12 @@
-//! The Lines check: the Theory and the Practical each land within 95% to 105% of their target from the study days.
+//! The Lines check: the Theory and the Practical each hold at most their target from the weekday study days.
 
 use crate::{Check, CheckFinding, CheckInputs};
 
 pub(crate) const CHECK: Check = Check {
     name: "lines",
-    rule: "The Theory and the Practical each hold 500 lines a study day and 350 a weekend day, code included, within \
-           95% to 105%; blank lines don't count, and the Answers hold every answer, never padded.",
+    rule: "The Theory and the Practical each hold at most 500 lines a study day, counting weekdays only, code included; \
+           blank lines don't count. A shorter document is no fault: it ends when its content is done, and padding to reach \
+           the target is filler. The Answers hold every answer, never padded.",
     source: include_str!("lines.rs"),
     rule_data,
     run,
@@ -40,17 +41,10 @@ fn run(inputs: &CheckInputs) -> Vec<CheckFinding> {
             continue;
         };
         let lines = count(&text);
-        let least = (target * 95).div_ceil(100);
-        let most = target * 105 / 100;
-        if lines < least {
+        if lines > target {
             findings.push(finding(
-                format!("{kind} has {lines} lines; its target is {target}, so at least {least}"),
-                format!("add {} lines of teaching to {kind}", least - lines),
-            ));
-        } else if lines > most {
-            findings.push(finding(
-                format!("{kind} has {lines} lines; its target is {target}, so at most {most}"),
-                format!("cut {} lines from {kind} by saying less", lines - most),
+                format!("{kind} has {lines} lines, past its target of {target}"),
+                format!("cut {} lines from {kind} by saying less", lines - target),
             ));
         }
     }

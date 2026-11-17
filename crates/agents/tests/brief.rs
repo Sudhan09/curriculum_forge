@@ -147,7 +147,7 @@ fn a_writing_brief_states_its_line_target_and_the_word_limits() {
         AgentJob::WriteDocument("theory"),
         &[("theory", 500)],
     ));
-    assert!(theory.contains("The theory document has at least 500 lines of text"));
+    assert!(theory.contains("The theory document has at most 500 lines of text"));
     assert!(
         !theory.contains("practical document has"),
         "only its own target"

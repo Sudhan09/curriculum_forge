@@ -15,10 +15,8 @@ mod shape;
 mod taught;
 mod words;
 
-/// A Theory or Practical document's lines for one study day, and for one weekend day (goals 1 to 4).
+/// The most lines a Theory or Practical document holds for one weekday study day (goals 1 and 3).
 pub const STUDY_LINES: u32 = 500;
-/// See STUDY_LINES.
-pub const WEEKEND_LINES: u32 = 350;
 
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};

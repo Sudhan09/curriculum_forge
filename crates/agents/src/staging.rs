@@ -110,7 +110,8 @@ inputs/{FAILURES} lists what failed. Fix every failure, keep the rest as it is, 
         text.push_str("\n## Limits\n\n");
         for (kind, lines) in &request.line_targets {
             text.push_str(&format!(
-                "- The {kind} document has at least {lines} lines of text; blank lines don't count.\n"
+                "- The {kind} document has at most {lines} lines of text; blank lines don't count. Shorter is fine: \
+end it when its content is done, and never pad it toward the number.\n"
             ));
         }
         let (fewest, most) = course::OPENING_WORDS;
