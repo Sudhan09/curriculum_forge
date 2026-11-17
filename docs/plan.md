@@ -1612,7 +1612,7 @@ Status: Now
 | Check | `cargo test -p runs --locked` passes |
 | Bar comes from | The bug layout's real output; the briefs' "never invent an output" |
 | Depends on | M9.11 |
-| Status | Waiting |
+| Status | Done |
 
 #### M9.13. Writers keep the template's ending, anchors and whole answers
 
@@ -1626,7 +1626,7 @@ Status: Now
 | Check | `cargo test -p agents --locked` passes |
 | Bar comes from | Goal 1, a week with zero problems; the owner's templates |
 | Depends on | M9.12 |
-| Status | Waiting |
+| Status | Now |
 
 #### M9.14. Give the Reviewer the shadow checks' leads
 
@@ -2360,6 +2360,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 09:23 | M9.2 | Fifth W03 run stopped at about 4.7 million tokens, certified but never admitted: the code's run read the real clock so it could not replay, a given test failed unseen, each closure saw a remade replay report as a change, and the Reviewer judged a cut-short read. Fix card M9.10 | commit |
 | 2026-11-17 09:47 | M9.2 | Sixth W03 run paused itself at about 0.6 million tokens: a library object's id kept the run from replaying, and the code's contract dataclass matched the accepted week's word for word, which the leak scan refuses. Fix card M9.11 | commit |
 | 2026-11-17 10:22 | M9.2 | Seventh W03 run delivered version 1 on Luna: `proof-report W03` passes with the certificate holding, no open condition, the leak scan passed for 12 jobs and 7,012,221 of 12,000,000 tokens. The shadow checks' open reports are in section 9 | commit, push |
+| 2026-11-17 10:46 | M9.12 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

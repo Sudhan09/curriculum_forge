@@ -481,16 +481,19 @@ impl<L: Lab> Runs<L> {
         let code = code_of(snapshot);
         let again = self.record_runs(course, &code)?;
         let change = runs.iter().find_map(|(id, bytes)| {
+            let first = parsed(bytes)?;
             let Some(second) = again.get(id).and_then(parsed) else {
-                return Some("the second run could not be read".to_string());
+                return Some((first.entry, "the second run could not be read".to_string()));
             };
-            parsed(bytes)?.difference(&second)
+            first
+                .difference(&second)
+                .map(|change| (first.entry, change))
         });
-        if let Some(change) = change {
+        if let Some((script, change)) = change {
             return Err(RunError::BadRecording(format!(
-                "the run came out differently when forge ran it a second time: {change}. Forge delivers only a run \
-that replays exactly, so nothing main.py runs may read the real clock, an unseeded random number or anything else \
-that changes between runs: pass it a fake clock and fixed values"
+                "the run of {script} came out differently when forge ran it a second time: {change}. Forge delivers \
+only a run that replays exactly, so nothing a recorded script runs may read the real clock, an unseeded random number \
+or anything else that changes between runs: pass it a fake clock and fixed values"
             )));
         }
         let image = python_image(course)?;
@@ -551,7 +554,7 @@ network. Its output ends: {}",
         Ok(report)
     }
 
-    /// The code's recorded runs, reusing the snapshot's runs/ recording when its inputs are unchanged.
+    /// The code's recorded runs, its entry's and each bug drill's, reusing a recording whose inputs are unchanged.
     pub fn record_runs(
         &self,
         course: &Course,
@@ -565,9 +568,26 @@ network. Its output ends: {}",
                     .to_string(),
             )
         })?;
+        let mut runs = BTreeMap::new();
+        for script in std::iter::once(entry).chain(code.keys().filter(|path| is_drill(path))) {
+            let (id, run) = self.record_script(course, image, snapshot, &code, script)?;
+            runs.insert(id, run);
+        }
+        Ok(runs)
+    }
+
+    /// One script's recorded run by its id: the snapshot's while its inputs are unchanged, else made again once if bad.
+    fn record_script(
+        &self,
+        course: &Course,
+        image: &str,
+        snapshot: &BTreeMap<String, Vec<u8>>,
+        code: &BTreeMap<String, Vec<u8>>,
+        entry: &str,
+    ) -> Result<(String, Vec<u8>), RunError> {
         let inputs = RecordingInputs {
             code: code.iter().map(|(p, b)| (p.clone(), hash(b))).collect(),
-            entry: entry.clone(),
+            entry: entry.to_string(),
             arguments: Vec::new(),
             environment: ENVIRONMENT
                 .iter()
@@ -593,16 +613,16 @@ network. Its output ends: {}",
             .get(&format!("runs/{id}.json"))
             .filter(|b| RecordedRun::parse(b).is_ok_and(|run| run.recording_id == id))
         {
-            return Ok(BTreeMap::from([(id, kept.clone())]));
+            return Ok((id, kept.clone()));
         }
-        let first = self.record_once(course, image, &code, entry, &id)?;
+        let first = self.record_once(course, image, code, entry, &id)?;
         let run = match first {
             Ok(run) => run,
             Err(_) => self
-                .record_once(course, image, &code, entry, &id)?
+                .record_once(course, image, code, entry, &id)?
                 .map_err(|bad| RunError::BadRecording(bad.0))?,
         };
-        Ok(BTreeMap::from([(id, run.to_json().into_bytes())]))
+        Ok((id, run.to_json().into_bytes()))
     }
 
     /// One lab run of the entry script under the recorder; the inner error says its steps came back unreadable.
@@ -853,6 +873,11 @@ fn code_of(snapshot: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+/// Whether a code file is one of the Practical's bug drills, which the lab records beside the entry.
+fn is_drill(path: &str) -> bool {
+    path.starts_with("code/drills/") && path.ends_with(".py")
+}
+
 /// Whether a code file is one of the Practical's given tests.
 fn is_given_test(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
@@ -880,6 +905,7 @@ fn entry_script(code: &BTreeMap<String, Vec<u8>>) -> Option<&String> {
                 && name != "__init__.py"
                 && !name.starts_with("test_")
                 && !path.contains("/tests/")
+                && !is_drill(path)
                 && !in_package(path)
         })
     })

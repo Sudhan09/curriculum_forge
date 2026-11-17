@@ -24,6 +24,11 @@ pyproject.toml, its source and its tests.
 - Forge runs the tests in its lab and sends the code back when one fails. No test waits on real time: a test moves
   a fake clock forward before the code reads it, so a wait ends at once. Check each test's steps by hand, in order,
   against the code it calls.
+- Write a drill for each bug the Practical's debug round shows: 6 to 8 bugs, the plan's `bugs` first, as
+  out/code/drills/bug1.py and on, then 4 to 6 Gauntlet bugs from the same families, as out/code/drills/g1.py and
+  on. A drill is a short program the learner saves and runs: it carries one bug, which no comment or name gives
+  away, and prints its symptom. Forge records each drill like main.py, so it prints the same output every run and
+  ends with exit code 0: catch an error the bug raises and print it.
 - Code that needs something the lab lacks, such as a GPU or an API key, says so in a comment at its top.
 - `inputs/pictures.json` lists the pictures the documents will draw from main.py's run and the values each type
   reads. A picture reads plain local variables of one call of one function, so let main.py's run keep each value a

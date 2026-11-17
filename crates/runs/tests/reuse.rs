@@ -136,3 +136,29 @@ fn code_whose_given_test_fails_is_a_bad_recording() {
         "{outcome:?}"
     );
 }
+
+#[test]
+fn each_drill_is_recorded_as_its_own_run() {
+    let (_dir, course) = course();
+    let mut code = code();
+    for drill in ["code/drills/bug1.py", "code/drills/g1.py"] {
+        code.insert(drill.to_string(), b"print('symptom')\n".to_vec());
+    }
+    let runs = runs(GOOD);
+    let recorded = runs.record_runs(&course, &code).expect("recorded");
+    let entries: Vec<String> = recorded
+        .values()
+        .map(|b| recording::RecordedRun::parse(b).expect("a run").entry)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    assert_eq!(
+        entries,
+        ["code/drills/bug1.py", "code/drills/g1.py", "code/main.py"]
+    );
+    assert_eq!(
+        runs.lab().runs.load(Ordering::SeqCst),
+        3,
+        "one lab run each"
+    );
+}
