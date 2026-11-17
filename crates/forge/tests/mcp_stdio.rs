@@ -17,6 +17,10 @@ struct Server {
 
 impl Server {
     fn start() -> Server {
+        Server::start_with(&[])
+    }
+
+    fn start_with(settings: &[(&str, &str)]) -> Server {
         let course = testkit::fixture_course("course-mini").expect("copy the fixture course");
         let desk = testkit::TempDir::new("desk").expect("a desk folder");
         let mut child = Command::new(env!("CARGO_BIN_EXE_forge"))
@@ -24,6 +28,7 @@ impl Server {
             .env("FORGE_COURSE_DIR", course.path())
             .env("FORGE_DESK_DIR", desk.path())
             .env("XDG_CONFIG_HOME", desk.path())
+            .envs(settings.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -198,4 +203,45 @@ fn every_tools_course_input_says_what_it_is() {
             tool["name"]
         );
     }
+}
+
+/// Posts one job of the given role and takes it with next_job.
+fn take_one(server: &mut Server, role: &str) -> Value {
+    use agents::{FileDesk, JobDesk, JobTicket};
+    let job_id = format!("P01-v1-0002-{role}-a1");
+    let staging = server.desk.path().join(&job_id);
+    std::fs::create_dir_all(&staging).expect("a staging folder");
+    for name in ["brief.md", "manifest.json"] {
+        std::fs::write(staging.join(name), "{}").expect("a staged file");
+    }
+    let ticket = JobTicket {
+        job_id,
+        package: "P01".to_string(),
+        role: role.to_string(),
+        staging_folder: staging.clone(),
+        brief_path: staging.join("brief.md"),
+        reply_schema_path: None,
+        continue_helper: None,
+        posted_unix: 1_000,
+    };
+    FileDesk::new(server.course.path())
+        .post(&ticket)
+        .expect("the job is posted");
+    server.call("next_job", json!({"tool": "codex"}))["structuredContent"].clone()
+}
+
+#[test]
+fn a_judging_job_names_the_judge_helper() {
+    for role in ["review", "close", "second-review"] {
+        let mut server = Server::start_with(&[("FORGE_JUDGE_AGENT", "forge_judge")]);
+        assert_eq!(
+            take_one(&mut server, role)["helper_type"],
+            "forge_judge",
+            "{role}"
+        );
+    }
+    let mut server = Server::start_with(&[("FORGE_JUDGE_AGENT", "forge_judge")]);
+    assert_eq!(take_one(&mut server, "write-code").get("helper_type"), None);
+    let mut server = Server::start();
+    assert_eq!(take_one(&mut server, "review").get("helper_type"), None);
 }

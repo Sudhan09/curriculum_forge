@@ -6,7 +6,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// Every setting forge knows; any other name in settings.toml is a mistake.
-const KNOWN: [&str; 8] = [
+const KNOWN: [&str; 9] = [
     "FORGE_COURSE_DIR",
     "FORGE_DESK_DIR",
     "FORGE_JOB_MINUTES",
@@ -15,6 +15,7 @@ const KNOWN: [&str; 8] = [
     "FORGE_TAILOR_DISK_MB",
     "FORGE_PRIVATE_DIR",
     "FORGE_LOG_LEVEL",
+    "FORGE_JUDGE_AGENT",
 ];
 
 /// A bad setting: its name and what is wrong with it.
@@ -43,6 +44,8 @@ pub struct Settings {
     pub tailor_disk_mb: u64,
     pub private_dir: Option<PathBuf>,
     pub log_level: String,
+    /// The helper type a window starts for the judging jobs; none keeps the window's own model.
+    pub judge_agent: Option<String>,
 }
 
 fn bad(name: &str, reason: impl Into<String>) -> SettingError {
@@ -169,6 +172,20 @@ impl Settings {
                 format!("{log_level:?} is not error, warning, info or debug"),
             ));
         }
+        let judge_agent = values
+            .get("FORGE_JUDGE_AGENT")
+            .filter(|name| !name.is_empty())
+            .cloned();
+        if let Some(name) = &judge_agent
+            && !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(bad(
+                "FORGE_JUDGE_AGENT",
+                format!("{name:?} is not a helper type's name: letters, digits, _ and - only"),
+            ));
+        }
         Ok(Settings {
             course_dir: path("FORGE_COURSE_DIR"),
             desk_dir: path("FORGE_DESK_DIR")
@@ -179,6 +196,7 @@ impl Settings {
             tailor_disk_mb: minutes(values, "FORGE_TAILOR_DISK_MB", 200)?,
             private_dir: path("FORGE_PRIVATE_DIR"),
             log_level,
+            judge_agent,
         })
     }
 

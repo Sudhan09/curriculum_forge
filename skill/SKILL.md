@@ -39,9 +39,10 @@ Call next_job with `tool` set to this window's tool: `codex` or `claude-code`. T
 
 ### 2. Start the helper
 
-The ticket carries `job_id`, `role`, `helper_message` and `continue_helper`. Give the helper the ticket's
-`helper_message`, unchanged, and nothing else. It tells the helper where its brief and folder are, so the brief is
-the helper's to read, never yours.
+The ticket carries `job_id`, `role`, `helper_message` and `continue_helper`, and a judging job may carry a
+`helper_type`. Give the helper the ticket's `helper_message`, unchanged, and nothing else. It tells the helper where
+its brief and folder are, so the brief is the helper's to read, never yours. When the ticket names a `helper_type`,
+start the helper as that type, which brings its own model and effort.
 
 Start a fresh helper with an empty history, so it sees the brief and nothing of this conversation. When
 `continue_helper` names an earlier job and the tool can message that job's helper again, send the message to that
@@ -49,8 +50,8 @@ helper instead. Keep a note of which helper ran which `job_id`, so a later ticke
 
 | Tool | Start a fresh helper | Continue a helper |
 | --- | --- | --- |
-| Codex | spawn_agent with `fork_turns` set to `none`, then wait_agent | followup_task to the named agent, then wait_agent |
-| Claude Code | the Agent tool with a general-purpose agent, in the foreground | SendMessage to the named agent |
+| Codex | spawn_agent with `fork_turns` set to `none`, and `agent_type` set to the ticket's `helper_type` when it has one, then wait_agent | followup_task to the named agent, then wait_agent |
+| Claude Code | the Agent tool with the ticket's `helper_type` as its agent, else a general-purpose agent, in the foreground | SendMessage to the named agent |
 
 Wait for the helper's answer before anything else: when a wait times out, wait again. This step is done when the
 helper has answered with its reply.

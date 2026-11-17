@@ -30,3 +30,8 @@ FORGE_PRIVATE_DIR = ""
 
 # The lowest log level written: error, warning, info or debug. Optional; info.
 FORGE_LOG_LEVEL = "info"
+
+# The helper type a window starts for review, close and second-review jobs, defined in the AI tool's own settings
+# with its model and effort, such as a Codex agent role on GPT-6.1 Sol at xhigh. Optional; empty keeps the
+# window's own model for every job.
+FORGE_JUDGE_AGENT = ""

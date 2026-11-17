@@ -1654,7 +1654,7 @@ Status: Now
 | Check | `cargo test -p forge --locked` passes |
 | Bar comes from | Goal 1: the judge that finds the problems is the one that passes the week |
 | Depends on | M9.14 |
-| Status | Waiting |
+| Status | Done |
 
 #### M9.16. Render wiki links and heading anchors on the page
 
@@ -1668,7 +1668,7 @@ Status: Now
 | Check | `cargo test -p page --locked` passes |
 | Bar comes from | The Links rule: every link resolves, on the page as in the documents |
 | Depends on | M9.15 |
-| Status | Waiting |
+| Status | Now |
 
 #### M9.2. Make W03 with Luna
 
@@ -2398,6 +2398,7 @@ The delegate adds one line after each commit and each push.
 | 2026-11-17 11:18 | M9 fix | Sol's first review of M9.6 to M9.11: five fixed (a remade report with a new failure counts as a change, a withdraw mark reaches Close, only an object id is left out of a repr, only a result the lab can't make is exempt, a capstone's answer headings) | commit, push |
 | 2026-11-17 11:49 | M9 fix | Sol's second review of M9.6 to M9.14: five fixed (a failing given test fails the runs check, a remade report ignores test output and masks only varying samples, every recording is rooted at code/, the recorder leaves out an id only at the start of an object's text) | commit, push |
 | 2026-11-17 12:02 | M9 fix | Sol's three review rounds of M9.6 to M9.14 are closed: round 3's two fixed and proved by tests (a sample that shows no output never restarts the close loop, the recorder drops a number only when it is the object's own id) | commit, push |
+| 2026-11-17 12:24 | M9.15 | Done in 1 attempt(s) | commit |
 
 ## Approval
 

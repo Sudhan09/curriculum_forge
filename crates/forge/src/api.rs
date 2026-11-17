@@ -33,6 +33,9 @@ pub struct PackageStatus {
     pub over_usage_target: bool,
 }
 
+/// The roles that judge a package, which FORGE_JUDGE_AGENT's helper type takes.
+const JUDGING_ROLES: [&str; 3] = ["review", "close", "second-review"];
+
 /// What next_job gives a window: a job to run in a fresh helper, a wait, or nothing left to do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -41,6 +44,9 @@ pub enum NextJob {
         #[serde(flatten)]
         ticket: JobTicket,
         helper_message: String,
+        /// The helper type to start for this job, when the settings give judging jobs one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        helper_type: Option<String>,
     },
     Wait {
         seconds: u64,
@@ -367,8 +373,10 @@ impl Api {
                     role = %ticket.role,
                     tool = if ["codex", "claude-code"].contains(&tool) { tool } else { "other" },
                 );
+                let judges = JUDGING_ROLES.contains(&ticket.role.as_str());
                 return Ok(NextJob::Job {
                     helper_message: ticket.helper_message(),
+                    helper_type: self.settings.judge_agent.clone().filter(|_| judges),
                     ticket,
                 });
             }
