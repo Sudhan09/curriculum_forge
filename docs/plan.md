@@ -1600,6 +1600,48 @@ Status: Now
 | Depends on | M9.10 |
 | Status | Done |
 
+#### M9.12. Record each bug drill as its own run
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The code writer writes each bug the Practical shows as a short program, code/drills/bugN.py for Bug N and code/drills/gN.py for Gauntlet item GN, that carries the bug, prints its symptom the same way every run and exits cleanly. The lab records each drill under the recorder as its own run beside main.py's, reused and recorded twice like it, so a bug's "You see:" output is a real run's, as the bug layout asks |
+| Design links | Low-level design 5, "The checks" (Output replay); the Practical template's bug layout; section 9, the Sol verdict row of 2026-11-17 |
+| Touches | crates/runs, briefs |
+| Test first | `each_drill_is_recorded_as_its_own_run` |
+| Check | `cargo test -p runs --locked` passes |
+| Bar comes from | The bug layout's real output; the briefs' "never invent an output" |
+| Depends on | M9.11 |
+| Status | Waiting |
+
+#### M9.13. Writers keep the template's ending, anchors and whole answers
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The Theory brief ends each concept on its one question with its folded answer, with every code block, picture and recognise box before it, and gives each "But..." or "Still..." fix its own code. The Practical brief shows each bug's drill with its recorded output, links each debrief by its heading (`#Bug N`, `#GN`), and puts in each step's answer all the code its Write asks for, any test it names included. The Answers brief puts each debrief under its own `### Bug N` or `### GN` heading with its beats folded beneath, and shows only code from the package. The code brief builds and tests every rule the plan's notes state, such as an error that is never retried |
+| Design links | The Theory and Practical templates; low-level design 5, "The checks" (Template shape, Links, Answers); section 9, the Sol verdict row of 2026-11-17 |
+| Touches | briefs, crates/agents |
+| Test first | `the_briefs_name_the_concept_ending_and_the_debrief_anchors` |
+| Check | `cargo test -p agents --locked` passes |
+| Bar comes from | Goal 1, a week with zero problems; the owner's templates |
+| Depends on | M9.12 |
+| Status | Waiting |
+
+#### M9.14. Give the Reviewer the shadow checks' leads
+
+| Field | Value |
+| --- | --- |
+| Slice | S9 |
+| Builds | The Reviewer's job gets leads.json: every finding of a shadow check that failed on the files it judges. Its brief asks it to confirm each lead against the text and raise it under the check's rule, or drop it, and no longer tells it the checks judge what it skips: the judging checks block on their own, and every listed rule is the Reviewer's |
+| Design links | Low-level design 5, "The checks" (shadow rules go to the Reviewer's brief); section 9, the Sol verdict row of 2026-11-17 |
+| Touches | crates/engine, crates/agents, briefs |
+| Test first | `the_reviewer_gets_the_failed_shadow_checks_as_leads` |
+| Check | `cargo test -p engine --locked` passes |
+| Bar comes from | Goal 32: a rule no check judges yet is judged by the model |
+| Depends on | M9.13 |
+| Status | Waiting |
+
 #### M9.2. Make W03 with Luna
 
 | Field | Value |
@@ -1611,7 +1653,7 @@ Status: Now
 | Test first | None: a hand-run proof week |
 | Check | `cargo run -q -p forge-tools -- proof-report W03` passes |
 | Bar comes from | Brief N1 to N6; the token stop rule |
-| Depends on | M9.11 |
+| Depends on | M9.14 |
 | Status | Owner |
 
 ### M10. The rest of the engine
@@ -2186,6 +2228,7 @@ decision according to my principles").
 | 2026-11-17 | M9.2, fifth W03 run (after M9.9): stopped by the delegate at about 4.7 million tokens, certified once but never admitted. Every document came out in its template's shape (Theory 321 lines with 15 concepts, Practical 611 lines with all six rounds, Answers 251 lines with all seven sections), but three engine gaps showed. One: the code's demo read the real clock, so its recorded values differ on every run; admission replays the run, refused it, and three refusals would fault the package, yet nothing told the code's writer. Two: a given test failed in the lab and only the shadow replay check saw it. Three: the replay report holds raw test output with timings and addresses, so each remade report differs, each closure saw a change, posted a job, and the job's own manifest made the accepted report stale again: Close followed Close without end. Also the Reviewer read one command's output, cut short at about 10,000 tokens, and passed the package without seeing a draft: M9.8's "one command, never twice" line caused it. The shadow checks had found em dashes, missing bug debriefs and the failing test | Delegated | Fix card M9.10 before M9.2: fresh code is recorded twice and its given tests run at the Record step, a failure goes back to the code's writer with the reason, a remade report over unchanged files is no closure change, and the briefs say that cut-short output is unread and that a review reads every line. The attempt is kept beside the others |
 | 2026-11-17 | M9.2, sixth W03 run (after M9.10): the package paused itself after the code job, at about 0.6 million tokens. M9.10's second recording caught a real difference, but one the writer couldn't fix: a tenacity object in a local shows its object id in its repr, and the recorder leaves out only ids written after "at". Then the code, on its way back to its writer, failed the leak scan: its `Stats` dataclass, three fields the plan's contract names, is word for word the accepted Practical's, a 13-word match made by joining code lines. A leak found is an engine fault by design, so the package can't go on | Delegated | Fix card M9.11 before M9.2: the recorder leaves out an id shown right after a class name, and the code brief asks for a docstring in the writer's own words on every class and function, which keeps a contract's block from matching. The leak scan itself is unchanged; whether a match in the package's own code should stop the package is the owner's call, since it is rule N6. The attempt is kept beside the others |
 | 2026-11-17 | M9.2, seventh W03 run (after M9.11): delivered. The code passed its second recording and its six given tests in the lab at the first hand-in. The Reviewer read the package for four minutes and raised one finding, that the demo's breaker probe was hard-coded, and the leaks check raised one answer shown too early. One repair fixed both, a second refreshed the three documents for the changed code, two closures closed all five conditions, and admission replayed the run. `proof-report W03` passes: version 1, certificate holds, no open condition, leak scan passed for 12 jobs, 7,012,221 of 12,000,000 tokens (helpers 5,814,177, windows 1,198,044) in 27 minutes. Runs four to six cost about 6.2 million tokens more. The shadow checks still report what the Reviewer did not raise: 8 links from the Practical's bugs to headings the Answers don't have, 25 code fragments in python fences that don't run alone, 11 Theory concepts with text after the closing answer, and the Answers and flow checks' own reading of bug debriefs and Round 1's parts | Delegated | M9.2's check passes. Whether the shadow checks' reports are real problems is for the reviews and the owner: no check that judges failed, and the Reviewer, who judges those rules, raised none of them |
+| 2026-11-17 | Sol, at xhigh, judged the 35 shadow findings in W03's delivered version 1: the 8 dead debrief links, the 11 Theory concepts with text after their closing answer and 1 invented SDK call are real; the 24 fragment replays and the Answers, flow and taught findings are false alarms. Sol also found step answers missing code, a retry callback never called, a quota error retried against what the documents teach, bug drills without their program or output, and fixes taught without their code, and judged the week not fit for a learner. The Reviewer raised none of these; its brief told it the checks judge what it skips | Delegated: goal 1 forbids delivering a package with a problem | M9.12 records each bug drill as a run, M9.13 fixes the writer briefs, and M9.14 gives the Reviewer the shadow findings as leads. Version 1 goes to the attic, M9.2 makes W03 again, and Sol judges the delivered week before M9.2 is done |
 
 ## 10. Progress log
 
