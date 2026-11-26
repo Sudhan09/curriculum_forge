@@ -1,18 +1,18 @@
 # Software design status for curriculum_forge
 
 Owner: Hari
-Round: 1.0.0
+Round: 1.0.0 (redesigned from stage 1 on 2026-11-26)
 
 The /software-design skill keeps this file. Each stage marks itself approved here when the owner approves it.
 
 | Stage | Command | Doc | Status | Approved on |
 | --- | --- | --- | --- | --- |
-| 1 Discovery | /software-design-discovery | docs/brief.md | Approved | 2026-11-16 |
-| 2 Shaping | /software-design-shaping | docs/pitch.md | Approved | 2026-11-16 |
-| 3 High-level design | /software-design-hld | docs/design.md | Approved | 2026-11-16 |
-| 4 Low-level design | /software-design-lld | docs/low-level-design.md | Approved | 2026-11-16 |
-| 5 Planning | /software-design-plan | docs/plan.md | Approved | 2026-11-16 |
-| 6 Build loop | /software-design-build | The plan's progress log | In progress | |
+| 1 Discovery | /software-design-discovery | docs/brief.md | Approved | 2026-11-26 |
+| 2 Shaping | /software-design-shaping | docs/pitch.md | Reopened | |
+| 3 High-level design | /software-design-hld | docs/design.md | Reopened | |
+| 4 Low-level design | /software-design-lld | docs/low-level-design.md | Reopened | |
+| 5 Planning | /software-design-plan | docs/plan.md | Reopened | |
+| 6 Build loop | /software-design-build | The plan's progress log | Reopened | |
 | 7 Closure | /software-design-closure | CHANGELOG.md | Not started | |
 
 Status values: Not started, In progress, Waiting for approval, Approved, Reopened, Stopped.
@@ -40,6 +40,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-17 | 2 Shaping (reopened from stage 6) | Pitch, brief, design, low-level design and plan changed on the owner's word (v11, tags pitch-5, brief-3, design-5, low-level-design-4, plan-4) | W03 on Luna passed the 24 million token stop rule padding its lessons to reach the line floor; the owner made the line target a ceiling, never a floor, and the target counts weekdays only (goal 3) |
 | 2026-11-17 | 3 High-level design (reopened from stage 6) | Design, low-level design and plan changed on the owner's word (v12, tags design-6, low-level-design-5, plan-5) | Sol found 34 problems in W03's eighth delivered run that Luna's Reviewer had passed; the owner chose "Sol reviews, Luna writes": the judging jobs go to a Sol helper type through FORGE_JUDGE_AGENT |
 | 2026-11-17 | 3 High-level design (reopened from stage 6) | Design, low-level design and plan changed on the owner's word (v13, tags design-7, low-level-design-6, plan-6) | W03's eleventh run paused after Luna wrote its code nine times; the owner chose "use Sol at xhigh": the window, and so every job, runs on GPT-6.1 Sol at xhigh |
+| 2026-11-26 | 1 Discovery (reopened from stage 6) | Brief rewritten and approved (tag brief-4) | forge copies the weekly engine and the video pipeline and makes them global; four phases (Scout, Designer, Package Maker, Video Maker); v1 is coding courses only, proved on a front-end motion-design course with the owner as learner; no cost cap |
 
 ## Earlier rounds
 
