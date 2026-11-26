@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "name": "Course mini",
+  "proof": false,
+  "profile": {
+    "computer": {
+      "os": "linux",
+      "cpu_cores": 8,
+      "memory_gb": 16,
+      "gpu": null
+    },
+    "hours_per_week": 10
+  },
+  "study_days": [
+    "mon",
+    "wed",
+    "fri"
+  ],
+  "line_targets": {
+    "theory": 30,
+    "practical": 30,
+    "answers": 15
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "forge-visualizations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --format=iife --global-name=forgeVisualizations --target=es2022 --legal-comments=none --outfile=dist/forge-visualizations.js",
+    "types": "node scripts/write-types.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4",
+    "@playwright/test": "1.64.1",
+    "dependency-cruiser": "18.7.1",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

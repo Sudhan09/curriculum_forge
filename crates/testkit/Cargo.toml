@@ -1,0 +1,15 @@
+[package]
+name = "testkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+agents = { path = "../agents" }
+engine = { path = "../engine" }
+runs = { path = "../runs" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

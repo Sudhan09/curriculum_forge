@@ -1,0 +1,37 @@
+# Example settings for curriculum_forge. Copy this file to ~/.config/curriculum_forge/settings.toml.
+# An environment variable of the same name overrides each setting. No setting is a secret: the AI tools keep
+# their own logins. forge checks every setting at startup and stops with the name of any bad one.
+# forge never starts an AI session: the forge skill in your open Claude Code or Codex window takes each agent job,
+# and that window's own model does the work.
+
+# The course folder used when a command names none. Required.
+FORGE_COURSE_DIR = "~/courses/ai-engineering"
+
+# The desk folder: open your forge window here; every job's staging folder lives here, outside every course.
+# Optional; ~/.local/share/curriculum_forge/desk.
+FORGE_DESK_DIR = "~/.local/share/curriculum_forge/desk"
+
+# How long a taken agent job may go unanswered, in minutes, before it is posted fresh. Optional; 30.
+FORGE_JOB_MINUTES = 30
+
+# The container tool for labs: auto, podman or docker. Optional; auto finds whichever answers.
+FORGE_CONTAINER_TOOL = "auto"
+
+# Tailoring's deadline after commit, in minutes, written once into commit.json. Optional; 60.
+FORGE_TAILOR_MINUTES = 60
+
+# The most disk tailoring may use, in megabytes; it never touches the delivery reserve. Optional; 200.
+FORGE_TAILOR_DISK_MB = 200
+
+# The owner's accepted weeks and calibration folder, for the leak scan and calibration only.
+# Required for a proof course, which course.json marks; without it a proof package pauses before any job.
+# Other courses have no accepted text to scan, so it stays empty.
+FORGE_PRIVATE_DIR = ""
+
+# The lowest log level written: error, warning, info or debug. Optional; info.
+FORGE_LOG_LEVEL = "info"
+
+# The helper type a window starts for review, close and second-review jobs, defined in the AI tool's own settings
+# with its model and effort, such as a Codex agent role on GPT-6.1 Sol at xhigh. Optional; empty keeps the
+# window's own model for every job.
+FORGE_JUDGE_AGENT = ""

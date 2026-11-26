@@ -1,0 +1,22 @@
+[package]
+name = "forge-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agents = { path = "../../crates/agents" }
+checks = { path = "../../crates/checks" }
+course = { path = "../../crates/course" }
+files = { path = "../../crates/files" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+package = { path = "../../crates/package" }
+testkit = { path = "../../crates/testkit" }

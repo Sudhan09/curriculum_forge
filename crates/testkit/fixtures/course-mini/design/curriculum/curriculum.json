@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "packages": [{ "id": "P01", "title": "Double a number" }]
+}

@@ -1,0 +1,5 @@
+# LF line endings everywhere, in the repository and in working copies.
+* text=auto eol=lf
+
+# The built visualization script is generated from web/src; it is committed, and GitHub folds it in reviews.
+web/dist/** linguist-generated=true

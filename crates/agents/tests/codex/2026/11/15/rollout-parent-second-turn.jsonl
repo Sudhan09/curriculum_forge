@@ -1,0 +1,11 @@
+{"type": "session_meta", "payload": {"session_id": "parent-second-turn", "id": "parent-second-turn", "cwd": "/desk", "source": "vscode"}, "ordinal": 0, "timestamp": "2026-11-15T14:00:00.000Z"}
+{"type": "event_msg", "payload": {"type": "task_started", "turn_id": "W1"}, "ordinal": 1, "timestamp": "2026-11-15T14:00:00.000Z"}
+{"type": "turn_context", "payload": {"turn_id": "W1", "model": "gpt-6-luna"}, "ordinal": 2, "timestamp": "2026-11-15T14:00:00.000Z"}
+{"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "W1", "item": {"type": "UserMessage", "content": [{"type": "text", "text": "start"}]}}, "ordinal": 3, "timestamp": "2026-11-15T14:00:00.000Z"}
+{"type": "response_item", "payload": {"type": "function_call", "name": "take_job", "arguments": "{\"job_id\": \"P03-v1-0006-review-a1\"}"}, "ordinal": 4, "timestamp": "2026-11-15T14:00:00.000Z"}
+{"type": "token_usage_record", "payload": {"turn_id": "W1", "usage": {"input_tokens": 50, "cached_input_tokens": 0, "output_tokens": 5}}, "ordinal": 5, "timestamp": "2026-11-15T14:00:00.000Z"}
+{"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "W1"}, "ordinal": 6, "timestamp": "2026-11-15T14:00:00.000Z"}
+{"type": "event_msg", "payload": {"type": "task_started", "turn_id": "W2"}, "ordinal": 7, "timestamp": "2026-11-15T14:01:00.000Z"}
+{"type": "turn_context", "payload": {"turn_id": "W2", "model": "gpt-6-luna"}, "ordinal": 8, "timestamp": "2026-11-15T14:01:00.000Z"}
+{"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "W2", "item": {"type": "UserMessage", "content": [{"type": "text", "text": "continue"}]}}, "ordinal": 9, "timestamp": "2026-11-15T14:01:00.000Z"}
+{"type": "response_item", "payload": {"type": "function_call", "name": "submit_job", "arguments": "{\"job_id\": \"P03-v1-0006-review-a1\", \"reply\": {\"files\": []}}"}, "ordinal": 10, "timestamp": "2026-11-15T14:01:00.000Z"}

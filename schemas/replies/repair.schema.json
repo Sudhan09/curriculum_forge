@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RepairReply",
+  "description": "The repair's reply: the files it changed and a mark for each condition it fixed.",
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "marks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RepairMark"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "files",
+    "marks"
+  ],
+  "$defs": {
+    "RepairMark": {
+      "description": "A condition the repair says it fixed, or asks the Reviewer to withdraw, with the evidence.",
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "withdraw": {
+          "description": "True when no change inside the package can meet the condition, so the Reviewer is asked to withdraw it.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "evidence"
+      ]
+    }
+  }
+}

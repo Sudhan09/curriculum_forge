@@ -1,0 +1,23 @@
+[package]
+name = "engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+agents = { path = "../agents" }
+checks = { path = "../checks" }
+course = { path = "../course" }
+files = { path = "../files" }
+package = { path = "../package" }
+page = { path = "../page" }
+runs = { path = "../runs" }
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+testkit = { path = "../testkit" }
+
+[lints]
+workspace = true

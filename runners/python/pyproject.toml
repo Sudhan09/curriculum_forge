@@ -1,0 +1,23 @@
+[project]
+name = "forge-recorder"
+version = "0.1.0"
+description = "Records one Python lesson script's calls, lines, returns and exceptions"
+requires-python = ">=3.14"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.3"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+extend-select = ["BLE001", "S110", "E722", "FIX002"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

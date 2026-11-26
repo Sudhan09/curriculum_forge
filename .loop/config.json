@@ -1,0 +1,63 @@
+{
+  "plan": "docs/plan.md",
+  "branch": "build",
+  "remote": "origin",
+  "agents_file": "AGENTS.md",
+  "max_attempts": 3,
+  "session_max_turns": 120,
+  "session_max_budget_usd": 25,
+  "session_timeout_s": 7200,
+  "review_max_turns": 40,
+  "review_max_budget_usd": 10,
+  "run_max_budget_usd": 2500,
+  "check_timeout_s": 1800,
+  "red_check": true,
+  "lessons_cap": 20,
+  "protected": [
+    "docs",
+    ".github",
+    ".claude"
+  ],
+  "secrets": [
+    ".env",
+    ".env.*"
+  ],
+  "network_domains": [
+    "crates.io",
+    "index.crates.io",
+    "static.crates.io",
+    "github.com",
+    "objects.githubusercontent.com",
+    "registry.npmjs.org",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "cdn.playwright.dev",
+    "playwright.download.prss.microsoft.com"
+  ],
+  "notify": "",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>",
+  "claude": "claude",
+  "sandbox_extra": {
+    "network": {
+      "allowAllUnixSockets": true
+    },
+    "filesystem": {
+      "denyRead": [
+        "~/.codex",
+        "~/.claude.json",
+        "~/.claude/.credentials.json",
+        "~/.config/gh",
+        "~/.ssh",
+        "~/.gnupg"
+      ]
+    }
+  },
+  "deny_extra": [
+    "Read(~/.codex/**)",
+    "Read(~/.claude.json)",
+    "Read(~/.claude/.credentials.json)",
+    "Read(~/.config/gh/**)",
+    "Read(~/.ssh/**)",
+    "Read(~/.gnupg/**)"
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CloseReply",
+  "description": "The closure's reply: a verdict per condition and any new finding the diff caused.",
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReviewFinding"
+      }
+    },
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/VerdictItem"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "files",
+    "verdicts",
+    "findings"
+  ],
+  "$defs": {
+    "ReviewFinding": {
+      "description": "One problem the Reviewer found, with its place, the broken rule, evidence and the fix.",
+      "type": "object",
+      "properties": {
+        "document": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "document",
+        "section",
+        "rule",
+        "what",
+        "fix",
+        "evidence"
+      ]
+    },
+    "Verdict": {
+      "description": "The Reviewer's verdict on one condition after a repair.",
+      "type": "string",
+      "enum": [
+        "fixed",
+        "still_open",
+        "withdraw"
+      ]
+    },
+    "VerdictItem": {
+      "description": "One condition's verdict, with the evidence from the diff.",
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "verdict",
+        "evidence"
+      ]
+    }
+  }
+}

@@ -1,130 +1,108 @@
-# Pitch for curriculum_forge, round 1
+# Pitch for curriculum_forge
 
 Owner: Hari
-Date: 2026-11-16
-Discovery brief: [docs/brief.md](brief.md) (brief-1). The agreed grounds are in agreed.txt.
+Date: 2026-11-26
+Discovery brief: [brief.md](brief.md) (brief-4)
 
 ## Problem
 
-When a learner asks for their next week of study, no engine delivers it clean on a $20 plan: study_master's weeks
-arrive with issues, and the repo engine's clean week costs about four hours and half of a top plan's usage window.
-Example: the repo engine's week 27 took 3 h 48 min, then the owner hit the plan's limit and waited 3 more hours.
+The owner can turn only one course into clean packages and videos, because both working systems are hard-wired to
+it. forge's own engine, built separately, never delivered a clean week. Example: the weekly engine delivered Weeks 7
+to 14 in about nine hours, while forge's W03 failed twelve runs.
 
 ## Size limit
 
-30 build sessions (owner, 2026-11-16). A session is one sitting of the build loop, a few hours long. Must-haves
-are about 18 sessions, exactly the 18 that are 60% of the limit. (The owner first picked 20; the estimate of the
-chosen must-haves raised it to 29, and container support for the labs raised it to 30.)
+40 build work sessions (owner, 2026-11-26).
 
 ## Solution
 
-A few fresh agents with small, focused briefs, driven by the engine as fixed code.
+Two copied systems side by side in the forge repo, joined by a small forge core, with the Scout and Designer in front.
 
 ```text
-Claude Code or Codex ──(the forge skill)──► MCP server ──► internal API ──► orchestration engine
-                                                                               │
-        Research Warehouse   Design Warehouse   Package Warehouse   (plain folders in each course)
-                                                                               │
-  generate package W03:  Package Maker ──► engine runs code + every check ──► Coach ──► Reviewer
-                              ▲                                                           │
-                              └──────── fixes, with the whole package in view ◄── issues ─┘
-                                        (Reviewer re-checks only what changed)
-                         clean ──► delivered with its reading page ──► next package
+learner ─► Scout ─► skill map ─(owner approves)─► Designer ─► curriculum ─(owner approves)─►
+           forge core: course folder + phase record
+             ├─► Package Maker (copy of the weekly engine: orchestrator + package_generator thread)
+             │       package N accepted and reviewed ──┐
+             └─► Video Maker (copy of the video pipeline: boss + 4 agent threads) ◄┘ makes package N's videos
+                                                         while package N+1 is written
 ```
 
-- **The engine** runs the loop step by step as fixed code, so the order never drifts. It starts each agent as a
-  fresh session on the learner's own AI plan, gives it only what its step needs, and saves its finished work in a
-  warehouse, so a plan limit only pauses the loop.
-- **The internal API and the MCP server** share one core. In round 1, MCP is the front door from Claude Code and
-  Codex.
-- **Package Maker** writes the Theory, Practical and Answers and the week's real code, from the repo's compiled
-  plan for that week, the approved templates, the tone rules and the previous week's real work.
-- **The engine** runs every code sample, replays every shown output, records the runs that feed visualizations,
-  and runs every check: lines, words, tone, template, connection, taught before used, plan coverage, and no
-  accepted text in the inputs.
-- **Coach** tailors the week to the learner's profile: their computer, hours, study days and settings.
-- **Reviewer** reads the week in a fresh read-only session and names each issue with its exact place and fix.
-  Package Maker fixes with the whole package in view; a stuck section is rewritten from scratch.
-- **The reading page** shows the three documents and steps through each visualization's recorded run, in the
-  leetcode-claude colours, until Fable's website replaces it.
-- **Course data, not engine code:** the week plans, templates, tone rules, visualization map (pictures.md) and the
-  lab setup (Python 3.14, Postgres, small local models) all belong to the AI Engineering course. The engine never
-  names a course.
-- **Labs run in containers** (Docker, or Podman, which runs the same images): lesson code and lab services run in
-  the containers the course data names, the same on Windows, Mac and Linux. The engine itself stays a normal
-  program, because it needs the learner's Claude Code or Codex login.
+- **Scout and Designer.** Each is one agent on Opus 5.5 at xhigh, working from its written rules and templates. Code
+  checks only what must be exact: skill-file headings, links, no prerequisite loops, and the curriculum's Quality Seal.
+- **Package Maker.** The weekly engine as of 17 November, copied with its tests. Its flow is plan, write, examine,
+  merge, one repair, close, accept, then the orchestrator's review. It runs gates G1 to G9 and G11, the record and the
+  concept maps. Course facts move from code into the course folder. The finder, website and picture steps are left
+  out, so it writes raw packages. One new gate matches front-end pages by browser frames.
+- **Video Maker.** The video pipeline and its create_video skill, copied with their tests. Lessons are read from
+  forge's packages, units come from the curriculum, and topic scores come from the learner's quiz levels and earlier
+  packages. Its look, voice, agents, checks and stops are unchanged.
+- **Forge core.** It holds one course folder per course and a phase record: the approvals, and the package-to-video
+  hand-off events.
 
 ## Must-haves
 
-| Part | Sessions |
-| --- | --- |
-| Engine core: the loop, internal API, warehouses, pause and resume | 2 |
-| MCP front door and the forge skill | 1 |
-| Agent runner on Codex and Claude Code, reading usage | 1.5 |
-| Course data: week plans, templates, tone rules, visualization map, labs | 1 |
-| Package Maker: writing and building | 1.5 |
-| Code runner in containers, output replay, run recorder | 2 |
-| Checks, passing all 30 accepted weeks with no false alarms | 2 |
-| Reviewer and fix loop | 1 |
-| Coach: tailoring to the learner's profile | 0.5 |
-| The 15 visualization types the proof weeks need (14 from pictures.md plus the flow map) | 3 |
-| Reading page | 0.5 |
-| "Run my code": the learner's own Practical run, recorded and replayed on the reading page | 0.5 |
-| Proof runs and fixing the owner's findings | 1.5 |
-| **Total** | **18** |
+Estimated sessions in brackets; 23 of the 24 allowed (60% of 40).
+
+- Clean start: old forge code to a retired folder, and a Python project holding the two programs side by side. (1)
+- Package Maker: copy the engine and its tests, make it global, drop the finder, website and pictures. (4)
+- The front-end frame gate: a hidden browser on a controlled clock, with stills and frame strips matched to the
+  recorded run. (2)
+- Video Maker: copy the pipeline, its skill and its tests; make the readers, units, scoring, tags and folders global. (5)
+- Scout: its rules, the quiz, the depth table and the skill template, plus the skill-file checks. (2)
+- Designer: its rules, the five templates, the Quality Seal check and the theory-or-practicals marking. (2)
+- Phase chain: the phase record, the two approvals, one package_generator thread per course, and videos starting
+  after each acceptance. (2)
+- Tests T1 to T3 from the brief. (1)
+- Proof run: the front-end course planned in full; three packages and all their videos made clean. (4)
 
 ## Nice-to-haves
 
-- ~ A usage report per step, showing where each week's usage went.
-- ~ Remaking one section on request.
-- ~ A third AI tool, such as OpenCode.
+- ~ A running learning record per learner, so scoring a unit takes seconds.
+- ~ Packages 4 onward of the proof course.
+- ~ Practical-only packages.
 
 ## Risky parts
 
 | Risky part | Decision, cut, or quick test | Result |
 | --- | --- | --- |
-| Where the proof weeks' plans come from | Decision: the repo's compiled plans for all 57 weeks, read as course data | Decided |
-| 15 visualization types fed by recorded runs | Decision: build all 15; stop rule at 6 sessions | Decided (owner) |
-| Labs: Python 3.14, Postgres, small local models | Decision: each course carries its lab setup as data, as container images; the engine runs what it names in Docker or Podman | Decided (owner) |
-| Accepted weeks were 6,000 to 8,900 lines; the target is 2,500 a document plus Answers | Decision: the line target rules; concise writing under the word limits; checks enforce it | Decided |
-| Agents as fresh sessions on Codex and Claude Code | Done before (the repo engine's reviewer; study_master on Codex). Test T3 after stage 5 | Planned |
-| Word limits on the first try; a week in half a $20 window | Tests T1 and T2 after stage 5 (brief) | Planned |
-| Fixes converge without the owner | Stop rule: first proof week clean by session 18 | Planned |
+| Motion pages run on their own clocks, so frames may differ run to run | Quick test T1 after stage 5: one small animated page under a controlled clock, drawn twice and matched | Pass (2026-11-26): four draws of a page with a CSS animation, a CSS transition and a canvas loop matched at every one of 8 frames (infinite dB); a 100 ms shift scored 16.6 to 26.8 dB during the motion. Chrome's DevTools virtual time alone did not hold the animations (17 to 22 dB between two identical draws); a clock injected into the page, with every Web Animation paused and set from it, did |
+| Course ties run through the engine's code and data (weeks.yaml, concept maps, the runner, the 2.4 GB of reference builds) | Decision: copy the code and tests only; course data lives in the course folder; T2 checks one tie removed | Pass (2026-11-26): the engine at `1413aa3e` gave 247 passes and 2 failures at its pin; with its code in one folder and `REPO` taken from the working directory, a course folder, 248 of 249 tests gave the same result. The one change was a G12 test (dropped in forge) whose error message was cut by the longer temporary path |
+| The video readers expect AI Engineering file layouts | Decision: forge's packages use the same templates, so one reader serves every course; T3 reads a package with no course name in code | Pass (2026-11-26): a reader with no course name, taking course, unit and kind fields and file names from a unit entry, returned the same text as the original reader for Week 6's Concept 3, Practical Round 0 and Round 1 Part 2 (6,241, 9,752 and 7,615 characters) |
+| Topic scores counted earlier AI Engineering weeks "for this owner" | Decision: scores come from the Scout's levels and the learner's earlier packages in the course | Decided |
+| Agents must be visible threads, never headless | Decision: the same thread tools the two skills use today | Decided |
 
 ## New risks
 
 | Why it could fail | Plan change, stop rule, or accepted |
 | --- | --- |
-| Rules change mid-build (the repo engine lost about 40 hours redoing weeks) | Plan change: rules freeze after stage 5; new rules wait for round 2 unless the owner calls one urgent |
-| Checks fight the templates (study_master's judges failed text its own templates required) | Plan change: every check for a rule the accepted weeks followed (structure, connection, real code, taught before used) passes all 30 of them before it is used; checks for the new rules (lines, sentence and concept words) are tested on hand-marked examples instead (owner, 2026-11-16) |
-| Fixes never converge, or usage blows up, found too late | Stop rules below |
-| The owner finds issues the checks missed | Plan change: each becomes a check or a Reviewer rule, and that week is remade |
-| The engine grows like study_master's | Accepted: no code cap; the session limit and stop rules guard it (owner) |
+| The originals keep changing, and forge's copy goes stale | Accepted: copy at a named commit and record it; later changes are pulled in on the owner's word |
+| The proof course needs a tool the runner can't hold (a bundler, a WebGL library) | Stop rule below; supply-chain rules apply to every tool |
+| Globalizing breaks behaviour the owner relies on | The copied tests must pass before and after each change |
+| The Scout's map or the curriculum is weak for a motion course | The owner approves both before any package is written |
 
 ## Out of scope
 
-- The Scout and the Designer, and research for any course.
-- Package types other than Build & Ship, and every course except AI Engineering.
-- Capstone weeks.
-- Fable's full website, the tutor, spaced review, re-plans and the map view.
-- Tailoring from a learner's past results; staying one package ahead of a real learner.
-- Setup for non-coders, and packaging for Windows and Mac (round 1 runs on the owner's Linux machine).
-- The time limits (goals 5 to 8 and goal 12's time part).
+- Non-coding subjects (version 2), and the 16 trial courses.
+- Pictures or a website in packages; a Coach; a separate Reviewer.
+- The run-every-block check G12, which is off in the owner's engine from Week 15.
+- Open source, setup for other machines, cost caps and speed targets.
+- Any change to ai_eng_canonical or concept_shorts.
 
 ## Stop rules
 
-- When the work reaches the size limit and is not done, it stops. The owner can extend it only if every open item
-  is a true must-have and no unknowns are left.
-- If the first proof week (W03) isn't delivered clean by session 18, stop and reshape. (Planning, 2026-11-16: it was
-  session 10, but this pitch's own estimates for what W03 needs add up to about 13 sessions.)
-- If any proof week uses more than one full five-hour window of the $20 plan, stop and reshape.
-- If the visualizations pass 6 sessions, stop and reshape.
+- When the work reaches the size limit and is not done, it stops. The owner can extend it only if every open item is a
+  true must-have and no unknowns are left.
+- If T1 fails, stop and reshape the front-end code proof before building it.
+- If the copied engine or pipeline still fails its own copied tests after two sessions of globalizing, stop and reshape.
+- If 20 sessions are used before both programs pass their tests on a second tiny test course, stop and reshape.
+- If the proof course needs a tool the runner can't hold after two sessions, stop and reshape.
+- If a proof package needs the owner to fix its content, stop and rethink.
 
 ## Decision
 
-Go (owner, 2026-11-16). The proof weeks are the shortest path to the first goal: one clean week, then every week clean.
+Go (owner, 2026-11-26). Both systems already deliver; copying them is the shortest path to clean packages and
+videos for any coding course.
 
 ## Approval
 
-The owner approved this pitch on 2026-11-16. Reopened the same day for container support (size limit 30), and again for the learner's own Practical runs and the accepted-weeks rule (must-haves 18); approved again on 2026-11-16. Reopened from planning for the W03 stop rule (session 10 to 18), under the
-owner's delegation of stage 5 and 6 decisions; approved on 2026-11-16.
+The owner approved this pitch on 2026-11-26 (pitch-6).

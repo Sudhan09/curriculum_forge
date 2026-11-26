@@ -1,0 +1,20 @@
+[package]
+name = "page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+course = { path = "../course" }
+package = { path = "../package" }
+pulldown-cmark.workspace = true
+recording = { path = "../recording" }
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+testkit = { path = "../testkit" }
+
+[lints]
+workspace = true

@@ -1,0 +1,295 @@
+{
+  "schema": 1,
+  "id": "P01",
+  "calendar": 1,
+  "program": "canonical",
+  "kind": "normal",
+  "days": [
+    {
+      "day": "1",
+      "weekday": "Mon",
+      "shape": null,
+      "verify": "execute",
+      "title": {
+        "text": "Everything Is an Object: the data model, dunders, and identity"
+      }
+    },
+    {
+      "day": "2",
+      "weekday": "Tue",
+      "shape": null,
+      "verify": "execute",
+      "title": {
+        "text": "Names, References, Mutability & Copying"
+      }
+    }
+  ],
+  "chunk": "curriculum_weeks01-03.xml",
+  "bands": {
+    "theory": {
+      "name": "HIGH",
+      "min": 2900,
+      "max": 3800
+    },
+    "practical": {
+      "name": "STANDARD",
+      "min": 1550,
+      "max": 2000
+    },
+    "theory_max": 4000,
+    "practical_max": 2726
+  },
+  "tools": [
+    "httpx==0.28.1",
+    "tenacity==9.1.4"
+  ],
+  "objective": {
+    "text": "Internalize Python's object/data model, mutability & copy semantics, scope/closures, the iterator protocol, decorators, context managers, and the exception hierarchy well enough to read framework source and write idiomatic, memory-stable streaming code."
+  },
+  "chains_into": {
+    "text": "the Python muscle for W2's async batch fetcher; the generator-pipeline + context-manager patterns become `aiofetch`'s streaming spine; the exception taxonomy (transient vs permanent) is the hook W3's retry logic keys off."
+  },
+  "ship": [
+    {
+      "name": "logparse",
+      "tag": "v0.1.0"
+    }
+  ],
+  "concepts": [
+    {
+      "day": "1",
+      "status": "taught",
+      "text": "Everything is an object: identity (id()), type (type()), and value"
+    },
+    {
+      "day": "1",
+      "status": "taught",
+      "text": "Names are labels bound to objects (assignment binds, never copies)"
+    },
+    {
+      "day": "1",
+      "status": "taught",
+      "text": "Dunder protocol dispatch: len(x)/x==y/for/x[k]/with x all route to __len__/__eq__/__iter__/__getitem__/__enter__"
+    }
+  ],
+  "builds": [
+    {
+      "day": "1",
+      "status": "taught",
+      "text": "id()"
+    }
+  ],
+  "notes": [
+    {
+      "day": "1",
+      "text": "When NOT to:** don't hand-roll `__init__`/`__repr__`/`__eq__` when a `@dataclass` will generate them; don't override `__getattribute__` unless you truly mean to intercept *every* attribute access. **Awareness gate (skin, 15 min):** descriptors + `__set_name__` — recognize that `@property`, and Pydantic/ORM fields, are descriptors (objects with `__get__`/`__set__`) invoked by the attribute-lookup protocol; you will *use* them long before you author one. Recognition gate below."
+    }
+  ],
+  "bugs": [
+    {
+      "day": "1",
+      "signal": {
+        "text": "set length is wrong"
+      },
+      "cause": {
+        "text": ""
+      }
+    }
+  ],
+  "defense_questions": [
+    {
+      "day": "1",
+      "origin": "source",
+      "text": "Why must `__eq__` and `__hash__` change together, and what breaks if they don't?"
+    }
+  ],
+  "measured": [
+    {
+      "day": "1",
+      "statement": {
+        "text": "first CI run is green and completes in **< 90 s**; record the wall-clock from the Actions log."
+      },
+      "primary": null,
+      "assertions": [],
+      "observations": []
+    }
+  ],
+  "reps": [
+    {
+      "day": "1",
+      "kind": "rep",
+      "text": "exercism.org/tracks/python"
+    }
+  ],
+  "weekend": [
+    {
+      "day": "1",
+      "kind": "recall_breakfix",
+      "cold_recall": [
+        {
+          "text": "W03 aiofetch layer order",
+          "trace": "Day 19 aiofetch layer order"
+        }
+      ],
+      "acceptance": [
+        {
+          "metric": "cold_quiz_correct",
+          "comparator": ">=",
+          "threshold": "8",
+          "unit": "of_10"
+        }
+      ],
+      "assembly": [
+        {
+          "text": "Rebuild Settings with BaseSettings, SecretStr, and lru_cache, then log unbounded time-to-green"
+        }
+      ]
+    }
+  ],
+  "checkpoint": {
+    "criteria": [
+      {
+        "criterion": {
+          "text": "Explain object model: `is` vs `==`, `id()`, `__eq__`/`__hash__` contract"
+        },
+        "verify": {
+          "text": "Verbal, from memory, ≤ 90 s, no notes"
+        }
+      }
+    ],
+    "notes": [],
+    "tracking": [
+      {
+        "criterion": {
+          "text": "Running: subtopics mastered 7/7; EAFP+duck-typing introduced; modules woven (`functools`/`itertools`/`collections`/`contextlib`/`pathlib`/`re`/`json`/`enum`/`dataclasses`); katas solved ~10",
+          "trace": "Running: D1 subtopics mastered 7/7; D13 EAFP+duck-typing introduced; D14 modules woven (`functools`/`itertools`/`collections`/`contextlib`/`pathlib`/`re`/`json`/`enum`/`dataclasses`); katas solved ~10"
+        },
+        "verify": {
+          "text": "Track"
+        }
+      }
+    ]
+  },
+  "interview": {
+    "concept_jobs": [
+      [
+        {
+          "text": "Data model, `__eq__`/`__hash__`"
+        }
+      ]
+    ],
+    "pushes": [
+      [
+        {
+          "text": "\"Store parsed records in a set to dedupe.\""
+        }
+      ]
+    ],
+    "failure_fix": [
+      [
+        {
+          "text": "Bug"
+        }
+      ]
+    ],
+    "follow_ups": [
+      {
+        "text": "\"Why must `__eq__` and `__hash__` change together? What breaks if they don't?\""
+      }
+    ],
+    "ready_when": [
+      {
+        "text": "You can write the streaming pipeline from a blank file in ≤ 25 minutes."
+      }
+    ],
+    "notes": [
+      {
+        "text": "**Why it's shaped like this:** each concept adds one property to the *same* pipeline: correct identity → safe sharing → composable filters → flat memory → guaranteed cleanup and structured failure."
+      }
+    ],
+    "ship_line": {
+      "text": "Calendar week 1 · Ship: `logparse` v0.1.0 (streaming CLI) · Trains: practical coding, debugging"
+    },
+    "prompt": {
+      "text": "\"Write a CLI that reads a log file **bigger than RAM**, filters lines by level or regex, counts lines per level, prints a JSON report, and handles malformed lines without crashing.\""
+    },
+    "project": {
+      "text": "logparse  (streaming CLI: a 2 GB log in, a filtered summary out)\n\n  open the log  ── context manager: the file closes on ANY exit, even an exception\n     │  one line at a time  ── generator: flat memory, however big the file\n     ▼\n  parse  ──► LogRecord  (frozen value object with __eq__ + __hash__,\n     │                    so duplicates collapse in a set and it can be a dict key)\n     │       bad line ──► typed ParseError (raise … from), never a silent skip\n     ▼\n  filter chain  ── built by filter factories (closures), each stage wrapped in @timed\n     ▼\n  batch ──► write the output\n\n  shared config: frozen, so no stage can mutate another stage's view (no aliasing bugs)"
+    },
+    "break_fix_drill": {
+      "text": "cover the Fix and Guard columns of the Failure → Fix table and diagnose each symptom; then rebuild the whole pipeline from memory in 25 min."
+    },
+    "mock": {
+      "text": "🎤 Mock (60 min): the full prompt from a blank file. Score it with the rubric (§4) and record a 5-minute whiteboard."
+    }
+  },
+  "contracts": [
+    {
+      "package": "`aiofetch`",
+      "built_in": "W3, W6",
+      "contract": "`AiofetchClient(base_url, *, max_concurrency, attempts, requests_per_minute, transport)`, used as an async context manager; `await get_json(path, params)`; `stats.attempts`, `stats.retries`, `stats.breaker_state`"
+    }
+  ],
+  "contracts_called": [
+    "aiofetch"
+  ],
+  "threads": [
+    {
+      "thread": "`production-foundation-lab` upkeep",
+      "runs_through": "W18-W40 Practice reps",
+      "what": "keep the PF lab alive and its checkpoint green; W41-47 and PR-2 depend on it. One item a week, 60 minutes at most, with the lab left stopped between uses (the bridge roadmap's maintenance rule): 10 minutes of inventory, version and credential review; 20 minutes on one Linux or network diagnosis from the L1-L7 or N1-N7 cards; 20 minutes on one regression or runbook run; and 10 minutes for records and a stop/teardown check. Once a month, the middle 40 minutes become an encrypted-backup clean-restore test with its invariant checks. Once in W18-W40, one diagnosis becomes a test-certificate or secret rotation, with proof that good auth works and bad auth fails. Anything unfinished is recorded and waits for the next slot, with the lab left stopped"
+    }
+  ],
+  "continuity": {
+    "previous": {
+      "week": "W17",
+      "kind": "capstone",
+      "ship": [
+        {
+          "name": "olist-health",
+          "tag": "v1.0-capstone"
+        }
+      ],
+      "ship_line": {
+        "text": "Calendar week 17 · Ship: `olist-health` @ `v1.0-capstone` + Phase-1 cumulative exit gate · Trains: project deep-dive, product/ML judgment, the full Phase-1 mock loop"
+      },
+      "chains_into": {
+        "text": "**Phase 2** (the `aiofetch` client, the FastAPI service patterns, the typed/tested discipline, and the warehouse-backed data substrate are exactly what the LLM/agent layer is built on)."
+      }
+    },
+    "interfaces": [],
+    "contracts": [
+      {
+        "package": "`olist-health`",
+        "built_in": "W16",
+        "contract": "The W16→W17 hand-off: dbt tables in schema `analytics`, written as name(key; columns): `mart_orders(order_id; customer_unique_id, order_date, order_month, order_status, is_delivered, is_on_time, is_canceled, items, gmv, review_score)`; `mart_seller_daily(seller_id, order_date; status_at_order, orders, items, gmv, delivered_orders, on_time_orders, canceled_orders, review_score)`; `mart_customer_cohorts(cohort_month, month_offset; customers, cohort_size, retention_pct)`; `mart_seller_retention(seller_id, month; orders, gmv, is_active, running_gmv, on_time_rate_3m, is_first_inactive_month, month_status, final_status)`; `mart_seller_health(seller_id; current_status, orders_90d, gmv_90d, on_time_rate_90d, review_mean_90d, churn_risk)`; and the view `stg_sellers(seller_id)`"
+      }
+    ],
+    "threads": [
+      {
+        "thread": "THREAD D — THE PLATFORM (production spine)",
+        "step": "PF-1–3",
+        "before": "CI template (W7–8)"
+      }
+    ]
+  },
+  "ordering": [
+    {
+      "term": "customer_id",
+      "used_on": "78",
+      "taught_on": "80",
+      "rule": "teach it in Theory before the part that uses it"
+    }
+  ],
+  "toolbox": [
+    {
+      "week": "W01",
+      "delivered": [
+        "logparse"
+      ],
+      "taught": [
+        "Everything is an object: identity (id()), type (type()), and value"
+      ]
+    }
+  ]
+}
