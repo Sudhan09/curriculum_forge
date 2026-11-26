@@ -11,7 +11,7 @@ The /software-design skill keeps this file. Each stage marks itself approved her
 | 2 Shaping | /software-design-shaping | docs/pitch.md | Approved | 2026-11-26 |
 | 3 High-level design | /software-design-hld | docs/design.md | Approved | 2026-11-26 |
 | 4 Low-level design | /software-design-lld | docs/low-level-design.md | Approved | 2026-11-26 |
-| 5 Planning | /software-design-plan | docs/plan.md | In progress | |
+| 5 Planning | /software-design-plan | docs/plan.md | Approved | 2026-11-26 |
 | 6 Build loop | /software-design-build | The plan's progress log | Reopened | |
 | 7 Closure | /software-design-closure | CHANGELOG.md | Not started | |
 
@@ -44,6 +44,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-26 | 2 Shaping | Go; pitch rewritten and approved (tag pitch-6) | Size limit 40 sessions, must-haves 23 of 24; the two copied systems side by side, joined by a small forge core; six stop rules, T1 to T3 after stage 5 |
 | 2026-11-26 | 3 High-level design | Design rewritten and approved (tag design-8) | Two copied programs side by side plus forge core; one Git repo per course; a Course seams table for every tie; acceptance revisions (D6); first video per kind per course (D4); Astra's review (9 findings) all fixed |
 | 2026-11-26 | 4 Low-level design | Low-level design rewritten and approved (tags low-level-design-7, design-9) | One uv project with three packages and one allowed-edge list; the unit plan fields table feeds the copied engine; accept reconciles and revise is the one refreeze writer; Astra's review (8 findings) all fixed; the design's "workspace" wording became "project" |
+| 2026-11-26 | 5 Planning | Plan rewritten and approved (tags plan-7, low-level-design-8) | 72 cards in nine main tasks, M0 (T1 to T3) first, then a walking skeleton through every part; about 24 of 40 sessions; Astra's review (7 findings), re-check (6) and third check (4) all fixed; the import-cycle rule skips the copied video program (owner); a card may fix a copied test its change breaks, never weakening it |
 
 ## Earlier rounds
 

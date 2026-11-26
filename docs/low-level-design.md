@@ -107,7 +107,9 @@ flowchart LR
 
 The members talk only through files in the course repo (design, "How data moves"). One list of allowed edges, kept in
 `tests/boundary_edges.yaml`, is the single source for this table. The boundary test parses every import in `src/` and
-fails on any edge the list lacks, and on any import cycle.
+fails on any edge the list lacks, and on any import cycle inside `forge` or `package_maker`. Inside `video_maker`, the
+copied pipeline's in-function imports join 22 modules into one cycle; it stays as copied (owner, 2026-11-26), so the
+test checks only that package's edges to the other two.
 
 There are no ports. Each outside service has exactly one adapter, copied as is: Vertex AI, Colab, Chrome and the
 thread tools.
@@ -127,7 +129,7 @@ thread tools.
 | Type | Fields | Rules that always hold | Owner module |
 | --- | --- | --- | --- |
 | Phase record `forge.json` | `course`, `writer` (the package_generator thread's id), `events[]`: `at`, `event`, `by`, `unit`, `revision`, `hashes`, `words` | Append only. An event is admitted only when the one before it is recorded and its hashes still match | `forge.record` |
-| `course.yaml` | `course`: name, slug, depth, package length, study days and hours, the learner level per area. `units[]`: id (`U01`…), index, days, kind (`theory` or `theory_practical`), title, files, gates, bands, tools, outside tools | `forge course new` writes the `course` block with `units: []`, so the course root is known from the start. `forge plan` writes the units from the approved curriculum. `tools` is filled per unit by package_generator under a ruling, before `run plan`, as the engine's weeks.yaml is. Unit ids never change once a unit has started | `forge.unitplan` (units), package_maker (tools, by ruling) |
+| `course.yaml` | `course`: name, slug, depth, package length, study days and hours, the learner level per area. `units[]`: id (`U01`…), index, days, kind (`theory` or `theory_practical`), title, files, gates, bands, tools, outside tools, and `templates: study_master`, the flag that keeps the engine on its agreed path | `forge course new` writes the `course` block with `units: []`, so the course root is known from the start. `forge plan` writes the units from the approved curriculum. `tools` is filled per unit by package_generator under a ruling, before `run plan`, as the engine's weeks.yaml is. Unit ids never change once a unit has started | `forge.unitplan` (units), package_maker (tools, by ruling) |
 | Unit plan `plans/<unit>.json` | The keys the engine's plan builder writes (`weekplan.py`, from line 298), with each field's source in section 5.1; plus `files`, `gates`, `concept_topics`, `topic_ids` | The same curriculum gives byte-equal plans | `forge.unitplan` |
 | Refreeze marks `state/<unit>/refreeze.json` | The revision that caused it | Written only by `run revise`; cleared by `run plan --refreeze` | `package_maker.run` |
 | Topic index `plans/topic_index.json` | For every topic ID: its unit, its day and its taught text | Each ID appears once | `forge.unitplan` |
@@ -163,7 +165,7 @@ outside the pinned tree.
 | `reps[]` | `{day, kind, text}` | Each Warm-up's daily rep; `kind` is `rep` | |
 | `weekend[]` | `{day, kind, cold_recall, …}` | The Recall & Fix day (`recall_breakfix`) and the Show Your Work day (`show`) | |
 | `checkpoint` | `{criteria: [{criterion: {text}, verify: {text}}]}` | The unit's checkpoint table, without its Running row | |
-| `continuity` | `{previous: {week, kind, ship, ship_line}}` | The previous unit's plan and acceptance | `{previous: null}` for unit 1 |
+| `continuity` | `{previous: {week, kind, ship, ship_line}}` | The previous unit's plan and acceptance | `{}` for unit 1, which the engine reads as the first unit |
 | `interview` | mapping | None: forge has no interview layer | `{}`, which G6's `.get` reads as empty |
 | `contracts`, `contracts_called`, `threads`, `ordering` | lists | None | `[]` |
 | `files`, `gates` | lists | The unit's Package column: theory only gives `[theory]` and drops the practical gates and the reference build | |
@@ -286,7 +288,7 @@ Changed and new faces in the copied programs:
 | `NotChecked` | `forge.record` | An approval comes before its check | Runs the check | Nothing |
 | `Stale` | `forge.record` | A file changed after its check | Reruns the check | Nothing |
 | `OutsideCourse` | `forge.course` | A write points outside the course repo, also through a symlink (the path is resolved first) | Stops | The message, as a bug |
-| `BadRecord` | `forge.record_io` | `forge.json`, `PIPELINE.json` or `status.json` fails its schema | Stops before any write | The file and the field, as a bug |
+| `BadRecord` | `forge.record`, `package_maker.record_io`, the video flow's `status.json` reader | `forge.json`, `PIPELINE.json` or `status.json` fails its schema | Stops before any write | The file and the field, as a bug |
 | `WrongWriter` | `package_maker.run accept` | The writer id differs from `forge.json`'s | Refuses the acceptance | Nothing |
 | `NotApproved` | `package_maker.run plan` | The curriculum is not approved, or changed after approval | Stops | The approval to give |
 | `UnknownKind` | `video_maker` readers | A lesson line has no known kind | Fixes the lesson line or the plan | Nothing |
@@ -442,4 +444,4 @@ module was rejected: it would join the two programs.
 
 ## Approval
 
-The owner approved this low-level design on 2026-11-26 (low-level-design-7).
+The owner approved this low-level design on 2026-11-26 (low-level-design-7), and its planning fixes with the plan (low-level-design-8).
