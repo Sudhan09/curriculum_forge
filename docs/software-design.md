@@ -8,7 +8,7 @@ The /software-design skill keeps this file. Each stage marks itself approved her
 | Stage | Command | Doc | Status | Approved on |
 | --- | --- | --- | --- | --- |
 | 1 Discovery | /software-design-discovery | docs/brief.md | Approved | 2026-11-26 |
-| 2 Shaping | /software-design-shaping | docs/pitch.md | Reopened | |
+| 2 Shaping | /software-design-shaping | docs/pitch.md | Approved | 2026-11-26 |
 | 3 High-level design | /software-design-hld | docs/design.md | Reopened | |
 | 4 Low-level design | /software-design-lld | docs/low-level-design.md | Reopened | |
 | 5 Planning | /software-design-plan | docs/plan.md | Reopened | |
@@ -41,6 +41,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-17 | 3 High-level design (reopened from stage 6) | Design, low-level design and plan changed on the owner's word (v12, tags design-6, low-level-design-5, plan-5) | Sol found 34 problems in W03's eighth delivered run that Luna's Reviewer had passed; the owner chose "Sol reviews, Luna writes": the judging jobs go to a Sol helper type through FORGE_JUDGE_AGENT |
 | 2026-11-17 | 3 High-level design (reopened from stage 6) | Design, low-level design and plan changed on the owner's word (v13, tags design-7, low-level-design-6, plan-6) | W03's eleventh run paused after Luna wrote its code nine times; the owner chose "use Sol at xhigh": the window, and so every job, runs on GPT-6.1 Sol at xhigh |
 | 2026-11-26 | 1 Discovery (reopened from stage 6) | Brief rewritten and approved (tag brief-4) | forge copies the weekly engine and the video pipeline and makes them global; four phases (Scout, Designer, Package Maker, Video Maker); v1 is coding courses only, proved on a front-end motion-design course with the owner as learner; no cost cap |
+| 2026-11-26 | 2 Shaping | Go; pitch rewritten and approved (tag pitch-6) | Size limit 40 sessions, must-haves 23 of 24; the two copied systems side by side, joined by a small forge core; six stop rules, T1 to T3 after stage 5 |
 
 ## Earlier rounds
 
