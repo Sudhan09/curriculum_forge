@@ -10,8 +10,8 @@ The /software-design skill keeps this file. Each stage marks itself approved her
 | 1 Discovery | /software-design-discovery | docs/brief.md | Approved | 2026-11-26 |
 | 2 Shaping | /software-design-shaping | docs/pitch.md | Approved | 2026-11-26 |
 | 3 High-level design | /software-design-hld | docs/design.md | Approved | 2026-11-26 |
-| 4 Low-level design | /software-design-lld | docs/low-level-design.md | Reopened | |
-| 5 Planning | /software-design-plan | docs/plan.md | Reopened | |
+| 4 Low-level design | /software-design-lld | docs/low-level-design.md | Approved | 2026-11-26 |
+| 5 Planning | /software-design-plan | docs/plan.md | In progress | |
 | 6 Build loop | /software-design-build | The plan's progress log | Reopened | |
 | 7 Closure | /software-design-closure | CHANGELOG.md | Not started | |
 
@@ -43,6 +43,7 @@ Inputs agreed before the round: agreed.txt (grounds and the owner's 32 goals, 20
 | 2026-11-26 | 1 Discovery (reopened from stage 6) | Brief rewritten and approved (tag brief-4) | forge copies the weekly engine and the video pipeline and makes them global; four phases (Scout, Designer, Package Maker, Video Maker); v1 is coding courses only, proved on a front-end motion-design course with the owner as learner; no cost cap |
 | 2026-11-26 | 2 Shaping | Go; pitch rewritten and approved (tag pitch-6) | Size limit 40 sessions, must-haves 23 of 24; the two copied systems side by side, joined by a small forge core; six stop rules, T1 to T3 after stage 5 |
 | 2026-11-26 | 3 High-level design | Design rewritten and approved (tag design-8) | Two copied programs side by side plus forge core; one Git repo per course; a Course seams table for every tie; acceptance revisions (D6); first video per kind per course (D4); Astra's review (9 findings) all fixed |
+| 2026-11-26 | 4 Low-level design | Low-level design rewritten and approved (tags low-level-design-7, design-9) | One uv project with three packages and one allowed-edge list; the unit plan fields table feeds the copied engine; accept reconciles and revise is the one refreeze writer; Astra's review (8 findings) all fixed; the design's "workspace" wording became "project" |
 
 ## Earlier rounds
 

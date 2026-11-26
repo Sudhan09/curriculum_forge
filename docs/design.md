@@ -208,7 +208,7 @@ flowchart LR
 
 ```
 curriculum_forge/                  the code repo
-  pyproject.toml, uv.lock          one uv workspace holding three packages
+  pyproject.toml, uv.lock          one uv project holding three packages
   README.md, AGENTS.md, CLAUDE.md
   src/forge/                       forge core: course layout, checks, unit plans, phase record
   src/package_maker/               the weekly engine, copied and made global
@@ -399,4 +399,4 @@ added the Course seams table. Astra's findings follow.
 
 ## Approval
 
-The owner approved this design on 2026-11-26 (design-8), after GPT-6.2 Astra's review and its nine fixes.
+The owner approved this design on 2026-11-26 (design-8), after GPT-6.2 Astra's review and its nine fixes, and approved its "project" wording with the low-level design (design-9).
