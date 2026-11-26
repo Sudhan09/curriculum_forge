@@ -260,7 +260,7 @@ How the owner tries it: Read the pitch's risky-parts table.
 
 Main check: The pitch's three Result cells read Pass, each with its measured evidence; or a stop rule fires. Bar from Brief, risks and guesses; pitch, risky parts.
 
-Status: Now
+Status: Pushed
 
 #### M0.1. Run T1 to T3 and record their results
 
@@ -274,7 +274,7 @@ Status: Now
 | Check | Each of the three Result cells holds Pass and its evidence |
 | Bar comes from | Brief, risks and guesses |
 | Depends on | None |
-| Status | Now |
+| Status | Done |
 
 ### M1. Walking skeleton
 
@@ -286,7 +286,7 @@ How the owner tries it: Run `scripts/check.sh e2e`, then open the temporary cour
 
 Main check: `scripts/check.sh all` passes, with `test_skeleton` passing and no longer marked as an expected failure. Bar from plan section 2; design, main sequence.
 
-Status: Waiting
+Status: Now
 
 #### M1.1. Retire the old forge
 
@@ -300,7 +300,7 @@ Status: Waiting
 | Check | `git ls-files ':!retired' ':!docs' \| grep -E '\.rs$\|Cargo\|deny.toml\|rust-toolchain'` prints nothing |
 | Bar comes from | Design, folder map: `retired/` holds code nothing imports |
 | Depends on | M0.1 |
-| Status | Waiting |
+| Status | Now |
 
 #### M1.2. Starter files and the standing checks
 
@@ -1414,6 +1414,7 @@ The build loop adds a row when the build finds something the plan did not expect
 | 2026-11-26 | Astra's review: two import cycles (`check ↔ pasted`, `pipeline ↔ done`) and readers of the old week plan in `check.py` and `concepts.py` | Yes, with the plan (owner, 2026-11-26) | G12 goes and the record reader moves before the boundary test; every reader moves before the old plan modules go |
 | 2026-11-26 | Astra's re-check: the copied pipeline's in-function imports join 22 modules into one cycle, against the low-level design's no-cycle rule | Yes: the rule skips the copied video program (owner, 2026-11-26) | Low-level design 3 changed (low-level-design-8); M1.9 checks cycles in `forge` and `package_maker` only |
 | 2026-11-26 | Astra's re-check: G3 has a branch for one AI Engineering week (`PF-3`) | Yes, with the plan (owner, 2026-11-26) | M1.21 removes it and lists its test |
+| 2026-11-26 | T1: Chrome's DevTools virtual time alone does not hold CSS animations in new headless Chrome; a clock injected into the page, with every Web Animation paused and set from it, gives identical frames | Asked before stage 6 | Design D5 and cards M1.10 and M2.1 name the injected page clock in place of the DevTools clock, once the owner says yes |
 
 ## 10. Progress log
 
@@ -1421,7 +1422,7 @@ The build loop adds one line after each commit and each push.
 
 | Date and time | Task | What happened | Commit or push |
 | --- | --- | --- | --- |
-| | | | |
+| 2026-11-26 15:30 | M0.1 | T1, T2 and T3 passed; results and evidence in the pitch's risky-parts table. T1 found that DevTools virtual time alone does not hold animations; an injected page clock does | This commit |
 
 ## Approval
 
